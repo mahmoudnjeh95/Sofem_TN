@@ -209,6 +209,12 @@ def get_flat_settings(db=Depends(get_db)):
     return get_all_settings(db)
 
 
+@router.get("/session", dependencies=[Depends(require_any_role)])
+def get_session_settings(db=Depends(get_db)):
+    """Only what the application itself needs for any signed-in person, shop floor included: the inactivity delay."""
+    return {"session_timeout_min": get_all_settings(db).get("session_timeout_min")}
+
+
 @router.put("/bulk", dependencies=[Depends(require_admin)])
 @atomic
 def update_settings_bulk(data: SettingsBulkUpdate, db=Depends(get_db), user=Depends(require_admin)):

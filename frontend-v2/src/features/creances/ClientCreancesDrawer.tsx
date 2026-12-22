@@ -10,7 +10,8 @@ import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
 import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
 import { useClientCreances, useEmailReminder, useRecordPayment, useRecordPromise, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
-import { allocate, available, printLetter, reminderLetter } from './receivablesLogic'
+import { allocate, available, reminderLetter } from './receivablesLogic'
+import { printText } from '../../lib/print'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
 import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/roles'
 import { RetenueDrawer } from '../ventes/adjustments/RetenuesPage'
@@ -228,7 +229,7 @@ function ReminderForm({ row, email, factures, fmt, onDone, onBack }: { row: Crea
   function print() {
     setError('')
     if (due <= 0) return setError(t('receivables.mail.nothing'))
-    if (!printLetter(t('receivables.mail.subject', { n: niveau }), [row.client_nom, fmtDate(isoToday())], message)) setError(t('receivables.print.blocked'))
+    if (!printText(t('receivables.mail.subject', { n: niveau }), [row.client_nom, fmtDate(isoToday())], message)) setError(t('receivables.print.blocked'))
   }
   async function submit() {
     setError('')

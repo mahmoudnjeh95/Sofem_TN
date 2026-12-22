@@ -11,6 +11,7 @@ import { api } from '../../lib/api'
 import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
+import { printText } from '../../lib/print'
 import { enqueue, flushQueue, isNetworkError, loadQueue } from './offlineQueue'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
@@ -107,8 +108,21 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
 function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
-  const q = useQuery({ queryKey: ['opd', 'of', ofId], enabled: open, queryFn: () => api<{ plan_numero?: string | null; atelier?: string | null; notes?: string | null; bom?: { materiau_id: number; materiau_nom?: string; quantite_requise?: number | string; unite?: string }[] }>(`/api/of/${ofId}`) })
+  const q = useQuery({ queryKey: ['opd', 'of', ofId], enabled: open, queryFn: () => api<{ numero?: string; produit_nom?: string | null; quantite?: number | string; date_echeance?: string | null; operations?: { ordre?: number; operation_nom?: string; machine_nom?: string | null }[]; plan_numero?: string | null; atelier?: string | null; notes?: string | null; bom?: { materiau_id: number; materiau_nom?: string; quantite_requise?: number | string; unite?: string }[] }>(`/api/of/${ofId}`) })
   const d = q.data
+  const [blocked, setBlocked] = useState(false)
+  // The paper sheet for the bench: what to make, how, and with what. No prices.
+  function print() {
+    if (!d) return
+    const line = (label: string, v: unknown) => (v ? `${label} : ${v}` : '')
+    const body = [
+      line(t('opd.sheet.product'), d.produit_nom), line(t('opd.sheet.quantity'), d.quantite), line(t('opd.sheet.due'), d.date_echeance ? fmtDate(d.date_echeance) : ''),
+      line(t('wf.plan'), d.plan_numero), line(t('wo.workshop'), d.atelier), d.notes ? `\n${d.notes}` : '',
+      d.operations?.length ? `\n${t('opd.sheet.operations')}\n${d.operations.map((o, i) => `${o.ordre ?? i + 1}. ${o.operation_nom ?? ''}${o.machine_nom ? ` (${o.machine_nom})` : ''}   [  ]`).join('\n')}` : '',
+      d.bom?.length ? `\n${t('opd.sheet.materials')}\n${d.bom.map((b) => `- ${b.materiau_nom} : ${b.quantite_requise} ${b.unite ?? ''}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n')
+    setBlocked(!printText(`${t('opd.sheet.title')} ${d.numero ?? ''}`.trim(), [`${t('opd.sheet.title')} ${d.numero ?? ''}`.trim()], body))
+  }
   return (
     <div className="mt-3">
       <button type="button" aria-expanded={open} aria-label={t('opd.detailsOf', { name })} onClick={() => setOpen(!open)} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold hover:border-accent">{t('opd.details')}</button>
@@ -123,6 +137,8 @@ function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
               {d.notes && <p className="whitespace-pre-line">{d.notes}</p>}
               {!!d.bom?.length && <ul className="list-disc ps-5">{d.bom.map((b) => <li key={b.materiau_id}>{b.materiau_nom} — <span className="num">{b.quantite_requise} {b.unite}</span></li>)}</ul>}
               {!d.plan_numero && !d.atelier && !d.notes && !d.bom?.length && <p className="text-muted">{t('opd.noDetails')}</p>}
+              <button type="button" onClick={print} className="min-h-11 rounded-lg border border-line bg-surface px-4 text-sm font-semibold hover:border-accent">{t('opd.sheet.print')}</button>
+              {blocked && <p role="alert" className="text-danger">{t('receivables.print.blocked')}</p>}
             </>
           )}
         </div>

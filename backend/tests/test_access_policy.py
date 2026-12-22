@@ -128,7 +128,9 @@ def test_authenticated_only_routes_are_self_service(route_keys):
     assert auth_only == {"GET /api/auth/me", "POST /api/auth/password/change",
                          # the user's own two-factor settings (mfa_routes.py: every handler works on the caller's own account)
                          "GET /api/auth/mfa/status", "POST /api/auth/mfa/enroll", "POST /api/auth/mfa/confirm",
-                         "POST /api/auth/mfa/disable", "POST /api/auth/mfa/backup-codes"}
+                         "POST /api/auth/mfa/disable", "POST /api/auth/mfa/backup-codes",
+                         # the inactivity sign-out delay, nothing else: shared shop-floor tablets need it too
+                         "GET /api/settings/session"}
 
 
 @pytest.mark.parametrize("method,path,expected", [
@@ -217,6 +219,8 @@ OPERATOR_ALLOWED = {
     "GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline",
     "GET /api/dashboard/operator/{opId}/material-status", "GET /api/dashboard/operator/{opId}/messages",
     "POST /api/dashboard/operator/{opId}/message",
+    # inactivity sign-out delay
+    "GET /api/settings/session",
     # own shift
     "POST /api/shifts/start", "POST /api/shifts/ping", "POST /api/shifts/end",
     "GET /api/shifts/today", "GET /api/shifts/history",
@@ -358,7 +362,7 @@ WALL_CASES = [(p, r) for p, roles in WALLS for r in sorted(roles)]
 
 @pytest.mark.parametrize("prefix,role", WALL_CASES, ids=[f"{p}-{r}" for p, r in WALL_CASES])
 def test_area_is_walled_off(prefix, role, reach):
-    exempt = {"GET /api/settings/flat"} if role != "OPERATOR" else set()
+    exempt = {"GET /api/settings/session"} | ({"GET /api/settings/flat"} if role != "OPERATOR" else set())
     leaks = [k for k, roles in reach.items()
              if k.split(" ", 1)[1].startswith(prefix) and role in roles and k not in exempt]
     assert not leaks, f"{role} reaches {leaks}"

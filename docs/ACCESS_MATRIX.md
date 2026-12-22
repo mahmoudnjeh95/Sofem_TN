@@ -2,20 +2,20 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-581 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+583 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 581 | 284 | 297 |
-| Responsable (`MANAGER`) | 533 | 272 | 261 |
-| Superviseur (`SUPERVISOR`) | 123 | 70 | 53 |
-| Chef d'atelier (`CHEF_ATELIER`) | 143 | 78 | 65 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 141 | 79 | 62 |
-| Chef qualité (`QUALITY_MANAGER`) | 72 | 51 | 21 |
-| Finance (`FINANCE`) | 358 | 221 | 137 |
-| Opérateur (`OPERATOR`) | 33 | 16 | 17 |
+| Administrateur (`ADMIN`) | 583 | 286 | 297 |
+| Responsable (`MANAGER`) | 535 | 274 | 261 |
+| Superviseur (`SUPERVISOR`) | 124 | 71 | 53 |
+| Chef d'atelier (`CHEF_ATELIER`) | 144 | 79 | 65 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 142 | 80 | 62 |
+| Chef qualité (`QUALITY_MANAGER`) | 73 | 52 | 21 |
+| Finance (`FINANCE`) | 360 | 223 | 137 |
+| Opérateur (`OPERATOR`) | 34 | 17 | 17 |
 
 ### Responsable (`MANAGER`)
 
@@ -62,7 +62,7 @@
 - **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `DELETE /api/of/{of_id}/documents/{doc_id}`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`, `PUT /api/of/{of_id}/prix-snapshot`
 - **operateurs** : `GET /api/operateurs`, `POST /api/operateurs`, `DELETE /api/operateurs/{op_id}`, `GET /api/operateurs/{op_id}`, `PUT /api/operateurs/{op_id}`, `POST /api/operateurs/{op_id}/create-user`
 - **operation-types** : `GET /api/operation-types`
-- **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `POST /api/paie/attestations/{aid}/annuler`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `POST /api/paie/avances/{aid}/annuler`, `GET /api/paie/cnss`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `POST /api/paie/employes`, `POST /api/paie/employes/depuis-operateurs`, `PUT /api/paie/employes/{eid}`, `GET /api/paie/livre`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `POST /api/paie/salaires/valider`, `PUT /api/paie/salaires/{sid}`, `POST /api/paie/salaires/{sid}/annuler`, `GET /api/paie/salaires/{sid}/fiche`, `POST /api/paie/salaires/{sid}/recalculer`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
+- **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `POST /api/paie/attestations/{aid}/annuler`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `POST /api/paie/avances/{aid}/annuler`, `GET /api/paie/cnss`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `POST /api/paie/employes`, `POST /api/paie/employes/depuis-operateurs`, `PUT /api/paie/employes/{eid}`, `GET /api/paie/livre`, `GET /api/paie/presence`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `POST /api/paie/salaires/valider`, `PUT /api/paie/salaires/{sid}`, `POST /api/paie/salaires/{sid}/annuler`, `GET /api/paie/salaires/{sid}/fiche`, `POST /api/paie/salaires/{sid}/recalculer`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
 - **parametres-financiers** : `GET /api/parametres-financiers`, `GET /api/parametres-financiers/banques`, `GET /api/parametres-financiers/paie`, `GET /api/parametres-financiers/valeurs`, `GET /api/parametres-financiers/{cle}/historique`
 - **planning** : `GET /api/planning`, `POST /api/planning`, `GET /api/planning/gantt`, `DELETE /api/planning/{pid}`, `PUT /api/planning/{pid}`
 - **pricing** : `GET /api/pricing/conditions`, `POST /api/pricing/conditions`, `DELETE /api/pricing/conditions/{cond_id}`, `POST /api/pricing/quote`
@@ -71,7 +71,7 @@
 - **rapports** : `GET /api/rapports/operateurs`, `GET /api/rapports/production-mensuelle`, `GET /api/rapports/stock-alertes`
 - **remboursements** : `GET /api/remboursements`, `POST /api/remboursements`, `POST /api/remboursements/{rid}/annuler`
 - **retenues** : `GET /api/retenues`, `POST /api/retenues`, `PUT /api/retenues/{rid}`, `POST /api/retenues/{rid}/annuler`
-- **settings** : `GET /api/settings/flat`
+- **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `GET /api/shifts/attendance`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`, `PUT /api/shifts/{shift_id}/end`
 - **tresorerie** : `GET /api/tresorerie/activity`, `GET /api/tresorerie/arretes`, `POST /api/tresorerie/arretes`, `GET /api/tresorerie/banques`, `POST /api/tresorerie/banques`, `GET /api/tresorerie/batches`, `POST /api/tresorerie/batches`, `PUT /api/tresorerie/batches/{batch_id}`, `PUT /api/tresorerie/batches/{batch_id}/submit`, `GET /api/tresorerie/cheques`, `POST /api/tresorerie/cheques`, `DELETE /api/tresorerie/cheques/{cheque_id}`, `PUT /api/tresorerie/cheques/{cheque_id}`, `GET /api/tresorerie/comptes`, `POST /api/tresorerie/comptes`, `PUT /api/tresorerie/comptes/{cid}`, `GET /api/tresorerie/comptes/{cid}/rapprochement`, `GET /api/tresorerie/comptes/{cid}/releve`, `POST /api/tresorerie/comptes/{cid}/releve-import`, `GET /api/tresorerie/comptes/{cid}/releve.csv`, `GET /api/tresorerie/config`, `PUT /api/tresorerie/config`, `GET /api/tresorerie/dashboard`, `GET /api/tresorerie/echeancier`, `GET /api/tresorerie/especes`, `POST /api/tresorerie/especes`, `DELETE /api/tresorerie/especes/{espece_id}`, `POST /api/tresorerie/extract-scan`, `GET /api/tresorerie/lettres-change`, `POST /api/tresorerie/lettres-change`, `DELETE /api/tresorerie/lettres-change/{lettre_id}`, `PUT /api/tresorerie/lettres-change/{lettre_id}`, `POST /api/tresorerie/mouvements`, `POST /api/tresorerie/mouvements/{mid}/annuler`, `PUT /api/tresorerie/mouvements/{mid}/compte`, `PUT /api/tresorerie/mouvements/{mid}/rapprocher`, `GET /api/tresorerie/notifications`, `PUT /api/tresorerie/notifications/{notif_id}/read`, `GET /api/tresorerie/periode`, `POST /api/tresorerie/rapprochement/match`, `POST /api/tresorerie/releve-lignes/{lid}/creer-mouvement`, `POST /api/tresorerie/sync`, `POST /api/tresorerie/test-email`, `GET /api/tresorerie/virements`, `POST /api/tresorerie/virements`, `POST /api/tresorerie/virements/{vid}/annuler`
 - **tva** : `GET /api/tva/calendrier`, `GET /api/tva/declaration`, `POST /api/tva/declaration/{periode}/deposer`, `GET /api/tva/declaration/{periode}/export.csv`, `GET /api/tva/declaration/{periode}/tej`, `GET /api/tva/declaration/{periode}/tej.xml`, `GET /api/tva/declarations`
@@ -100,7 +100,7 @@
 - **planning** : `GET /api/planning`, `GET /api/planning/gantt`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
-- **settings** : `GET /api/settings/flat`
+- **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `GET /api/shifts/attendance`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`, `PUT /api/shifts/{shift_id}/end`
 - **variants** : `POST /api/variants/configure`, `GET /api/variants/product/{produit_id}/config`
 
@@ -129,7 +129,7 @@
 - **planning** : `GET /api/planning`, `POST /api/planning`, `GET /api/planning/gantt`, `DELETE /api/planning/{pid}`, `PUT /api/planning/{pid}`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/nc`
-- **settings** : `GET /api/settings/flat`
+- **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `POST /api/shifts/end`, `GET /api/shifts/history`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
 - **variants** : `POST /api/variants/configure`, `GET /api/variants/product/{produit_id}/config`
 - **warehouses** : `GET /api/warehouses`, `GET /api/warehouses/lots/trace`, `POST /api/warehouses/quants/transfer`, `GET /api/warehouses/stock/by-material/{materiau_id}`, `GET /api/warehouses/stock/overview`, `GET /api/warehouses/{wid}/bins`
@@ -160,7 +160,7 @@
 - **of** : `GET /api/of`, `GET /api/of/{of_id}/dossier`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `GET /api/produits/{pid}/prix-historique`
 - **qualite** : `POST /api/qualite/nc`
-- **settings** : `GET /api/settings/flat`
+- **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `POST /api/shifts/end`, `GET /api/shifts/history`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
 - **variants** : `GET /api/variants/all`, `POST /api/variants/configure`, `GET /api/variants/product/{produit_id}/config`
 - **warehouses** : `GET /api/warehouses`, `GET /api/warehouses/lots/trace`, `POST /api/warehouses/quants/transfer`, `GET /api/warehouses/stock/by-material/{materiau_id}`, `GET /api/warehouses/stock/overview`, `GET /api/warehouses/{wid}/bins`
@@ -181,7 +181,7 @@
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
 - **rapports** : `GET /api/rapports/operateurs`, `GET /api/rapports/production-mensuelle`, `GET /api/rapports/stock-alertes`
-- **settings** : `GET /api/settings/flat`
+- **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `POST /api/shifts/end`, `GET /api/shifts/history`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
 
 ### Finance (`FINANCE`)
@@ -224,7 +224,7 @@
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `GET /api/of/{of_id}`, `GET /api/of/{of_id}/documents`, `POST /api/of/{of_id}/documents`, `GET /api/of/{of_id}/documents/{doc_id}/download`, `GET /api/of/{of_id}/dossier`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
-- **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `GET /api/paie/cnss`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `GET /api/paie/livre`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `PUT /api/paie/salaires/{sid}`, `GET /api/paie/salaires/{sid}/fiche`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
+- **paie** : `GET /api/paie/attestations`, `POST /api/paie/attestations`, `GET /api/paie/attestations/{aid}/pdf`, `GET /api/paie/avances`, `POST /api/paie/avances`, `GET /api/paie/cnss`, `GET /api/paie/cnss/pdf`, `GET /api/paie/cnss/xlsx`, `GET /api/paie/configuration`, `GET /api/paie/employes`, `GET /api/paie/livre`, `GET /api/paie/presence`, `GET /api/paie/rattrapage-perte-emploi`, `GET /api/paie/recap`, `GET /api/paie/salaires`, `GET /api/paie/salaires/fiches.pdf`, `GET /api/paie/salaires/fiches.zip`, `POST /api/paie/salaires/payer`, `POST /api/paie/salaires/preparer`, `PUT /api/paie/salaires/{sid}`, `GET /api/paie/salaires/{sid}/fiche`, `GET /api/paie/virements`, `POST /api/paie/virements`, `GET /api/paie/virements/{oid}`, `POST /api/paie/virements/{oid}/annuler`, `POST /api/paie/virements/{oid}/envoyer`, `POST /api/paie/virements/{oid}/executer`, `GET /api/paie/virements/{oid}/fichier`, `GET /api/paie/virements/{oid}/lettre.pdf`
 - **parametres-financiers** : `GET /api/parametres-financiers`, `POST /api/parametres-financiers`, `GET /api/parametres-financiers/banques`, `POST /api/parametres-financiers/banques`, `PUT /api/parametres-financiers/banques/{bid}`, `GET /api/parametres-financiers/paie`, `POST /api/parametres-financiers/valeur/{vid}/annuler`, `GET /api/parametres-financiers/valeurs`, `POST /api/parametres-financiers/{cle}/confirmer`, `GET /api/parametres-financiers/{cle}/historique`
 - **pricing** : `GET /api/pricing/conditions`, `POST /api/pricing/conditions`, `DELETE /api/pricing/conditions/{cond_id}`, `POST /api/pricing/quote`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `GET /api/produits/{pid}/prix-historique`
@@ -232,7 +232,7 @@
 - **rapports** : `GET /api/rapports/operateurs`, `GET /api/rapports/production-mensuelle`, `GET /api/rapports/stock-alertes`
 - **remboursements** : `GET /api/remboursements`, `POST /api/remboursements`
 - **retenues** : `GET /api/retenues`, `POST /api/retenues`, `PUT /api/retenues/{rid}`, `POST /api/retenues/{rid}/annuler`
-- **settings** : `GET /api/settings/flat`
+- **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `POST /api/shifts/end`, `GET /api/shifts/history`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
 - **tresorerie** : `GET /api/tresorerie/arretes`, `POST /api/tresorerie/arretes`, `GET /api/tresorerie/banques`, `GET /api/tresorerie/batches`, `POST /api/tresorerie/batches`, `PUT /api/tresorerie/batches/{batch_id}`, `PUT /api/tresorerie/batches/{batch_id}/submit`, `GET /api/tresorerie/cheques`, `POST /api/tresorerie/cheques`, `DELETE /api/tresorerie/cheques/{cheque_id}`, `PUT /api/tresorerie/cheques/{cheque_id}`, `GET /api/tresorerie/comptes`, `GET /api/tresorerie/comptes/{cid}/rapprochement`, `GET /api/tresorerie/comptes/{cid}/releve`, `POST /api/tresorerie/comptes/{cid}/releve-import`, `GET /api/tresorerie/comptes/{cid}/releve.csv`, `GET /api/tresorerie/dashboard`, `GET /api/tresorerie/echeancier`, `GET /api/tresorerie/especes`, `POST /api/tresorerie/especes`, `DELETE /api/tresorerie/especes/{espece_id}`, `GET /api/tresorerie/lettres-change`, `POST /api/tresorerie/lettres-change`, `DELETE /api/tresorerie/lettres-change/{lettre_id}`, `PUT /api/tresorerie/lettres-change/{lettre_id}`, `PUT /api/tresorerie/mouvements/{mid}/compte`, `PUT /api/tresorerie/mouvements/{mid}/rapprocher`, `GET /api/tresorerie/notifications`, `PUT /api/tresorerie/notifications/{notif_id}/read`, `GET /api/tresorerie/periode`, `POST /api/tresorerie/rapprochement/match`, `POST /api/tresorerie/sync`, `GET /api/tresorerie/virements`, `POST /api/tresorerie/virements`
 - **tva** : `GET /api/tva/calendrier`, `GET /api/tva/declaration`, `GET /api/tva/declaration/{periode}/export.csv`, `GET /api/tva/declaration/{periode}/tej`, `GET /api/tva/declaration/{periode}/tej.xml`, `GET /api/tva/declarations`
@@ -245,6 +245,7 @@
 - **health** : `GET /api/health`
 - **of** : `GET /api/of`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}/operations/{op_id}`
 - **qualite** : `POST /api/qualite/nc`
+- **settings** : `GET /api/settings/session`
 - **shifts** : `POST /api/shifts/end`, `GET /api/shifts/history`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
 
 ## Table complète
@@ -673,6 +674,7 @@
 | `POST /api/paie/employes/depuis-operateurs` | ● | ● | · | · | · | · | · | · |
 | `PUT /api/paie/employes/{eid}` | ● | ● | · | · | · | · | · | · |
 | `GET /api/paie/livre` | ● | ● | · | · | · | · | ● | · |
+| `GET /api/paie/presence` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/paie/rattrapage-perte-emploi` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/paie/recap` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/paie/salaires` | ● | ● | · | · | · | · | ● | · |
@@ -753,6 +755,7 @@
 | `DELETE /api/settings/logo` | ● | · | · | · | · | · | · | · |
 | `GET /api/settings/logo` | ● | · | · | · | · | · | · | · |
 | `PUT /api/settings/logo` | ● | · | · | · | · | · | · | · |
+| `GET /api/settings/session` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `PUT /api/settings/{cle}` | ● | · | · | · | · | · | · | · |
 | `GET /api/shifts/attendance` | ● | ● | ● | · | · | · | · | · |
 | `POST /api/shifts/end` | ● | ● | ● | ● | ● | ● | ● | ● |

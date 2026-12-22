@@ -57,18 +57,3 @@ export function batchSkip(row: { niveau_relance: number; derniere_relance_date?:
   if (String(row.derniere_relance_date ?? '').slice(0, 10) === today) return 'today'
   return promiseState(row.promesse_date, today) === 'upcoming' ? 'promise' : null
 }
-
-/** Opens a plain printable page holding the letter. Text only (no HTML is interpreted). False if the browser blocked it. */
-export function printLetter(title: string, heading: string[], body: string): boolean {
-  const w = window.open('', '_blank')
-  if (!w) return false
-  const d = w.document
-  d.title = title
-  const add = (text: string, style: string) => { const el = d.createElement('div'); el.textContent = text; el.setAttribute('style', style); d.body.appendChild(el) }
-  d.body.setAttribute('style', 'font-family: Arial, sans-serif; font-size: 12pt; line-height: 1.5; margin: 20mm')
-  heading.forEach((h) => add(h, 'text-align: right'))
-  add(body, 'white-space: pre-wrap; margin-top: 12mm')
-  w.focus()
-  w.print()
-  return true
-}

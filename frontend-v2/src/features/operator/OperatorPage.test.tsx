@@ -218,3 +218,20 @@ test('rejected parts are noted and open a non-conformity already filled in', asy
   await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ quantite_rebut: 2 }))
   expect(screen.getByDisplayValue("2 pièce(s) rebutée(s) à l'opération Tournage")).toBeInTheDocument()
 })
+
+test('the job card prints a work sheet with the operations and materials, without any price', async () => {
+  const u = userEvent.setup()
+  const written: string[] = []
+  const doc = document.implementation.createHTMLDocument('')
+  vi.spyOn(window, 'open').mockReturnValue({ document: doc, focus: () => {}, print: () => written.push(doc.body.textContent ?? '') } as unknown as Window)
+  mockApi({ ...base, 'GET /api/of/7': { numero: 'OF-0007', produit_nom: 'Axe transmission', quantite: 10, operations: [{ ordre: 1, operation_nom: 'Tournage', machine_nom: 'Tour CNC' }], bom: [{ materiau_id: 1, materiau_nom: 'Tôle acier', quantite_requise: 4, unite: 'm²' }] } })
+  view()
+  const card = (await screen.findByText('Tournage')).closest('article') as HTMLElement
+  await u.click(within(card).getByRole('button', { name: /Plan et matières/ }))
+  await u.click(await within(card).findByRole('button', { name: 'Imprimer la fiche' }))
+  expect(written).toHaveLength(1)
+  expect(written[0]).toContain('Fiche de travail OF-0007')
+  expect(written[0]).toContain('1. Tournage (Tour CNC)')
+  expect(written[0]).toContain('- Tôle acier : 4 m²')
+  expect(written[0]).not.toMatch(/TND|prix/i)
+})

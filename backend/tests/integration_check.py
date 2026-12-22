@@ -1056,6 +1056,19 @@ def qa_fix_checks():
         check("rejected parts are saved and bounded by the order quantity",
               too_many.status_code == 400 and ok.status_code == 200 and float(kept or 0) == 2,
               f"{too_many.status_code} {ok.status_code} {ok.text[:100]} {kept}")
+        # operators read the sign-out delay and nothing else; payroll staff see attendance per employee
+        cx = psycopg2.connect(uri); cx.autocommit = True; cur = cx.cursor()
+        cur.execute("INSERT INTO operateurs (nom, prenom) VALUES ('Presence','Test') RETURNING id"); opid = cur.fetchone()[0]
+        cur.execute("INSERT INTO users (username,nom,prenom,role,actif,operateur_id,password_hash) VALUES ('presence.test','Presence','Test','OPERATOR',TRUE,%s,'x') RETURNING id", (opid,)); uid = cur.fetchone()[0]
+        cur.execute("INSERT INTO employes (matricule, nom, salaire_base, operateur_id) VALUES ('PRS-T','Presence',1000,%s) RETURNING id", (opid,)); eid = cur.fetchone()[0]
+        cur.execute("INSERT INTO shifts (user_id, date, start_time, end_time, last_ping) VALUES (%s,'2030-03-04','2030-03-04 08:00','2030-03-04 16:30','2030-03-04 16:30'), (%s,'2030-03-05','2030-03-05 08:00',NULL,'2030-03-05 09:00')", (uid, uid))
+        pr = c.get("/api/paie/presence?periode=2030-03", headers=H).json().get(str(eid))
+        cur.execute("DELETE FROM shifts WHERE user_id=%s", (uid,)); cur.execute("DELETE FROM employes WHERE id=%s", (eid,))
+        cur.execute("DELETE FROM users WHERE id=%s", (uid,)); cur.execute("DELETE FROM operateurs WHERE id=%s", (opid,)); cx.close()
+        check("payroll sees attendance per employee, unclosed shifts counted apart",
+              pr == {"jours": 2, "heures": 8.5, "non_clos": 1}, str(pr))
+        ss = c.get("/api/settings/session", headers=H)
+        check("the sign-out delay has its own minimal endpoint", ss.status_code == 200 and list(ss.json()) == ["session_timeout_min"], ss.text[:100])
         # a slot with no work order (maintenance, delivery...) can be planned
         rp = c.post("/api/planning", headers=H, json={"type": "MAINTENANCE", "titre": "Graissage", "priorite": "NORMALE",
                     "statut": "PLANIFIE", "date_debut": "2030-01-02T08:00", "date_fin": "2030-01-02T12:00"})
