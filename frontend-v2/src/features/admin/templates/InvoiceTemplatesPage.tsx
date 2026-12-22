@@ -181,7 +181,7 @@ export function InvoiceTemplatesPage() {
               <div className="sticky bottom-0 z-30 -mx-6 -mb-6 flex flex-wrap justify-end gap-3 border-t border-line bg-surface px-6 py-3">
                 {draft.id && (
                   <button type="button" className={`${btn} me-auto text-danger`} disabled={del.isPending}
-                    onClick={() => { if (window.confirm(t('tpl.deleteAsk', { nom: draft.nom }))) del.mutate(draft.id!) }}><Trash2 size={16} aria-hidden />{t('tpl.delete')}</button>
+                    onClick={async () => { if (await ask({ message: t('tpl.deleteAsk', { nom: draft.nom }), confirmLabel: t('tpl.delete') })) del.mutate(draft.id!) }}><Trash2 size={16} aria-hidden />{t('tpl.delete')}</button>
                 )}
                 <button type="button" className={btn} disabled={busy} onClick={() => preview(3)}><Eye size={16} aria-hidden />{t('tpl.preview')}</button>
                 <button type="button" className={btn} disabled={busy} onClick={() => preview(40)}>{t('tpl.previewLong')}</button>

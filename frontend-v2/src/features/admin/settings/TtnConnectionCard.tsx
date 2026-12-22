@@ -5,6 +5,7 @@ import { useT } from '../../../i18n'
 import { Field, inputCls } from '../../../components/Field'
 import { api } from '../../../lib/api'
 import { fmtDate } from '../../../lib/format'
+import { useConfirm } from '../../../components/confirmContext'
 
 // GET /api/efacture/ttn: never carries the password.
 export type TtnStatus = {
@@ -21,6 +22,7 @@ const PRODUCTION_URL = 'http://elfatoura.tradenet.com.tn/ElfatouraServices/Efact
 /** Paramètres › Connexion TTN: the El Fatoora web-service access TTN gives at subscription (administrators). */
 export function TtnConnectionCard({ admin }: { admin: boolean }) {
   const { t } = useT()
+  const ask = useConfirm()
   const qc = useQueryClient()
   const { data, isLoading, error } = useQuery({ queryKey: ['efacture-ttn'], queryFn: () => api<TtnStatus>('/api/efacture/ttn') })
   const [form, setForm] = useState<{ environnement: 'TEST' | 'PRODUCTION'; url: string; login: string; mot_de_passe: string; matricule: string } | null>(null)
@@ -79,7 +81,7 @@ export function TtnConnectionCard({ admin }: { admin: boolean }) {
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button type="button" disabled={test.isPending} onClick={() => { setMsg(null); test.mutate() }} className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60"><PlugZap size={16} aria-hidden />{test.isPending ? t('ttn.testing') : t('ttn.test')}</button>
                   <button type="button" onClick={edit} className="rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-surface-3">{t('ttn.edit')}</button>
-                  <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm(t('ttn.removeConfirm'))) remove.mutate() }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium text-danger hover:bg-danger-bg disabled:opacity-60"><Trash2 size={16} aria-hidden />{t('ttn.remove')}</button>
+                  <button type="button" disabled={remove.isPending} onClick={async () => { if (await ask({ message: t('ttn.removeConfirm'), confirmLabel: t('ttn.remove') })) remove.mutate() }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium text-danger hover:bg-danger-bg disabled:opacity-60"><Trash2 size={16} aria-hidden />{t('ttn.remove')}</button>
                 </div>
               )}
             </div>

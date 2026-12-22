@@ -195,6 +195,7 @@ function PriceFix({ of, onChanged }: { of: OF; onChanged: () => void }) {
 
 function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; onChanged: () => void }) {
   const { t } = useT()
+  const ask = useConfirm()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines') })
   const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string }[]>('/api/operateurs') })
   const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types') })
@@ -258,7 +259,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
                 {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
                 {canRun && o.statut === 'IN_PROGRESS' && finish?.id !== o.id && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => { setErr(''); setTime(null); setFinish({ id: o.id, val: String(Math.max(1, Math.round(elapsedSecs(o.debut, Date.now()) / 60))) }) }} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
-                {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => { if (window.confirm(t('wo.op.deleteConfirm', { nom: o.operation_nom }))) run(() => del.mutateAsync(o.id)) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
+                {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={async () => { if (await ask({ message: t('wo.op.deleteConfirm', { nom: o.operation_nom }), confirmLabel: t('wo.op.delete') })) run(() => del.mutateAsync(o.id)) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
               </td>
             </tr>
             {(finish?.id === o.id || time?.id === o.id) && (
@@ -364,6 +365,7 @@ function Materials({ of, editable, onChanged }: { of: OF; editable: boolean; onC
 
 function Documents({ id }: { id: number }) {
   const { t } = useT()
+  const ask = useConfirm()
   const qc = useQueryClient()
   const { data: docs = [] } = useQuery({ queryKey: ['of', id, 'docs'], queryFn: () => api<Doc[]>(`/api/of/${id}/documents`), retry: false })
   const [err, setErr] = useState('')
@@ -390,7 +392,7 @@ function Documents({ id }: { id: number }) {
             <span className="font-medium">{d.filename}</span><span className="num text-sm text-muted">{Math.round(d.file_size / 1024)} Ko{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}</span>
             <span className="whitespace-nowrap">
               <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
-              {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => { if (window.confirm(t('wo.docs.deleteConfirm', { nom: d.filename }))) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
+              {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={async () => { if (await ask({ message: t('wo.docs.deleteConfirm', { nom: d.filename }), confirmLabel: t('wo.docs.delete') })) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
             </span>
           </li>))}
         </ul>
