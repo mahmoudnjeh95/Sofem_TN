@@ -8,10 +8,15 @@ reduced montant_paye, so the remaining balance is montant_ttc - montant_paye.
 """
 import logging
 from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_roles_decorator, get_current_user
 from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
+from routes.settings import get_all_settings
+from utils.email_utils import enqueue_email
 
 logger = logging.getLogger("sofem-creances")
 router = APIRouter(prefix="/api/creances", tags=["creances"])
@@ -108,7 +113,7 @@ def creances_summary(db=Depends(get_db)):
 @router.get("/client/{client_id}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 def creances_client(client_id: int, db=Depends(get_db)):
     """Open invoices and received payments for one client."""
-    client = q(db, "SELECT id, nom FROM clients WHERE id=%s", (client_id,), fetch_one=True)
+    client = q(db, "SELECT id, nom, email FROM clients WHERE id=%s", (client_id,), fetch_one=True)
     factures = _serialize_list(q(db, f"""
         SELECT f.id, f.numero, f.date_facture, f.date_echeance,
                f.montant_ttc, f.montant_paye, {_RESTE} AS reste, f.statut,
@@ -200,6 +205,33 @@ def create_relance(data: dict, user=Depends(get_current_user), db=Depends(get_db
                  user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(), user_role=user.get("role"),
                  changes_summary=f"Relance niveau {niveau} ({canal}) — {(cl or {}).get('nom','client')}")
     return serialize(row)
+
+
+class ReminderEmail(BaseModel):
+    client_id: int
+    niveau: int = 1
+    to: str
+    subject: str
+    message: str
+    montant_du: Optional[float] = None
+
+
+@router.post("/relance/email", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)
+def email_relance(data: ReminderEmail, user=Depends(get_current_user), db=Depends(get_db)):
+    """Send the reminder and record it: one action, so the history matches what the customer received."""
+    if not data.subject.strip() or not data.message.strip():
+        raise HTTPException(400, "Objet et message requis")
+    if not q(db, "SELECT id FROM clients WHERE id=%s", (data.client_id,), fetch_one=True):
+        raise HTTPException(404, "Client introuvable")
+    company = get_all_settings(db).get("societe_nom") or "SOFEM"
+    try:
+        enqueue_email(db, to=data.to, subject=data.subject.strip(), body=data.message, from_name=company,
+                      user_id=user.get("id"))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return create_relance({"client_id": data.client_id, "niveau": data.niveau, "canal": "EMAIL",
+                           "montant_du": data.montant_du, "notes": f"E-mail à {data.to.strip()} — {data.subject.strip()}"},
+                          user=user, db=db)
 
 
 @router.post("/promesse", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))], status_code=201)

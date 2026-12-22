@@ -1006,6 +1006,23 @@ def qa_fix_checks():
             rb = c.get(url, headers=H, params={"du": "2000-02-01", "au": "2000-01-31"})
             check(f"{url} accepts a period and refuses a reversed one", rp.status_code == 200 and rb.status_code == 400
                   and all(not x.get("total_ops") for x in rp.json()), f"{rp.status_code} {rp.text[:100]} {rb.status_code}")
+        # a payment reminder by e-mail is sent and recorded in one call
+        cid = db_one("select id from clients order by id limit 1")
+        before = db_one("select count(*) from relances where client_id=%s", (cid,))
+        body = {"client_id": cid, "niveau": 2, "to": "client@exemple.tn", "subject": "Relance", "message": "Bonjour"}
+        saved = {k: _os.environ.get(k) for k in ("SMTP_USER", "SMTP_PASS")}
+        _os.environ.update({"SMTP_USER": "u", "SMTP_PASS": "p"})
+        re_ok = c.post("/api/creances/relance/email", headers=H, json=body)
+        re_bad = c.post("/api/creances/relance/email", headers=H, json={**body, "to": "nope"})
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("DELETE FROM jobs WHERE type='email'")
+        cx.close()
+        for k, v in saved.items():
+            _os.environ.pop(k, None) if v is None else _os.environ.__setitem__(k, v)
+        check("reminder e-mail is queued and recorded; a bad address records nothing",
+              re_ok.status_code == 201 and re_bad.status_code == 400
+              and db_one("select count(*) from relances where client_id=%s", (cid,)) == before + 1,
+              f"{re_ok.status_code} {re_ok.text[:120]} {re_bad.status_code}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE

@@ -2195,6 +2195,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/creances/relance/email": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/csp-report": [
   "ADMIN",
   "CHEF_ATELIER",

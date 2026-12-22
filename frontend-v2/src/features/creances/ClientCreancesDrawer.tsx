@@ -9,7 +9,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
 import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
-import { useClientCreances, useRecordPayment, useRecordPromise, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
+import { useClientCreances, useEmailReminder, useRecordPayment, useRecordPromise, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
 import { allocate } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
 import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/roles'
@@ -111,7 +111,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
           )}
           {mode === 'pay' && <PaymentForm clientId={row.client_id} factures={data.factures} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} fmt={fmt} />}
           {mode === 'promise' && <PromiseForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
-          {mode === 'remind' && <ReminderForm row={row} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
+          {mode === 'remind' && <ReminderForm row={row} email={data.client.email} factures={data.factures} fmt={fmt} onDone={(m) => { setMsg(m); setMode('detail') }} onBack={() => setMode('detail')} />}
         </div>
       )}
       <RetenueDrawer row={ret} onClose={() => setRet(null)} canWrite={hasRole(FINANCE)} />
@@ -204,15 +204,35 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
   )
 }
 
-function ReminderForm({ row, onDone, onBack }: { row: CreanceRow; onDone: (m: string) => void; onBack: () => void }) {
+function ReminderForm({ row, email, factures, fmt, onDone, onBack }: { row: CreanceRow; email?: string | null; factures: OpenInvoice[]; fmt: (n: number) => string; onDone: (m: string) => void; onBack: () => void }) {
   const { t } = useT()
   const record = useRecordReminder()
+  const mail = useEmailReminder()
+  const [to, setTo] = useState(email ?? '')
+  const [edited, setEdited] = useState<string | null>(null)   // null: still the ready-made text of the level
   const [niveau, setNiveau] = useState(Math.max(1, row.niveau_relance))
   const [canal, setCanal] = useState('EMAIL')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const levels = [1, 2, 3, 4].map((n) => ({ value: n, label: t('receivables.levelN', { n }) }))
   const channels = CHANNELS.map((c) => ({ value: c, label: t(`receivables.channel.${c}`) }))
+  // Only what is overdue is claimed; with nothing overdue yet (a courtesy call) every open invoice is listed.
+  const late = factures.filter((f) => f.jours_retard > 0)
+  const due = late.length ? late : factures
+  const ready = [
+    t('receivables.mail.hello'), '', t(`receivables.mail.level${niveau}`), '',
+    ...due.map((f) => `- ${f.numero} : ${fmt(f.reste)}${f.date_echeance ? ` (${t('receivables.dueDate')} ${fmtDate(f.date_echeance)})` : ''}`),
+    '', `${t('receivables.totalDue')} : ${fmt(due.reduce((a, f) => a + Number(f.reste), 0))}`, '', t('receivables.mail.bye'),
+  ].join('\n')
+  const message = edited ?? ready
+  async function send() {
+    setError('')
+    if (!to.trim()) return setError(t('receivables.mail.needAddress'))
+    try {
+      await mail.mutateAsync({ client_id: row.client_id, niveau, to: to.trim(), subject: t('receivables.mail.subject', { n: niveau }), message, montant_du: Number(row.total_du) })
+      onDone(t('receivables.mail.sent', { to: to.trim() }))
+    } catch (e) { setError((e as Error).message) }
+  }
   async function submit() {
     setError('')
     try {
@@ -226,6 +246,13 @@ function ReminderForm({ row, onDone, onBack }: { row: CreanceRow; onDone: (m: st
         <Field label={t('receivables.reminderLevel')} htmlFor="rem-level"><SmartSelect id="rem-level" options={levels} value={niveau} onChange={(v) => setNiveau(v === null ? 1 : Number(v))} /></Field>
         <Field label={t('receivables.channel')} htmlFor="rem-canal"><SmartSelect id="rem-canal" options={channels} value={canal} onChange={(v) => setCanal(v === null ? 'EMAIL' : String(v))} /></Field>
       </div>
+      {canal === 'EMAIL' && (
+        <section className="space-y-3 rounded-md border border-line p-3">
+          <Field label={t('mail.to')} htmlFor="rem-to"><input id="rem-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('receivables.mail.message')} htmlFor="rem-msg"><textarea id="rem-msg" rows={9} value={message} onChange={(e) => setEdited(e.target.value)} className={inputCls} /></Field>
+          <button type="button" onClick={send} disabled={mail.isPending} className={primary}>{t('receivables.mail.send')}</button>
+        </section>
+      )}
       <Field label={t('receivables.notes')} htmlFor="rem-notes"><textarea id="rem-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
       {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
       <div className="flex gap-2">
