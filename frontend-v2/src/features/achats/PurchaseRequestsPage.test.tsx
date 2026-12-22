@@ -10,6 +10,8 @@ const DAS = [
   { id: 3, numero: 'DA-2026-003', da_numero: 'DA-2026-003', description: 'Visserie', quantite: 5, unite: 'boîte', urgence: 'NORMAL', statut: 'RECEIVED', bc: null },
 ]
 const base = { 'GET /api/achats/da': DAS, 'GET /api/materiaux': MATERIAUX, 'GET /api/fournisseurs': FOURNISSEURS }
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+afterEach(() => vi.restoreAllMocks())
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 const bodyRows = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')

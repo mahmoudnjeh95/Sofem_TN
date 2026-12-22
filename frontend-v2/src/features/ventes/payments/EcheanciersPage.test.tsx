@@ -17,6 +17,8 @@ const PREVIEW = { lignes: [
 const base = { 'GET /api/echeanciers': PLANS, 'GET /api/echeanciers/1': DETAIL, 'GET /api/clients': [{ id: 3, nom: 'Sotex' }],
   'GET /api/echeanciers/open-invoices': { factures: [{ id: 5, numero: 'FA-2026-005', montant_ttc: 1000, montant_paye: 0, reste: 1000 }], total_du: 1000 } }
 const dlg = () => within(screen.getByRole('dialog'))
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+afterEach(() => vi.restoreAllMocks())
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 
