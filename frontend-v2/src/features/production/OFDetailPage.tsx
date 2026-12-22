@@ -98,7 +98,7 @@ export function OFDetailPage() {
   return (
     <div className="space-y-6">
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={of.numero} subtitle={of.produit_nom}
-        actions={<div className="flex flex-wrap items-center gap-3">
+        actions={<>
           <StatusBadge kind="of" value={of.statut} />
           {next && canWrite && <button type="button" onClick={() => move(next.to, next.label)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
           {editable && <button type="button" onClick={() => nav(`/production/work-orders/${of.id}/edit`)} className={btn}>{t('wo.act.edit')}</button>}
@@ -106,7 +106,7 @@ export function OFDetailPage() {
           {of.statut === 'COMPLETED' && <button type="button" onClick={() => previewPdf(`/api/of/${of.id}/fiche`, { title: `${t('wo.act.pdf')} ${of.numero ?? ''}` }).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>}
           <button type="button" onClick={() => nav(`/production/non-conformities?of=${of.id}`)} className={btn}>{t('wo.act.reportNc')}</button>
           {open && canWrite && <button type="button" onClick={() => { setCancelling(true); setErr('') }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('wo.act.cancel')}</button>}
-        </div>} />
+        </>} />
       {short && (
         <div role="alert" className="rounded-xl border border-warning bg-warning-bg p-4 text-warning">
           <p className="font-semibold">{t('wo.shortTitle')}</p>
@@ -252,13 +252,13 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
                 {canRun && o.statut === 'IN_PROGRESS' && o.debut ? <Elapsed start={o.debut} label={t('wo.op.timerNamed', { name: o.operation_nom })} /> : (o.duree_reelle ?? '')}
                     {!(canRun && o.statut === 'IN_PROGRESS') && time?.id !== o.id && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
                       onClick={() => { setErr(''); setTime({ id: o.id, val: o.duree_reelle == null ? '' : String(o.duree_reelle) }) }}
-                      className="ms-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={13} /></button>}
+                      className="ms-2 rounded-md p-1 align-middle text-muted hover:bg-surface-3 hover:text-fg max-lg:p-3"><Pencil size={13} /></button>}
               </td>
               <td className="py-2 text-end whitespace-nowrap">
                 {canRun && o.statut === 'PENDING' && <button type="button" aria-label={t('wo.op.startNamed', { name: o.operation_nom })} onClick={() => run(() => put.mutateAsync({ op: o.id, body: { statut: 'IN_PROGRESS' } }))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.start')}</button>}
                 {canRun && o.statut === 'IN_PROGRESS' && finish?.id !== o.id && <button type="button" aria-label={t('wo.op.finishNamed', { name: o.operation_nom })} onClick={() => { setErr(''); setTime(null); setFinish({ id: o.id, val: String(Math.max(1, Math.round(elapsedSecs(o.debut, Date.now()) / 60))) }) }} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.finish')}</button>}
                 {editable && <button type="button" aria-label={`${t('wo.op.assign')} ${o.operation_nom}`} onClick={() => startAssign(o)} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.op.operators')}</button>}
-                {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => { if (window.confirm(t('wo.op.deleteConfirm', { nom: o.operation_nom }))) run(() => del.mutateAsync(o.id)) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
+                {editable && <button type="button" aria-label={`${t('wo.op.delete')} ${o.operation_nom}`} title={t('wo.op.delete')} onClick={() => { if (window.confirm(t('wo.op.deleteConfirm', { nom: o.operation_nom }))) run(() => del.mutateAsync(o.id)) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
               </td>
             </tr>
             {(finish?.id === o.id || time?.id === o.id) && (
@@ -293,7 +293,10 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
         <div role="group" aria-label={`${t('wo.op.assign')} ${assign.op.operation_nom}`} className="mt-4 space-y-2 rounded-md border border-line p-3">
           <p className="font-medium">{assign.op.operation_nom}</p>
           {ops.map((o) => <label key={o.id} className="flex items-center gap-2"><input type="checkbox" checked={assign.ids.includes(o.id)} onChange={() => setAssign({ ...assign, ids: toggle(assign.ids, o.id) })} />{opName(o)}</label>)}
-          <button type="button" onClick={() => run(async () => { await assignMut.mutateAsync({ op: assign.op.id, ids: assign.ids }); setAssign(null) })} className={btn}>{t('wo.op.assignSave')}</button>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => run(async () => { await assignMut.mutateAsync({ op: assign.op.id, ids: assign.ids }); setAssign(null) })} className={btn}>{t('wo.op.assignSave')}</button>
+            <button type="button" onClick={() => setAssign(null)} className={btn}>{t('common.cancel')}</button>
+          </div>
         </div>
       )}
       {editable && (
@@ -387,7 +390,7 @@ function Documents({ id }: { id: number }) {
             <span className="font-medium">{d.filename}</span><span className="num text-sm text-muted">{Math.round(d.file_size / 1024)} Ko{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}</span>
             <span className="whitespace-nowrap">
               <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
-              {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => { if (window.confirm(t('wo.docs.deleteConfirm', { nom: d.filename }))) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger"><Trash2 size={14} /></button>}
+              {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={() => { if (window.confirm(t('wo.docs.deleteConfirm', { nom: d.filename }))) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
             </span>
           </li>))}
         </ul>

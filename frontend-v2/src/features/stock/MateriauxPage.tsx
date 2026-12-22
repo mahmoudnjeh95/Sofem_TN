@@ -18,7 +18,7 @@ import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
 const FORM_ID = 'mat-form'
 const UNITS = ['pcs', 'kg', 'm', 'm²', 'm³', 'L', 'boîte', 'rouleau']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
-const level = (m: Materiau) => (Number(m.stock_minimum) > 0 && Number(m.stock_actuel) < Number(m.stock_minimum) ? 'LOW' : 'OK')
+const level = (m: Materiau) => (Number(m.stock_actuel) < 0 ? 'NEG' : Number(m.stock_minimum) > 0 && Number(m.stock_actuel) < Number(m.stock_minimum) ? 'LOW' : 'OK')
 type F = { code: string; nom: string; unite: string; stock: string; min: string; fournisseur: string; prix: string; lot: boolean; serial: boolean; valuation: string; rp: string; rq: string }
 const empty = (): F => ({ code: '', nom: '', unite: '', stock: '', min: '', fournisseur: '', prix: '', lot: false, serial: false, valuation: 'WAC', rp: '', rq: '' })
 const fromMat = (m: Materiau & Record<string, unknown>): F => ({
@@ -65,7 +65,7 @@ export function MateriauxPage() {
     { id: 'unite', header: t('mat.unit'), accessor: (m) => m.unite },
     { id: 'stock', header: t('mat.stock'), numeric: true, accessor: (m) => Number(m.stock_actuel) },
     { id: 'min', header: t('mat.min'), numeric: true, accessor: (m) => Number(m.stock_minimum) },
-    { id: 'niveau', header: t('mat.level'), accessor: (m) => level(m), cell: (m) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${level(m) === 'LOW' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{levelLabel(level(m))}</span> },
+    { id: 'niveau', header: t('mat.level'), accessor: (m) => level(m), cell: (m) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${level(m) !== 'OK' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{levelLabel(level(m))}</span> },
     { id: 'wac', header: t('mat.avgCost'), numeric: true, accessor: (m) => Number(m.prix_wac ?? m.prix_unitaire), cell: (m) => fmt(m.prix_wac ?? m.prix_unitaire) },
     { id: 'fournisseur', header: t('mat.supplier'), accessor: (m) => m.fournisseur },
   ]

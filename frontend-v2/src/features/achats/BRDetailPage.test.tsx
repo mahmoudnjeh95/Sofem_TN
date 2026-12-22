@@ -63,7 +63,7 @@ test('at least one quantity is required and a bad expiry date is refused', async
   const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30) })
   mount()
   await screen.findByRole('heading', { name: /BR-0030/ })
-  await u.type(within(row(1)).getByLabelText('Expiration'), '31/12/2027')
+  await u.type(within(row(1)).getByLabelText('Expiration'), '31/02/2027')
   await u.click(screen.getByRole('button', { name: 'Confirmer la réception' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Date d’expiration invalide pour « Tôle acier S355 10 mm »')
   for (const i of [1, 2]) { const q = within(row(i)).getByLabelText('Quantité reçue'); await u.clear(q); await u.type(q, '0') }

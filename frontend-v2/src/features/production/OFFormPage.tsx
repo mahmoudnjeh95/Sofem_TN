@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
@@ -25,7 +25,7 @@ type Char = { id: number; code: string; label: string; required: boolean; values
 type OpRow = { name: string; machine: number | null; opIds: number[]; names?: Record<number, string>; ordre?: number }
 type BomRow = { materiau_id: number | null; qty: string; per: number | null; manual: boolean }
 type Initial = { produit: number | null; qty: string; prio: string; client: number | null; chef: number | null; plan: string; atelier: string; due: string; notes: string; subName: string; subOp: string; subCost: string; ops: OpRow[]; bom: BomRow[] }
-type OFFull = { id: number; version?: number; statut: string; produit_id: number; quantite: number; priorite?: string; client_id?: number | null; chef_projet_id?: number | null; plan_numero?: string | null; atelier?: string | null; date_echeance?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_op?: string | null; sous_traitant_cout?: number; bom: { materiau_id: number; quantite_requise: number }[] }
+type OFFull = { id: number; numero?: string; version?: number; statut: string; produit_id: number; quantite: number; priorite?: string; client_id?: number | null; chef_projet_id?: number | null; plan_numero?: string | null; atelier?: string | null; date_echeance?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_op?: string | null; sous_traitant_cout?: number; bom: { materiau_id: number; quantite_requise: number }[] }
 const PRIORITIES = ['BASSE', 'NORMAL', 'HAUTE', 'URGENT']
 const card = 'rounded-xl border border-line bg-surface p-5'
 const round = (n: number) => String(Math.round(n * 1e6) / 1e6)
@@ -49,10 +49,10 @@ export function OFFormPage() {
     ops: (ops.data ?? []).map((x) => ({ name: x.operation_nom ?? x.nom ?? '', machine: x.machine_id ?? null, opIds: (x.operateurs ?? []).map((w) => w.id), names: Object.fromEntries((x.operateurs ?? []).map((w) => [w.id, `${w.prenom ?? ''} ${w.nom ?? ''}`.trim()])), ordre: x.ordre })),
     bom: o.bom.map((b) => ({ materiau_id: b.materiau_id, qty: String(b.quantite_requise), per: o.quantite > 0 ? Number(b.quantite_requise) / o.quantite : null, manual: false })),
   } : { produit: null, qty: '1', prio: 'NORMAL', client: null, chef: null, plan: '', atelier: '', due: addDays(isoToday(), 14), notes: '', subName: '', subOp: '', subCost: '', ops: [{ name: '', machine: null, opIds: [] }], bom: [] }
-  return <Form key={id ?? 'new'} id={id ? Number(id) : null} version={o?.version} initial={initial} prods={prods.data ?? []} onDone={(newId) => nav(`/production/work-orders/${newId}`)} onBack={() => nav(id ? `/production/work-orders/${id}` : '/production/work-orders')} />
+  return <Form key={id ?? 'new'} id={id ? Number(id) : null} version={o?.version} numero={o?.numero} initial={initial} prods={prods.data ?? []} onDone={(newId) => nav(`/production/work-orders/${newId}`)} />
 }
 
-function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { id: number | null; version?: number; initial: Initial; prods: Prod[]; onDone: (id: number) => void; onBack: () => void }) {
+function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { id: number | null; numero?: string; version?: number; initial: Initial; prods: Prod[]; onDone: (id: number) => void }) {
   const { t } = useT()
   const qc = useQueryClient()
   const edit = id !== null
@@ -155,8 +155,7 @@ function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { 
         const ops = s.f.ops.map((o: OpRow & { op?: number | null }) => ({ ...o, opIds: o.opIds ?? (o.op != null ? [o.op] : []) }))
         setF({ ...s.f, ops }); setSel(s.sel)
       }} />
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-muted hover:text-fg"><ArrowLeft size={16} aria-hidden />{t('wo.back')}</button>
-      <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={edit ? t('wf.titleEdit', { numero: `#${id}` }) : t('wf.titleNew')} />
+      <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={edit ? t('wf.titleEdit', { numero: numero ?? `#${id}` }) : t('wf.titleNew')} />
       {edit && <p className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('wf.editWarn')}</p>}
       <section aria-label={t('wf.header')} className={`${card} grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
         <Field label={t('wo.product')} htmlFor="of-prod" className="lg:col-span-2"><SmartSelect id="of-prod" options={prodOptions} value={f.produit} onChange={(v) => pickProduct(v === null ? null : Number(v))} onCreate={(q) => setAskProd(q)} />{err1('produit')}</Field>

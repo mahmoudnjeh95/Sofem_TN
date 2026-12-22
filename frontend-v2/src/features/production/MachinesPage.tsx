@@ -123,7 +123,7 @@ function Deactivate({ machine, onDone }: { machine: Machine; onDone: () => void 
           <p className="font-medium">{t('mch.deactivateConfirm')}</p>
           <Field label={t('mch.deactivateReason')} htmlFor="mc-reason"><input id="mc-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('mch.deactivateOk')}</button>
+          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('mch.deactivateOk')}</button></div>
         </div>
       )}
     </section>

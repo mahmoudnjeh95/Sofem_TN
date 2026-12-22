@@ -7,6 +7,7 @@ import { fmtNum } from '../../lib/format'
 import { usePhone } from '../../lib/useMediaQuery'
 import { useDraft } from '../../lib/useDraft'
 import { useT } from '../../i18n'
+import { DateInput } from '../DateInput'
 
 export type CellValue = string | number | null | undefined
 
@@ -16,7 +17,7 @@ export type GridCol<L> = {
   /** Tailwind width class for the column, e.g. "w-28". The first flexible column should omit it. */
   width?: string
   align?: 'right'
-  kind: 'text' | 'number' | 'select' | 'readonly' | 'custom'
+  kind: 'text' | 'date' | 'number' | 'select' | 'readonly' | 'custom'
   value: (line: L, index: number) => CellValue
   options?: Option[]
   /** Select columns: options are still being fetched (shows "Chargement…" instead of "no results"). */
@@ -150,7 +151,7 @@ function LineGridBody<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBes
         const col = editable[start + j]
         // Blank cells keep what is there (e.g. a description auto-filled from the pasted item code).
         if (!col || text.trim() === '') return
-        if (col.kind === 'text') onCell(at.r + i, col.id, text)
+        if (col.kind === 'text' || col.kind === 'date') onCell(at.r + i, col.id, text)
         else if (col.kind === 'number') {
           const n = parseNumber(text)
           if (n !== undefined) onCell(at.r + i, col.id, n)
@@ -169,6 +170,9 @@ function LineGridBody<L>({ rows, columns, onCell, onAdd, onRemove, isAuto, isBes
       <>
         {c.kind === 'text' && (
           <input data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} placeholder={c.placeholder} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
+        )}
+        {c.kind === 'date' && (
+          <DateInput data-cell={`${r}:${c.id}`} aria-label={c.ariaLabel ?? c.header} value={v == null ? '' : String(v)} onChange={(e) => onCell(r, c.id, e.target.value)} className={inputBase} />
         )}
         {c.kind === 'number' && (
           <DecimalCell data-cell={`${r}:${c.id}`} onFocus={(e) => e.currentTarget.select()} aria-label={c.ariaLabel ?? c.header} value={v} onValue={(n) => onCell(r, c.id, n)}

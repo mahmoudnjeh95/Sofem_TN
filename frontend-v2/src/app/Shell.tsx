@@ -34,6 +34,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNav(false)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPalette((o) => !o)
@@ -46,10 +47,13 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
   useEffect(() => {
     const hit = itemForPath(pathname)
     if (hit) recordRecent(hit.id)
-  }, [pathname])
+    // Tabs and history entries can be told apart.
+    document.title = hit ? `${t(`nav.i.${hit.id}`)} · Sofem` : 'Sofem'
+  }, [pathname, t])
 
   return (
     <div className="flex h-full bg-bg text-fg" data-testid="app-root">
+      <a href="#main" className="sr-only rounded-md bg-accent px-3 py-2 text-on-accent focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-[80]">{t('nav.skip')}</a>
       {/* Desktop: fixed sidebar. Phone / tablet (< 1024 px): slide-in menu opened from the top bar. */}
       <div className="hidden lg:flex"><Sidebar role={role} /></div>
       {mobileNav && (
@@ -60,7 +64,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar userName={userName} role={role} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} onOpenMfa={onLogout ? () => setMfaOpen(true) : undefined} />
-        <main className="min-h-0 flex-1 overflow-auto p-6">
+        <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto p-6">
           <WorkspaceTabs role={role} />
           <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>
             {/* Each page fades in on navigation (skipped under reduced motion). */}

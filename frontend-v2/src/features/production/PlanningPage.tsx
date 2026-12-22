@@ -16,6 +16,7 @@ import { useOrdres } from '../../lib/queries'
 import { barLayout, groupLanes, parseStamp } from './ganttLogic'
 import { DateInput } from '../../components/DateInput'
 import { usePhone } from '../../lib/useMediaQuery'
+import { fmtDate } from '../../lib/format'
 
 type Slot = { id: number; type: string; titre?: string | null; priorite?: string; of_id?: number | null; of_numero?: string | null; produit_nom?: string | null; machine_id?: number | null; machine_nom?: string | null; operateur_id?: number | null; operateur_nom?: string | null; operateur_prenom?: string | null; date_debut: string; date_fin: string; statut: string; progression?: number | null; notes?: string | null }
 type Machine = { id: number; code: string; nom: string }
@@ -32,6 +33,20 @@ const stamp = (s: string) => local(parseStamp(s))
 const empty = (): F => ({ type: 'PRODUCTION', titre: '', priorite: 'NORMALE', of: null, machine: null, op: null, start: '', end: '', statut: 'PLANIFIE', progress: '', notes: '' })
 const fromSlot = (s: Slot): F => ({ type: s.type, titre: s.titre ?? '', priorite: s.priorite ?? 'NORMALE', of: s.of_id ?? null, machine: s.machine_id ?? null, op: s.operateur_id ?? null, start: stamp(s.date_debut), end: stamp(s.date_fin), statut: s.statut, progress: s.progression == null ? '' : String(s.progression), notes: s.notes ?? '' })
 const label = (s: Slot) => s.titre || s.of_numero || s.type
+
+/** Bars that overlap on screen go on separate rows, so none hides another. */
+function rowsOf(items: Slot[], from: string, days: number) {
+  const ends: number[] = []
+  const row = new Map<number, number>()
+  const bars = items.map((s) => ({ id: s.id, ...barLayout(s, from, days)! })).sort((a, b) => a.left - b.left)
+  for (const b of bars) {
+    let i = ends.findIndex((end) => end <= b.left + 1e-6)
+    if (i < 0) i = ends.length
+    ends[i] = b.left + b.width
+    row.set(b.id, i)
+  }
+  return { row, count: ends.length }
+}
 
 export function PlanningPage() {
   const { t } = useT()
@@ -101,8 +116,8 @@ export function PlanningPage() {
     { id: 'titre', header: t('pl.title'), accessor: label, cell: (s) => <span className="font-medium">{label(s)}</span> },
     { id: 'machine', header: t('pl.machine'), accessor: (s) => s.machine_nom },
     { id: 'op', header: t('pl.operator'), accessor: (s) => [s.operateur_prenom, s.operateur_nom].filter(Boolean).join(' ') },
-    { id: 'start', header: t('pl.start'), accessor: (s) => s.date_debut, cell: (s) => stamp(s.date_debut).replace('T', ' ') },
-    { id: 'end', header: t('pl.end'), accessor: (s) => s.date_fin, cell: (s) => stamp(s.date_fin).replace('T', ' ') },
+    { id: 'start', header: t('pl.start'), accessor: (s) => s.date_debut, cell: (s) => fmtDate(s.date_debut, true) },
+    { id: 'end', header: t('pl.end'), accessor: (s) => s.date_fin, cell: (s) => fmtDate(s.date_fin, true) },
     { id: 'prio', header: t('pl.priority'), accessor: (s) => s.priorite, cell: (s) => <StatusBadge kind="priorite" value={s.priorite} /> },
     { id: 'statut', header: t('pl.status'), accessor: (s) => s.statut, cell: (s) => <StatusBadge kind="plan" value={s.statut} /> },
     { id: 'prog', header: t('pl.progress'), numeric: true, accessor: (s) => Number(s.progression ?? 0) },
@@ -132,12 +147,12 @@ export function PlanningPage() {
               {lanes.map((lane) => (
                 <div key={lane.name ?? '_none'} className="flex border-b border-line">
                   <div className="w-40 shrink-0 py-2 pe-2 font-medium">{lane.name ?? t('pl.noMachine')}</div>
-                  <div className="relative min-h-[3.25rem] flex-1">
-                    {lane.items.map((s, i) => {
+                  <div className="relative flex-1" style={{ minHeight: `${Math.max(2, rowsOf(lane.items, from, days).count) * 1.6 + 0.35}rem` }}>
+                    {lane.items.map((s) => {
                       const b = barLayout(s, from, days)!
                       return (
                         <button key={s.id} type="button" onClick={() => openRow(s)} title={`${label(s)}${b.clippedStart ? ` — ${t('pl.clippedStart')}` : ''}${b.clippedEnd ? ` — ${t('pl.clippedEnd')}` : ''}`} aria-label={label(s)}
-                          style={{ left: `${b.left}%`, width: `${b.width}%`, top: `${(i % 2) * 1.6 + 0.25}rem` }}
+                          style={{ left: `${b.left}%`, width: `${b.width}%`, top: `${rowsOf(lane.items, from, days).row.get(s.id)! * 1.6 + 0.25}rem` }}
                           className={`absolute h-6 overflow-hidden whitespace-nowrap rounded border-s-4 px-1.5 text-start text-xs font-medium ${BAR_TONE[s.type] ?? BAR_TONE.AUTRE} ${b.clippedStart ? 'rounded-s-none' : ''} ${b.clippedEnd ? 'rounded-e-none' : ''}`}>{label(s)}</button>
                       )
                     })}
@@ -185,7 +200,7 @@ function Remove({ slot, onDone }: { slot: Slot; onDone: () => void }) {
       {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('pl.delete')}</button> : (
         <div className="space-y-3">
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('pl.deleteConfirm')}</button>
+          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('pl.deleteConfirm')}</button></div>
         </div>
       )}
     </section>

@@ -80,7 +80,7 @@ export function SupplierPaymentsPage() {
     { id: 'montant', header: t('spay.amount'), kind: 'number', align: 'right', width: 'w-32', ariaLabel: t('spay.amount'), value: (l) => l.montant },
     { id: 'reference', header: t('spay.reference'), kind: 'text', ariaLabel: t('spay.reference'), value: (l) => l.reference },
     { id: 'banque', header: t('spay.bank'), kind: 'text', width: 'w-36', ariaLabel: t('spay.bank'), value: (l) => l.banque },
-    { id: 'echeance', header: t('spay.dueDate'), kind: 'text', width: 'w-40', ariaLabel: t('spay.dueDate'), value: (l) => l.echeance },
+    { id: 'echeance', header: t('spay.dueDate'), kind: 'date', width: 'w-40', ariaLabel: t('spay.dueDate'), value: (l) => l.echeance },
   ]
   const allocCols: GridCol<FA>[] = [
     { id: 'numero', header: t('spay.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.fa_numero ?? f.numero}</span> },

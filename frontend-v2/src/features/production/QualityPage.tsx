@@ -85,6 +85,7 @@ export function QualityPage() {
   }
   const columns: Col<CQ>[] = [
     { id: 'num', header: t('qc.number'), accessor: (c) => c.cq_numero },
+    { id: 'statut', header: t('qc.status'), accessor: (c) => c.statut, cell: (c) => <StatusBadge kind="cq" value={c.statut} /> },
     { id: 'of', header: t('qc.of'), accessor: (c) => c.of_numero },
     { id: 'prod', header: t('qc.product'), accessor: (c) => c.produit_nom },
     { id: 'type', header: t('qc.type'), accessor: (c) => c.type_controle, cell: (c) => t(`qc.type.${c.type_controle}`, { defaultValue: c.type_controle ?? '' }) },
@@ -92,7 +93,6 @@ export function QualityPage() {
     { id: 'date', header: t('qc.date'), accessor: (c) => c.date_control, cell: (c) => fmtDate(c.date_control) },
     { id: 'checked', header: t('qc.checked'), numeric: true, accessor: checkedOf },
     { id: 'rebut', header: t('qc.scrap'), numeric: true, accessor: (c) => Number(c.quantite_rebut ?? 0) },
-    { id: 'statut', header: t('qc.status'), accessor: (c) => c.statut, cell: (c) => <StatusBadge kind="cq" value={c.statut} /> },
   ]
   const kpis: [string, string, string][] = stats ? [['total', t('qc.kpi.total'), String(stats.total_controles)], ['rate', t('qc.kpi.rate'), `${stats.taux_conformite} %`], ['open', t('qc.kpi.open'), String(stats.nc_ouvertes)], ['critical', t('qc.kpi.critical'), String(stats.nc_critiques)]] : []
   return (

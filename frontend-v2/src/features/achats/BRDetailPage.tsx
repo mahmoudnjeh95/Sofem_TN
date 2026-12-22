@@ -63,7 +63,7 @@ export function BRDetailPage() {
           { id: 'qty', header: t('gr.received'), kind: 'number', align: 'right', width: 'w-32', ariaLabel: t('gr.received'), value: (r) => r.qty },
           { id: 'price', header: t('gr.price'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('gr.price'), value: (r) => r.price },
           { id: 'lot', header: t('gr.lot'), kind: 'text', width: 'w-36', ariaLabel: t('gr.lot'), value: (r) => r.lot },
-          { id: 'expiry', header: t('gr.expiry'), kind: 'text', width: 'w-36', ariaLabel: t('gr.expiry'), placeholder: t('gr.expiryPlaceholder'), value: (r) => r.expiry },
+          { id: 'expiry', header: t('gr.expiry'), kind: 'date', width: 'w-40', ariaLabel: t('gr.expiry'), value: (r) => r.expiry },
         ] as GridCol<Row>[])
       : ([
           { id: 'recu', header: t('gr.received'), kind: 'readonly', align: 'right', width: 'w-32', value: (r) => r.quantite_recue },
@@ -75,7 +75,9 @@ export function BRDetailPage() {
     setErr(''); setMsg('')
     const chosen = rows.filter((r) => (r.qty ?? 0) > 0)
     if (chosen.length === 0) return setErr(t('gr.needQty'))
-    const badDate = chosen.find((r) => r.expiry.trim() && !DATE.test(r.expiry.trim()))
+    // A date that could not be read never reaches the rows: look at the fields themselves.
+    const unreadable = [...document.querySelectorAll<HTMLInputElement>('[data-cell$=":expiry"][aria-invalid="true"]')].map((el) => rows[Number(el.dataset.cell!.split(':')[0])])[0]
+    const badDate = unreadable ?? chosen.find((r) => r.expiry.trim() && !DATE.test(r.expiry.trim()))
     if (badDate) return setErr(t('gr.badExpiry', { name: badDate.description }))
     const noPrice = chosen.find((r) => !(r.price != null && r.price > 0))
     if (noPrice) return setErr(t('gr.needPrice', { name: noPrice.description }))

@@ -82,7 +82,7 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
   const elapsed = shiftStart && !Number.isNaN(businessTimeMs(shiftStart)) ? Math.max(0, Math.floor((now.getTime() - businessTimeMs(shiftStart)) / 1000)) : null
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:basis-full">
         <p className="truncate text-xl font-bold">{t('opd.hello', { name: name || '—' })}</p>
         <p className="text-sm text-muted">
           {shiftStart && elapsed !== null ? <>{t('opd.shiftSince', { time: hm(shiftStart) })} · <span className="font-mono text-fg">{hms(elapsed)}</span></> : t('opd.noShift')}
@@ -361,8 +361,11 @@ export function OperatorPage() {
             <button type="button" onClick={() => void syncQueue()} className="min-h-12 rounded-lg border border-warning px-4 font-semibold">{t('opd.offline.sync')}</button>
           </div>
         )}
-        {notice && <p role="status" className="rounded-xl bg-success-bg px-4 py-3 text-lg font-medium text-success">{notice}</p>}
-        {err && <p role="alert" className="rounded-xl bg-danger-bg px-4 py-3 text-lg font-medium text-danger">{err}</p>}
+        {/* Fixed at the bottom: seen wherever the operator tapped. */}
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-40 space-y-2">
+          {notice && <p role="status" className="pointer-events-auto mx-auto max-w-xl rounded-xl border border-success bg-success-bg px-4 py-3 text-lg font-medium text-success shadow-xl">{notice}</p>}
+          {err && <p role="alert" className="pointer-events-auto mx-auto max-w-xl rounded-xl border border-danger bg-danger-bg px-4 py-3 text-lg font-medium text-danger shadow-xl">{err}</p>}
+        </div>
 
         {restricted && !operatorId && <p className="rounded-xl bg-warning-bg px-4 py-3 text-warning">{t('opd.notLinked')}</p>}
 

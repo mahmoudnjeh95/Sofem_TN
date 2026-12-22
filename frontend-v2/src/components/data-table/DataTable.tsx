@@ -198,7 +198,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
         <span aria-live="polite">{loading ? t('common.loading') : t('table.count', { n: total })}</span>
         <div className="flex items-center gap-2">
-          <div className="w-24"><SmartSelect ariaLabel="25" options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => { const n = Number(v) || defaultSize; update({ pageSize: n }); sp?.onPageSize(n) }} /></div>
+          <div className="w-24"><SmartSelect ariaLabel={t('table.pageSize')} options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => { const n = Number(v) || defaultSize; update({ pageSize: n }); sp?.onPageSize(n) }} /></div>
           <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => goPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} aria-hidden className="rtl:rotate-180" /></button>
           <span>{t('table.page', { p: cur + 1, n: pages })}</span>
           <button type="button" aria-label={t('table.next')} disabled={cur >= pages - 1} onClick={() => goPage(cur + 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronRight size={16} aria-hidden className="rtl:rotate-180" /></button>

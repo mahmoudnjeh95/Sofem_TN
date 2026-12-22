@@ -26,3 +26,15 @@ test('typing a French date hands an ISO date to the form', async () => {
   expect(seen.at(-1)).toBe('2027-07-14')
   expect(input).toHaveValue('14/07/2027')
 })
+
+test('a date that cannot be read stays on screen, marked invalid', async () => {
+  const u = userEvent.setup()
+  const onChange = vi.fn()
+  render(<DateInput aria-label="d" value="2026-05-01" onChange={onChange} />)
+  const input = screen.getByLabelText('d')
+  await u.clear(input)
+  await u.type(input, '31/02/2027')
+  await u.tab()
+  expect(input).toHaveValue('31/02/2027')
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+})
