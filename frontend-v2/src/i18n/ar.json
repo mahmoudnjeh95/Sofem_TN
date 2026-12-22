@@ -722,6 +722,7 @@
   "mat.moveLot": "رقم الدفعة",
   "mat.moveCost": "كلفة الوحدة",
   "mat.moveSave": "تسجيل الحركة",
+  "mat.movePending": "تم إدخال حركة مخزون دون تسجيلها: سجّلها أو امسح الكمية.",
   "mat.moved": "تم تسجيل الحركة: المخزون {{before}} ← {{after}}",
   "mat.needQty": "أدخل كمية.",
   "mat.notEnough": "مخزون غير كافٍ: المتوفّر {{stock}}.",

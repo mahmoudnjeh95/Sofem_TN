@@ -722,6 +722,7 @@
   "mat.moveLot": "N° de lot",
   "mat.moveCost": "Coût unitaire",
   "mat.moveSave": "Enregistrer le mouvement",
+  "mat.movePending": "Un mouvement de stock est saisi mais pas enregistré : enregistrez-le ou videz la quantité.",
   "mat.moved": "Mouvement enregistré : stock {{before}} → {{after}}",
   "mat.needQty": "Saisissez une quantité.",
   "mat.notEnough": "Stock insuffisant : {{stock}} disponible.",

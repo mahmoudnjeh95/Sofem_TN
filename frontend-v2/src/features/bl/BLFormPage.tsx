@@ -182,9 +182,9 @@ export function BLFormPage() {
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:gap-4 sm:px-6 sm:py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:gap-4 sm:px-6 sm:py-3">
         <p className="flex gap-2"><span className="text-muted">{t('delivery.estimate')}</span><span data-testid="estimate" className="num font-semibold">{fmt(estimate)}</span></p>
-        <div className="flex shrink-0 gap-2 sm:gap-3">
+        <div className="ms-auto flex shrink-0 gap-2 sm:gap-3">
           <button type="button" onClick={preview} disabled={previewing} aria-label={previewing ? t('common.loading') : t('pdf.preview')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60 sm:px-4"><Eye size={16} aria-hidden /><span className="hidden sm:inline">{previewing ? t('common.loading') : t('pdf.preview')}</span></button>
           <button type="button" onClick={save} disabled={create.isPending || update.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
         </div>

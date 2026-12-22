@@ -364,7 +364,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:flex-wrap sm:gap-x-4 sm:px-6 sm:py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:gap-x-4 sm:px-6 sm:py-3">
         <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.subtotal')}</dt><dd data-testid="total-ht" className="num">{fmt(totals.ht)}</dd></div>
           <div className="hidden gap-2 sm:flex"><dt className="text-muted">{t('quotes.fodec')}</dt><dd data-testid="total-fodec" className="num">{fmt(totals.fodec)}</dd></div>
@@ -377,7 +377,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
               `${t('quotes.vat')} ${fmt(totals.tva)}`, totals.timbre ? `${t('quotes.stamp')} ${fmt(totals.timbre)}` : ''].filter(Boolean).join(' · ')}
           </div>
         </dl>
-        <div className="flex shrink-0 gap-2 sm:gap-3">
+        <div className="ms-auto flex shrink-0 gap-2 sm:gap-3">
           {/* Phones: the back link at the top already cancels; keep the bar to one row. */}
           <button type="button" onClick={() => navigate(editId ? `/sales/quotes/${editId}` : listPath)} className="hidden rounded-md border border-line px-4 py-2 font-medium hover:border-accent sm:inline-flex">{t('common.cancel')}</button>
           <button type="button" onClick={preview} disabled={previewing} aria-label={previewing ? t('common.loading') : t('pdf.preview')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60 sm:px-4"><Eye size={16} aria-hidden /><span className="hidden sm:inline">{previewing ? t('common.loading') : t('pdf.preview')}</span></button>

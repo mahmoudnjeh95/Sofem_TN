@@ -78,6 +78,7 @@ export function MateriauxPage() {
     if (!f.nom.trim()) return setErrs({ nom: t('mat.nameRequired'), unite: '' })
     if (!f.unite) return setErrs({ nom: '', unite: t('mat.unitRequired') })
     setErrs({ nom: '', unite: '' })
+    if (currentId && mv.qty.trim()) return setErr(t('mat.movePending'))
     try { await save.mutateAsync(); setOpen(false) } catch (x) { setErr((x as Error).message) }
   }
   async function submitMove() {

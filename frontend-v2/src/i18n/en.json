@@ -722,6 +722,7 @@
   "mat.moveLot": "Lot number",
   "mat.moveCost": "Unit cost",
   "mat.moveSave": "Record movement",
+  "mat.movePending": "A stock movement is typed but not recorded: record it or clear the quantity.",
   "mat.moved": "Movement recorded: stock {{before}} → {{after}}",
   "mat.needQty": "Enter a quantity.",
   "mat.notEnough": "Not enough stock: {{stock}} available.",
