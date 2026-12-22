@@ -160,14 +160,18 @@ test('deleting needs a confirmation and shows the server refusal (own account)',
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
 
-test('enabling MFA shows the secret and backup codes', async () => {
+test('MFA is self-service: no enable button, resetting calls the disable route', async () => {
   const u = userEvent.setup()
-  mockApi({ ...base, 'POST /api/auth/users/2/mfa/setup': { mfa_secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/x', backup_codes: ['A1B2C3D4', 'E5F6G7H8'], mfa_enabled: true } })
+  const calls = mockApi({ ...base, 'POST /api/auth/users/1/mfa/disable': { ok: true } })
   renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
   await u.click(await screen.findByText('Trabelsi'))
-  await u.click(await dlg().findByRole('button', { name: 'Activer le MFA' }))
-  expect(await dlg().findByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument()
-  expect(dlg().getByText('A1B2C3D4')).toBeInTheDocument()
+  expect(dlg().queryByRole('button', { name: 'Activer le MFA' })).toBeNull()
+  expect(dlg().getByText(/depuis son profil/)).toBeInTheDocument()
+  await u.keyboard('{Escape}')
+  await u.click(await screen.findByText('Ben Ali'))
+  await u.click(await dlg().findByRole('button', { name: 'Désactiver le MFA' }))
+  await u.click(dlg().getByRole('button', { name: 'Confirmer la désactivation du MFA' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/auth/users/1/mfa/disable')).toBe(true))
 })
 
 test('a 403 explains the missing access', async () => {

@@ -182,6 +182,7 @@ def get_db():
         init_postgres()
     
     conn = getconn_waiting()
+    timeout_ms = _set_statement_timeout(conn)
     try:
         yield conn
         # Try to commit if connection is still alive
@@ -203,7 +204,53 @@ def get_db():
     finally:
         if conn is not None and conn.closed:
             logger.warning("⚠️ Connection closed unexpectedly, discarding from pool")
+        if timeout_ms:
+            _reset_statement_timeout(conn)
         release(conn)
+
+
+def _statement_timeout_ms() -> int:
+    try:
+        from request_context import statement_timeout_var
+        return int(statement_timeout_var.get() or 0)
+    except Exception:
+        return 0
+
+
+def _session_set(conn, sql: str) -> bool:
+    """Run one SET/RESET outside any transaction (autocommit), so a later rollback cannot undo it."""
+    try:
+        conn.rollback()
+        conn.autocommit = True
+        try:
+            cur = conn.cursor()
+            cur.execute(sql)
+            cur.close()
+        finally:
+            conn.autocommit = False
+        return True
+    except Exception as e:
+        logger.warning("could not run %r: %s", sql, e)
+        return False
+
+
+def _set_statement_timeout(conn) -> int:
+    """Heavy read-only endpoints (analytics) cut their SQL after N ms. Returns the value applied, or 0."""
+    ms = _statement_timeout_ms()
+    if ms and _session_set(conn, f"SET statement_timeout = {ms}"):
+        return ms
+    return 0
+
+
+def _reset_statement_timeout(conn) -> None:
+    """A pooled connection must never keep a per-request timeout; one that cannot be reset is dropped."""
+    if conn is None or conn.closed:
+        return
+    if not _session_set(conn, "RESET statement_timeout"):
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 # ════════════════════════════════════════════════════════════
 # QUERY HELPERS (Named as used in routes)
@@ -517,6 +564,20 @@ def _next_in_series(cursor, prefix: str, year: int, floor: int) -> int:
         return int(floor)
 
 
+def _lock_series(cursor, prefix: str, year: int) -> None:
+    """Serialise the numbering of one series (prefix + year) until the caller's transaction ends.
+
+    The wait is BOUNDED (NUMBERING_LOCK_TIMEOUT, default 10 s): if another transaction sits on the lock, or two
+    transactions take two series in opposite orders, the caller gets a clear error (503 / 409) instead of
+    hanging for ever. lock_timeout is raised only for this wait and put back right after."""
+    cursor.execute("SELECT current_setting('lock_timeout')")
+    row = cursor.fetchone()
+    previous = row[0] if isinstance(row, (tuple, list)) else list(row.values())[0]
+    cursor.execute("SELECT set_config('lock_timeout', %s, true)", (os.environ.get("NUMBERING_LOCK_TIMEOUT", "10s"),))
+    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+    cursor.execute("SELECT set_config('lock_timeout', %s, true)", (previous,))
+
+
 def temp_numero(prefix: str, db) -> str:
     """
     Generate atomic temporary document number.
@@ -531,7 +592,7 @@ def temp_numero(prefix: str, db) -> str:
         # Transaction-scoped advisory lock keyed on a *stable* server-side hash
         # (Python's hash() is randomized per process). Released automatically at
         # the caller's next commit/rollback, so it is never leaked into the pool.
-        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+        _lock_series(cursor, prefix, year)
 
         # Last numeric part (NNN of PREFIX-YYYY-NNN) across every numbered document table
         query = """
@@ -581,7 +642,7 @@ def invoice_numero(db, day, prefix: str = "FAC") -> str:
         day = day.date()
     year = day.year
     cursor = db.cursor()
-    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"numero:{prefix}:{year}",))
+    _lock_series(cursor, prefix, year)
     cursor.execute(
         """SELECT numero, date_facture FROM factures
            WHERE numero ~ %s ORDER BY date_facture DESC, id DESC LIMIT 1""",

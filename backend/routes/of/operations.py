@@ -122,6 +122,8 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 if oper:
                     operateur_id = oper["id"]
                     exe(db, "UPDATE users SET operateur_id=%s WHERE id=%s", (operateur_id, user_id))
+                    from auth import forget_user
+                    forget_user(user_id, db)                    # the operator link is part of the cached account state
         if not operateur_id:
             raise HTTPException(403, "Opérateur non associé au compte")
         linked = q(db, "SELECT 1 FROM op_operateurs WHERE of_operation_id=%s AND operateur_id=%s LIMIT 1",

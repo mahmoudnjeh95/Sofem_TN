@@ -12,6 +12,7 @@ from typing import List
 from pydantic import BaseModel, Field
 
 from routes.of import workflow_rules as rules
+from safe import swallow
 
 logger = logging.getLogger("sofem-notifications")
 
@@ -394,7 +395,7 @@ def get_activity_stats(days: int = 7, db=Depends(get_db)):
             elif isinstance(rows, dict): daily = [rows]
             else:                        daily = rows
         except Exception:
-            pass
+            swallow()
 
         # Action breakdown (last 24h)
         by_action = []
@@ -409,7 +410,7 @@ def get_activity_stats(days: int = 7, db=Depends(get_db)):
             elif isinstance(rows, dict): by_action = [rows]
             else:                        by_action = rows
         except Exception:
-            pass
+            swallow()
 
         # Top users (last 24h)
         top_users = []
@@ -425,7 +426,7 @@ def get_activity_stats(days: int = 7, db=Depends(get_db)):
             elif isinstance(rows, dict): top_users = [rows]
             else:                        top_users = rows
         except Exception:
-            pass
+            swallow()
 
         # Today's KPI totals
         today = {}
@@ -442,7 +443,7 @@ def get_activity_stats(days: int = 7, db=Depends(get_db)):
             """, fetch_one=True)
             today = dict(row) if row else {}
         except Exception:
-            pass
+            swallow()
 
         # Anomalies: off-hours activity (outside 06:00–22:00) in last 7 days
         offhours = 0
@@ -455,7 +456,7 @@ def get_activity_stats(days: int = 7, db=Depends(get_db)):
             """, fetch_one=True)
             offhours = int((row or {}).get('n', 0))
         except Exception:
-            pass
+            swallow()
 
         # Anomalies: bulk deletes (>3 DELETEs by same user in one hour)
         bulk_deletes = 0
@@ -472,7 +473,7 @@ def get_activity_stats(days: int = 7, db=Depends(get_db)):
             """, fetch_one=True)
             bulk_deletes = int((row or {}).get('n', 0))
         except Exception:
-            pass
+            swallow()
 
         return {
             "daily":         daily,

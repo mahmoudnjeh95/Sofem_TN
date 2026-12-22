@@ -1,0 +1,252 @@
+{
+ "routes/achats/bc.py:update_bc": {
+  "source": "allowed set in the route",
+  "table": "bons_commande",
+  "writes": [
+   "date_livraison_prevue",
+   "fournisseur",
+   "notes",
+   "statut"
+  ]
+ },
+ "routes/achats/da.py:update_da": {
+  "source": "model DAUpdate",
+  "table": "demandes_achat",
+  "writes": [
+   "description",
+   "fournisseur_id",
+   "notes",
+   "objet",
+   "quantite",
+   "statut",
+   "valideur_id"
+  ]
+ },
+ "routes/auth_routes.py:update_user": {
+  "source": "model UserUpdate",
+  "table": "users",
+  "writes": [
+   "actif",
+   "mfa_enabled",
+   "must_change_password",
+   "nom",
+   "operateur_id",
+   "operations_ids",
+   "prenom",
+   "role"
+  ]
+ },
+ "routes/bl.py:update_bl": {
+  "source": "model BLUpdate",
+  "table": "bons_livraison",
+  "writes": [
+   "date_livraison",
+   "notes",
+   "statut"
+  ]
+ },
+ "routes/clients.py:update_client": {
+  "source": "model ClientUpdate",
+  "table": "clients",
+  "writes": [
+   "actif",
+   "adresse",
+   "alerte_paiement",
+   "alerte_paiement_motif",
+   "attestation_date_fin",
+   "attestation_numero",
+   "compte_comptable",
+   "contact",
+   "delai_paiement_jours",
+   "email",
+   "matricule_fiscal",
+   "mode_reglement",
+   "modele_facture_id",
+   "nom",
+   "notes",
+   "parametres_custom",
+   "pays",
+   "plafond_credit",
+   "regime_tva",
+   "retenue_tva",
+   "soumis_retenue",
+   "taux_retenue",
+   "telephone",
+   "tva_defaut",
+   "ville"
+  ]
+ },
+ "routes/fournisseurs.py:update_fournisseur": {
+  "source": "model FournisseurUpdate",
+  "table": "fournisseurs",
+  "writes": [
+   "adresse",
+   "compte_comptable",
+   "contact",
+   "delai_paiement_jours",
+   "email",
+   "matricule_fiscal",
+   "mode_reglement",
+   "nature_retenue",
+   "nom",
+   "notes",
+   "parametres_custom",
+   "soumis_retenue",
+   "statut",
+   "taux_retenue",
+   "telephone",
+   "tva_defaut",
+   "ville"
+  ]
+ },
+ "routes/machines.py:update_machine": {
+  "source": "model MachineUpdate",
+  "table": "machines",
+  "writes": [
+   "atelier",
+   "date_acquisition",
+   "marque",
+   "modele",
+   "nom",
+   "notes",
+   "numero_serie",
+   "statut",
+   "type"
+  ]
+ },
+ "routes/machines.py:update_machine_heures": {
+  "source": "model MachineHeures",
+  "table": "machines",
+  "writes": [
+   "compteur_heures",
+   "dernier_entretien_heures",
+   "intervalle_heures"
+  ]
+ },
+ "routes/maintenance.py:update_maintenance": {
+  "source": "model MaintenanceUpdate",
+  "table": "ordres_maintenance",
+  "writes": [
+   "cout_estime",
+   "cout_reel",
+   "date_planifiee",
+   "description",
+   "duree_estimee",
+   "notes",
+   "priorite",
+   "statut",
+   "technicien_id",
+   "titre",
+   "type_maintenance"
+  ]
+ },
+ "routes/materiaux.py:update_materiau": {
+  "source": "model MateriauUpdate",
+  "table": "materiaux",
+  "writes": [
+   "fournisseur",
+   "lot_enabled",
+   "nom",
+   "prix_unitaire",
+   "reorder_point",
+   "reorder_qty",
+   "serial_enabled",
+   "stock_minimum",
+   "unite",
+   "valuation_method"
+  ]
+ },
+ "routes/of/operations.py:update_operation": {
+  "source": "model OperationUpdate",
+  "table": "of_operations",
+  "writes": [
+   "duree_reelle",
+   "machine_id",
+   "mode_calcul_mo",
+   "montant_mo_heure",
+   "montant_mo_pcs",
+   "notes",
+   "statut"
+  ]
+ },
+ "routes/operateurs.py:update_operateur": {
+  "source": "model OperateurUpdate",
+  "table": "operateurs",
+  "writes": [
+   "actif",
+   "email",
+   "nom",
+   "prenom",
+   "role",
+   "specialite",
+   "statut",
+   "taux_horaire",
+   "taux_piece",
+   "telephone",
+   "type_taux"
+  ]
+ },
+ "routes/operation_types.py:update_op_type": {
+  "source": "model OpTypeUpdate",
+  "table": "operation_types",
+  "writes": [
+   "actif",
+   "description",
+   "nom",
+   "ordre"
+  ]
+ },
+ "routes/planification.py:update_planning": {
+  "source": "model PlanningUpdate",
+  "table": "planning_production",
+  "writes": [
+   "bc_id",
+   "bl_id",
+   "date_debut",
+   "date_fin",
+   "machine_id",
+   "maintenance_id",
+   "notes",
+   "of_id",
+   "operateur_id",
+   "priorite",
+   "progression",
+   "statut",
+   "titre",
+   "type"
+  ]
+ },
+ "routes/produits/produits.py:update_produit": {
+  "source": "model ProduitUpdate",
+  "table": "produits",
+  "writes": [
+   "description",
+   "est_service",
+   "famille",
+   "materiau_id",
+   "nom",
+   "prix_vente_ht",
+   "soumis_fodec",
+   "taux_tva",
+   "unite"
+  ]
+ },
+ "routes/qualite.py:update_controle": {
+  "source": "model CQUpdate",
+  "table": "controles_qualite",
+  "writes": [
+   "notes",
+   "quantite_conforme",
+   "quantite_rebut",
+   "statut"
+  ]
+ },
+ "routes/qualite.py:update_nc": {
+  "source": "model NCUpdate",
+  "table": "non_conformites",
+  "writes": [
+   "action_corrective",
+   "responsable_id"
+  ]
+ }
+}

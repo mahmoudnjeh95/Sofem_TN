@@ -4,6 +4,7 @@ SMARTMOVE · Mahmoud Njeh
 """
 
 import logging
+from safe import swallow
 logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, exe_id, atomic
@@ -229,7 +230,7 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
                     of_conflicts = [{"of_numero": c["numero"], "statut": c["statut"],
                                      "produit": c["produit_nom"]} for c in conflicts]
             except Exception:
-                pass
+                swallow()
 
         result = {"id": oid, "om_numero": om_num, "message": "Ordre de maintenance créé"}
         if of_conflicts:

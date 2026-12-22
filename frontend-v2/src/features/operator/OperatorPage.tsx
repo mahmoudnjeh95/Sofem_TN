@@ -237,7 +237,7 @@ export function OperatorPage() {
 
   const shift = useQuery({ queryKey: ['opd', 'shift'], queryFn: () => api<{ start_time?: string }>('/api/shifts/start', { method: 'POST' }), retry: false, staleTime: Infinity })
   useEffect(() => {
-    const h = setInterval(() => { void api('/api/shifts/ping', { method: 'POST' }).catch(() => {}) }, 60_000)
+    const h = setInterval(() => { void api('/api/shifts/ping', { method: 'POST', idempotencyKey: false }).catch(() => {}) }, 60_000)
     return () => clearInterval(h)
   }, [])
   const ofsQ = useQuery({ queryKey: ['opd', 'ofs'], queryFn: () => api<Of[]>('/api/of', { params: { limit: 200 } }), refetchInterval: REFRESH_MS })
@@ -255,7 +255,8 @@ export function OperatorPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['opd'] })
   const [queued, setQueued] = useState(() => loadQueue().length)
   const flushing = useRef(false)
-  const sendQueued = (q: { path: string; method: string; body: Record<string, unknown> }) => api(q.path, { method: q.method, body: q.body })
+  // The queued item's id is the Idempotency-Key: a replay after a lost answer is recognised by the server, never run twice.
+  const sendQueued = (q: { id: string; path: string; method: string; body: Record<string, unknown> }) => api(q.path, { method: q.method, body: q.body, idempotencyKey: `opd-${q.id}` })
   const syncQueue = async () => {
     if (flushing.current || loadQueue().length === 0) return
     flushing.current = true

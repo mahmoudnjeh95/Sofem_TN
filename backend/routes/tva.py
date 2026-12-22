@@ -39,6 +39,7 @@ from pydantic import BaseModel
 
 from auth import get_current_user, require_roles_decorator
 from database import get_db, log_activity, q, serialize
+from safe import swallow_audit
 
 logger = logging.getLogger("sofem-tva")
 router = APIRouter(prefix="/api/tva", tags=["tva"])
@@ -418,7 +419,7 @@ def deposer(periode: str, data: Depot, request: Request, user=Depends(get_curren
                      changes_summary=f"Déclaration {periode} déposée — {out['total_a_payer']:.3f} TND, crédit reporté "
                                      f"{out['credit_reportable']:.3f}")
     except Exception:
-        pass
+        swallow_audit()
     try:  # R1.3: the livre de paie of the month is archived at the filing when the month has no open slip left
         from routes.paie_documents import archive_livre_if_due
         archive_livre_if_due(db, periode, "DECLARATION", user.get("id"))
@@ -453,7 +454,7 @@ def annuler_depot(periode: str, data: Annulation, request: Request, user=Depends
                      user_role=user.get("role"), ip_address=request.client.host if request.client else None,
                      changes_summary=f"Dépôt de la déclaration {periode} annulé : {data.motif.strip()}")
     except Exception:
-        pass
+        swallow_audit()
     return {"ok": True}
 
 

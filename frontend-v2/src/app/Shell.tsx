@@ -10,6 +10,9 @@ import { NEW_ROUTES, newPathFor, useShortcuts } from './useShortcuts'
 import { recordRecent } from './useNavState'
 import { useT } from '../i18n'
 import { ChangePasswordDrawer } from '../auth/ChangePasswordDrawer'
+import { TruncationNotice } from '../components/TruncationNotice'
+import { MfaDrawer } from '../auth/MfaDrawer'
+import { MfaReminder } from '../auth/MfaReminder'
 import { useOnChange } from '../lib/useOnChange'
 
 export function Shell({ role, userName, username, onLogout }: { role: string; userName?: string; username?: string; onLogout?: () => void }) {
@@ -17,6 +20,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
   const [palette, setPalette] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
+  const [mfaOpen, setMfaOpen] = useState(false)
   const [help, setHelp] = useState(false)
   const navigate = useNavigate()
   const { pathname, state } = useLocation()
@@ -55,12 +59,14 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar userName={userName} role={role} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} />
+        <Topbar userName={userName} role={role} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} onOpenMfa={onLogout ? () => setMfaOpen(true) : undefined} />
         <main className="min-h-0 flex-1 overflow-auto p-6">
           <WorkspaceTabs role={role} />
           <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>
             {/* Each page fades in on navigation (skipped under reduced motion). */}
             {denied && <p role="alert" className="mb-4 rounded-md bg-warning-bg px-4 py-3 text-warning">{t('nav.denied')}</p>}
+            <TruncationNotice />
+            {onLogout && <MfaReminder onSetup={() => setMfaOpen(true)} />}
             <div key={pathname} className="page-in"><Outlet /></div>
           </Suspense>
         </main>
@@ -68,6 +74,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
       <CommandPalette role={role} open={palette} onOpenChange={setPalette} />
       <ShortcutsHelp open={help} onOpenChange={setHelp} />
       <ChangePasswordDrawer open={pwOpen} onOpenChange={setPwOpen} username={username} />
+      {onLogout && <MfaDrawer open={mfaOpen} onOpenChange={setMfaOpen} />}
     </div>
   )
 }

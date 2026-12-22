@@ -206,6 +206,12 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/achats/br/{br_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "GET /api/achats/br/{br_id}/pdf": [
   "ADMIN",
   "FINANCE",
@@ -318,6 +324,9 @@
   "ADMIN"
  ],
  "GET /api/admin/data-health": [
+  "ADMIN"
+ ],
+ "GET /api/admin/jobs": [
   "ADMIN"
  ],
  "GET /api/analytics/achats": [
@@ -461,6 +470,16 @@
   "ADMIN"
  ],
  "GET /api/auth/me": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "GET /api/auth/mfa/status": [
   "ADMIN",
   "CHEF_ATELIER",
   "FINANCE",
@@ -1878,6 +1897,12 @@
  "POST /api/admin/backups/run": [
   "ADMIN"
  ],
+ "POST /api/admin/jobs/{job_id}/cancel": [
+  "ADMIN"
+ ],
+ "POST /api/admin/jobs/{job_id}/retry": [
+  "ADMIN"
+ ],
  "POST /api/approvals/{req_id}/approve": [
   "ADMIN",
   "FINANCE",
@@ -1891,6 +1916,76 @@
   "SUPERVISOR"
  ],
  "POST /api/auth/login": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/logout": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/backup-codes": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/confirm": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/disable": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/enroll": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/setup/finish": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
+ "POST /api/auth/mfa/setup/start": [
   "ADMIN",
   "CHEF_ATELIER",
   "FINANCE",
@@ -1924,9 +2019,6 @@
   "ADMIN"
  ],
  "POST /api/auth/users/{uid}/mfa/disable": [
-  "ADMIN"
- ],
- "POST /api/auth/users/{uid}/mfa/setup": [
   "ADMIN"
  ],
  "POST /api/avoirs": [
@@ -2102,6 +2194,16 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "POST /api/csp-report": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
  ],
  "POST /api/dashboard/operator/{opId}/message": [
   "ADMIN",

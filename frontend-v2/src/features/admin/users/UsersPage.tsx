@@ -16,10 +16,9 @@ import { fmtDate } from '../../../lib/format'
 import { generatePassword, passwordOk } from '../../../lib/password'
 import { PasswordInput, PasswordRules } from '../../../auth/PasswordFields'
 
-type User = { id: number; nom: string; prenom: string; role: string; actif: boolean; username?: string | null; operateur_id?: number | null; mfa_enabled?: boolean; last_login?: string | null; has_password?: boolean; must_change_password?: boolean }
+type User = { id: number; nom: string; prenom: string; role: string; actif: boolean; username?: string | null; operateur_id?: number | null; mfa_enabled?: boolean; mfa_required?: boolean; last_login?: string | null; has_password?: boolean; must_change_password?: boolean }
 type Roles = Record<string, { label?: string | null; level?: number }>
 type Operateur = { id: number; nom: string; prenom: string }
-type MfaSetup = { mfa_secret: string; backup_codes: string[] }
 type F = { prenom: string; nom: string; role: string; username: string; email: string; operateur: string; pin: string; password: string; mustChange: boolean }
 type Errs = Partial<Record<'prenom' | 'nom' | 'pin' | 'operateur' | 'password', string>>
 
@@ -241,10 +240,8 @@ function MfaSection({ user }: { user: User }) {
   const { t } = useT()
   const qc = useQueryClient()
   const [step, setStep] = useState(false)
-  const [setup, setSetup] = useState<MfaSetup | null>(null)
   const [err, setErr] = useState('')
   const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
-  const enable = useMutation({ mutationFn: () => api<MfaSetup>(`/api/auth/users/${user.id}/mfa/setup`, { method: 'POST' }), onSuccess: (r) => { setSetup(r); refresh() } })
   const disable = useMutation({ mutationFn: () => api(`/api/auth/users/${user.id}/mfa/disable`, { method: 'POST' }), onSuccess: () => { setStep(false); refresh() } })
   async function run(fn: () => Promise<unknown>) { setErr(''); try { await fn() } catch (x) { setErr(errOf(x)) } }
   return (
@@ -252,22 +249,13 @@ function MfaSection({ user }: { user: User }) {
       <h3 className="mb-2 font-semibold">{t('usr.sec.mfa')}</h3>
       <p className="mb-3 text-muted">{user.mfa_enabled ? t('usr.mfaOn') : t('usr.mfaOff')}</p>
       {!user.mfa_enabled ? (
-        <button type="button" onClick={() => run(() => enable.mutateAsync())} disabled={enable.isPending} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60">{t('usr.mfaEnable')}</button>
+        <p className="text-sm text-muted">{user.mfa_required ? t('usr.mfaRequired') : t('usr.mfaSelf')}</p>
       ) : !step ? (
         <button type="button" onClick={() => setStep(true)} className={btnDanger}>{t('usr.mfaDisable')}</button>
       ) : (
         <div className="space-y-3">
           <p className="font-medium">{t('usr.mfaDisableConfirm')}</p>
           <button type="button" onClick={() => run(() => disable.mutateAsync())} disabled={disable.isPending} className={btnOkDanger}>{t('usr.mfaDisableOk')}</button>
-        </div>
-      )}
-      {setup && (
-        <div role="status" className="mt-4 space-y-2 rounded-md border border-line p-3">
-          <p className="text-sm text-muted">{t('usr.mfaOnce')}</p>
-          <p className="text-sm font-medium">{t('usr.mfaSecret')}</p>
-          <p className="num font-mono break-all">{setup.mfa_secret}</p>
-          <p className="text-sm font-medium">{t('usr.mfaBackup')}</p>
-          <ul className="num font-mono">{setup.backup_codes.map((c) => <li key={c}>{c}</li>)}</ul>
         </div>
       )}
       {err && <p role="alert" className={`mt-3 ${alertCls}`}>{err}</p>}

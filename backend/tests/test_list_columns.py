@@ -47,7 +47,7 @@ def test_devis_list_drops_only_the_notes(pg_app):
     assert "notes" not in row                                  # free text stays out of the list
     expected = {"id", "numero", "client_id", "client_nom", "client_name", "date_devis", "date_validite", "montant_ht",
                 "montant_fodec", "taux_tva", "montant_tva", "timbre", "montant_ttc", "statut", "created_by",
-                "created_at", "updated_at"}
+                "created_at", "updated_at", "version"}
     assert expected <= set(row), expected - set(row)
     cols = {x["column_name"] for x in pg_app.sql(
         "SELECT column_name FROM information_schema.columns WHERE table_name='devis' AND table_schema='public'")}

@@ -217,3 +217,17 @@ test('403 on the product list explains the missing access', async () => {
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
 void within
+
+test('the full edit carries the version the form was opened with, and a conflict is shown', async () => {
+  const u = userEvent.setup()
+  const conflict = new Response(JSON.stringify({ ok: false, code: 'HTTP_409', error: { code: 'VERSION_CONFLICT', error: 'Ce document a été modifié par quelqu\u2019un d\u2019autre depuis que vous l\u2019avez ouvert' } }),
+    { status: 409, headers: { 'content-type': 'application/json' } })
+  const calls = mockApi({ ...base, 'GET /api/of/7': { ...OF_DETAIL, version: 6 }, 'GET /api/of/7/operations': [{ id: 1, operation_nom: 'Tournage', machine_id: 1, operateurs: [{ id: 1 }], ordre: 1 }], 'PUT /api/of/7/full': conflict })
+  page('/production/work-orders/7/edit')
+  expect(await screen.findByDisplayValue('Livrer vite')).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Enregistrer les modifications' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')!.headers['If-Match']).toBe('"6"')
+  expect(await screen.findByText(/modifié par quelqu\u2019un d\u2019autre/)).toBeInTheDocument()
+  expect(screen.queryByText('detail-page')).toBeNull()                                  // not saved, not left
+})

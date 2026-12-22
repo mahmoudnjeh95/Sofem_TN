@@ -1,5 +1,5 @@
 import * as Popover from '@radix-ui/react-popover'
-import { ChevronDown, KeyRound, LogOut, Menu, Moon, Search, Sun } from 'lucide-react'
+import { ChevronDown, KeyRound, LogOut, Menu, Moon, Search, ShieldCheck, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { LogoutConfirm } from '../components/ConfirmLogout'
 import { InstallApp } from '../components/InstallApp'
@@ -9,7 +9,7 @@ import { useTheme } from '../lib/themeContext'
 /** Initials for the avatar: "Sami Ben Ali" → "SB"; nothing → "". */
 const initials = (name?: string) => (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toLocaleUpperCase()).join('')
 
-export function Topbar({ userName, role, onOpenPalette, onLogout, onOpenNav, onChangePassword }: { userName?: string; role?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void; onChangePassword?: () => void }) {
+export function Topbar({ userName, role, onOpenPalette, onLogout, onOpenNav, onChangePassword, onOpenMfa }: { userName?: string; role?: string; onOpenPalette: () => void; onLogout?: () => void; onOpenNav?: () => void; onChangePassword?: () => void; onOpenMfa?: () => void }) {
   const { t } = useT()
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
@@ -27,14 +27,14 @@ export function Topbar({ userName, role, onOpenPalette, onLogout, onOpenNav, onC
         <kbd className="hidden rounded border border-line px-1.5 text-xs sm:inline">Ctrl K</kbd>
       </button>
       <div className="ms-auto flex shrink-0 items-center">
-        <UserMenu userName={userName} role={role} onLogout={onLogout} onChangePassword={onChangePassword} />
+        <UserMenu userName={userName} role={role} onLogout={onLogout} onChangePassword={onChangePassword} onOpenMfa={onOpenMfa} />
       </div>
     </header>
   )
 }
 
 /** Avatar button opening the personal menu: who is signed in, language, theme, password, sign out. */
-function UserMenu({ userName, role, onLogout, onChangePassword }: { userName?: string; role?: string; onLogout?: () => void; onChangePassword?: () => void }) {
+function UserMenu({ userName, role, onLogout, onChangePassword, onOpenMfa }: { userName?: string; role?: string; onLogout?: () => void; onChangePassword?: () => void; onOpenMfa?: () => void }) {
   const { t, i18n } = useT()
   const { resolved, setTheme } = useTheme()
   const lang = i18n.language
@@ -84,6 +84,11 @@ function UserMenu({ userName, role, onLogout, onChangePassword }: { userName?: s
           {onChangePassword && (
             <Popover.Close asChild>
               <button type="button" className={item} onClick={onChangePassword}><KeyRound size={16} aria-hidden />{t('password.change')}</button>
+            </Popover.Close>
+          )}
+          {onOpenMfa && (
+            <Popover.Close asChild>
+              <button type="button" className={item} onClick={onOpenMfa}><ShieldCheck size={16} aria-hidden />{t('mfa.menu')}</button>
             </Popover.Close>
           )}
           {onLogout && (

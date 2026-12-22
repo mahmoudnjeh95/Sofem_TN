@@ -29,16 +29,7 @@ def _migrate(db):
     return None
 
 
-def next_code(db) -> str:
-    rows = q(db, """
-        SELECT COALESCE(
-            MAX(CAST(SUBSTRING(code FROM '[0-9]+') AS INTEGER)), 0
-        ) as max_code_num
-        FROM clients
-        WHERE code ~ 'CLT-[0-9]+'
-    """)
-    max_num = rows[0].get("max_code_num") or 0 if rows else 0
-    return f"CLT-{str(max_num + 1).zfill(3)}"
+from services.party_codes import next_code  # noqa: E402,F401  (moved: quote conversion also needs it)
 
 
 # List = every clients column except the free-text `notes` and the `parametres_custom` JSON, which only the detail

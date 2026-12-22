@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { createQueryClient } from '../lib/queryClient'
 
-type Call = { method: string; path: string; url: string; body: any }
+type Call = { method: string; path: string; url: string; body: any; headers: Record<string, string> }
 type Handler = (call: Call) => unknown | Response | Promise<unknown | Response>
 export type Routes = Record<string, Handler | unknown>
 
@@ -14,7 +14,7 @@ export function mockApi(routes: Routes) {
   const fn = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = (init.method ?? 'GET').toUpperCase()
     const path = String(url).split('?')[0]
-    const call: Call = { method, path, url: String(url), body: init.body instanceof FormData ? Object.fromEntries(init.body.entries()) : init.body ? JSON.parse(String(init.body)) : undefined }
+    const call: Call = { method, path, url: String(url), headers: { ...((init.headers as Record<string, string>) ?? {}) }, body: init.body instanceof FormData ? Object.fromEntries(init.body.entries()) : init.body ? JSON.parse(String(init.body)) : undefined }
     calls.push(call)
     const key = `${method} ${path}`
     const hit = Object.keys(routes).find((k) => k === key) ?? Object.keys(routes).find((k) => k.endsWith('*') && key.startsWith(k.slice(0, -1)))

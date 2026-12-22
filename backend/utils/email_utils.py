@@ -11,6 +11,32 @@ from email import encoders
 logger = logging.getLogger("sofem-email")
 
 
+def ensure_configured():
+    """ValueError (message in French, shown to the user) when no SMTP account is configured."""
+    if not os.getenv("SMTP_USER", "") or not os.getenv("SMTP_PASS", ""):
+        raise ValueError(
+            "Email non configure. Definissez SMTP_USER et SMTP_PASS "
+            "dans les variables d'environnement Render."
+        )
+
+
+def enqueue_email(db, *, to: str, subject: str, body: str, pdf_bytes: bytes = None,
+                  filename: str = "document.pdf", from_name: str = "SOFEM", user_id: int = None) -> int:
+    """Queue an e-mail (sent by the background worker, retried when the mail server fails).
+    Checks what can be known now (configuration, address) and raises ValueError so the user is told at once.
+    Joins the caller's transaction: a rolled-back change never sends its mail."""
+    import base64
+    from jobs import enqueue
+    ensure_configured()
+    to = (to or "").strip()
+    if "@" not in to or any(c in to for c in "\r\n,; "):
+        raise ValueError("Adresse email invalide")
+    payload = {"to": to, "subject": subject, "body": body, "filename": filename, "from_name": from_name}
+    if pdf_bytes:
+        payload["pdf_b64"] = base64.b64encode(pdf_bytes).decode("ascii")
+    return enqueue(db, "email", payload, user_id=user_id)
+
+
 def send_document_email(
     to: str,
     subject: str,
@@ -23,12 +49,7 @@ def send_document_email(
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER", "")
     smtp_pass = os.getenv("SMTP_PASS", "")
-
-    if not smtp_user or not smtp_pass:
-        raise ValueError(
-            "Email non configure. Definissez SMTP_USER et SMTP_PASS "
-            "dans les variables d'environnement Render."
-        )
+    ensure_configured()
 
     msg = MIMEMultipart()
     msg["From"]    = f"{from_name} <{smtp_user}>"

@@ -387,3 +387,33 @@ test('editing a saved quote: leaving asks only when something was changed', asyn
   expect(screen.getByTestId('loc')).toHaveTextContent('/sales/quotes/4/edit')
   ask.mockRestore()
 })
+test('editing: the save carries the version the form was opened with; after a conflict the user reloads and saves', async () => {
+  const conflict = () => new Response(JSON.stringify({ ok: false, code: 'HTTP_409', error: { code: 'VERSION_CONFLICT', error: 'Ce document a été modifié par quelqu\u2019un d\u2019autre depuis que vous l\u2019avez ouvert', current_version: 4 } }),
+    { status: 409, headers: { 'content-type': 'application/json' } })
+  const doc = (version: number, notes: string) => ({ id: 9, numero: 'DEV-0009', version, client_id: 5, date_devis: '2026-11-02', date_validite: '2026-12-01', notes, statut: 'BROUILLON',
+    lignes: [{ id: 1, produit_id: 1, designation: 'Axe transmission Ø120', quantite: 3, prix_unitaire_ht: 111 }] })
+  let current = doc(3, 'Version de départ')
+  let puts = 0
+  const calls = mockApi({ ...base, 'GET /api/devis/9': () => current, 'POST /api/pricing/quote': { unit_price: 111 },
+    'PUT /api/devis/9': () => (++puts === 1 ? conflict() : { id: 9, numero: 'DEV-0009', version: 5 }) })
+  const u = userEvent.setup()
+  renderWithProviders(<><Routes><Route path="/sales/quotes/:id/edit" element={<DevisFormPage />} /><Route path="/sales/quotes/:id" element={<p>détail</p>} /></Routes></>, '/sales/quotes/9/edit')
+  await waitFor(() => expect(screen.getByLabelText('Notes')).toHaveValue('Version de départ'))
+
+  current = doc(4, 'Modifié par un collègue')                                      // someone else saves meanwhile
+  await u.click(screen.getAllByRole('button', { name: /Enregistrer/ })[0])
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('modifié par quelqu\u2019un d\u2019autre')
+  const puts1 = calls.filter((c) => c.method === 'PUT')
+  expect(puts1).toHaveLength(1)
+  expect(puts1[0].headers['If-Match']).toBe('"3"')                                  // the version it was opened with
+
+  await u.click(within(alert).getByRole('button', { name: 'Recharger la dernière version' }))
+  await waitFor(() => expect(screen.getByLabelText('Notes')).toHaveValue('Modifié par un collègue'))
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  await u.click(screen.getAllByRole('button', { name: /Enregistrer/ })[0])
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+  expect(calls.filter((c) => c.method === 'PUT')[1].headers['If-Match']).toBe('"4"')   // now the reloaded version
+  expect(await screen.findByText('détail')).toBeInTheDocument()
+})

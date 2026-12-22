@@ -1,4 +1,4 @@
-import { ApiError } from './api'
+import { authHeaders, toError } from './api'
 
 export type PdfDoc = { blob: Blob; title: string; filename: string; draft?: boolean }
 
@@ -10,12 +10,6 @@ export function subscribePdf(fn: Listener): () => void {
   return () => { listeners.delete(fn) }
 }
 
-async function errorOf(res: Response): Promise<ApiError> {
-  const body = await res.json().catch(() => null)
-  const msg = (body && (typeof body.detail === 'string' ? body.detail : typeof body.error === 'string' ? body.error : null)) || `Erreur ${res.status}`
-  return new ApiError(msg, res.status, body)
-}
-
 /**
  * Fetch a PDF and show it in the in-app viewer (Print / Download / Close).
  *  - GET a saved document:      previewPdf('/api/devis/12/pdf', { title: 'Devis DEV-2026-012' })
@@ -23,15 +17,14 @@ async function errorOf(res: Response): Promise<ApiError> {
  * The token travels in a header, never in the URL. Non-PDF answers are refused.
  */
 export async function previewPdf(url: string, opts: { body?: unknown; title?: string; filename?: string; draft?: boolean } = {}): Promise<void> {
-  const token = localStorage.getItem('token')
-  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  const headers: Record<string, string> = authHeaders(opts.body !== undefined ? 'POST' : 'GET')
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(url, {
     method: opts.body !== undefined ? 'POST' : 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
-  if (!res.ok) throw await errorOf(res)
+  if (!res.ok) throw await toError(res)
   const blob = await res.blob()
   if (!/^application\/pdf/i.test(blob.type)) throw new Error('Réponse inattendue (pas un PDF)')
   const title = opts.title ?? 'Document'

@@ -29,8 +29,9 @@ test('restores saved theme on mount', () => {
   expect(screen.getByTestId('t').textContent).toBe('light')
 })
 
-test('injects token CSS variables once', () => {
+test('injects no inline <style>: the token stylesheet is built, so a strict style-src (no unsafe-inline) holds', () => {
   render(<ThemeProvider><Probe /></ThemeProvider>)
   render(<ThemeProvider><Probe /></ThemeProvider>)
-  expect(document.querySelectorAll('style#sofem-tokens').length).toBe(1)
+  expect(document.querySelectorAll('style#sofem-tokens').length).toBe(0)
+  expect(document.querySelectorAll('style').length).toBe(0)
 })

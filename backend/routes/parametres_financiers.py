@@ -31,6 +31,7 @@ from payroll import catalogue as cat
 from payroll.params import (ParamStore, blocking_declaration, last_declared_day, params_at, planned_payment_date,
                             slip_params, to_json, validate_value)
 from routes.ventes_stock import _rows, _user_nom, tx
+from safe import swallow_audit
 
 router = APIRouter(prefix="/api/parametres-financiers", tags=["parametres-financiers"])
 READ = list(cat.READ_ROLES)
@@ -56,7 +57,7 @@ def _audit(db, user, request, action, cle, summary, old=None, new=None):
                      ip_address=request.client.host if request and request.client else None,
                      old_value=old, new_value=new, changes_summary=summary[:500])
     except Exception:
-        pass
+        swallow_audit()
 
 
 def _all_rows(db, cle=None):

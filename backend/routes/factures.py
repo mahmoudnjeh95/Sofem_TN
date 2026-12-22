@@ -16,6 +16,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from routes.pagination import paged_query, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
+from concurrency import check_version
 from database import get_db, q, exe, serialize, temp_numero, invoice_numero, log_activity, atomic, transaction
 from routes.approvals import require_or_request_approval
 from auth import require_roles_decorator, get_current_user
@@ -147,7 +148,7 @@ def _serialize_list(rows):
 # Every column of factures except efacture_ttn_xml (the signed TTN file, tens of KB a row): only the
 # single-invoice routes (PDF / QR / e-invoice export) read it, no list consumer does.
 _LIST_COLS = (
-    "f.id, f.numero, f.of_id, f.client_id, f.client_nom, f.date_facture, f.date_echeance, f.montant_ht, f.montant_fodec, f.taux_tva, f.montant_tva, f.timbre, f.montant_ttc, f.montant_paye, f.statut, f.notes, f.created_by, f.created_at, f.updated_at, f.source, f.montant_avoir, f.montant_retenue, f.montant_abandon, f.regime_tva, f.mention_fiscale, f.efacture_soumise, f.efacture_soumise_at, f.efacture_soumise_par, f.efacture_reference, f.efacture_genere_at, f.efacture_ttn_statut, f.efacture_ttn_message, f.efacture_ttn_id, f.efacture_ttn_envoye_at, f.efacture_ttn_maj_at, f.commande_id"
+    "f.id, f.numero, f.of_id, f.client_id, f.client_nom, f.date_facture, f.date_echeance, f.montant_ht, f.montant_fodec, f.taux_tva, f.montant_tva, f.timbre, f.montant_ttc, f.montant_paye, f.statut, f.notes, f.created_by, f.created_at, f.updated_at, f.source, f.montant_avoir, f.montant_retenue, f.montant_abandon, f.regime_tva, f.mention_fiscale, f.efacture_soumise, f.efacture_soumise_at, f.efacture_soumise_par, f.efacture_reference, f.efacture_genere_at, f.efacture_ttn_statut, f.efacture_ttn_message, f.efacture_ttn_id, f.efacture_ttn_envoye_at, f.efacture_ttn_maj_at, f.commande_id, f.version"
 )
 
 
@@ -443,6 +444,7 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
                    FROM factures WHERE id=%s""", (facture_id,), fetch_one=True)
     if not fac:
         raise HTTPException(404, "Facture introuvable")
+    check_version(db, "factures", facture_id, request)
     paid = float(fac.get("montant_paye") or 0)
     ttc = float(fac.get("montant_ttc") or 0)
     current = fac.get("statut")

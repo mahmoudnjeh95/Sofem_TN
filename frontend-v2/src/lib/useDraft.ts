@@ -131,6 +131,8 @@ export function useDraft<T>(value: T, { key, enabled = true, store = true, ready
   const json = JSON.stringify(value)
   const [baseline, setBaseline] = useState<string | null>(ready ? json : null)
   if (ready && baseline === null) setBaseline(json)
+  // Not ready again (the record is being reloaded): compare from the fresh values once they arrive.
+  if (!ready && baseline !== null) setBaseline(null)
   const dirty = enabled && baseline !== null && json !== baseline
 
   const [draft, setDraft] = useState<T | null>(() => (enabled && store ? (readDraft<T>(key, ttlMs)?.v ?? null) : null))

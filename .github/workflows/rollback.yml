@@ -1,0 +1,72 @@
+# Put production back on an earlier commit, in minutes, without a revert PR.
+# Actions > Rollback > Run workflow > the commit SHA to go back to (the deploy summary of every release names the previous one).
+#
+# Needs the same secret as the deploy: RENDER_DEPLOY_HOOK_URL. Render deploy hooks accept `ref=<commit sha>` to build that commit.
+# The environment "production" can require a reviewer: then a second person approves the rollback.
+#
+# DATABASE: migrations are not undone. The workflow lists the migrations added since the target commit with their rollback notes;
+# the previous release must still work on the newer schema (backend/migration_lint.py enforces that for new migrations).
+# If any migration is listed you must tick "schema_checked" to confirm you read them.
+name: Rollback
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit SHA to deploy (at least 7 hex characters)"
+        required: true
+      schema_checked:
+        description: "I read the migrations listed in the first step; the older code runs on the current schema"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://sofem-tn.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate the target and list migrations added since
+        env:
+          SHA: ${{ inputs.sha }}
+          CHECKED: ${{ inputs.schema_checked }}
+        run: |
+          case "$SHA" in (*[!0-9a-fA-F]*|"") echo "::error::sha must be hexadecimal"; exit 1;; esac
+          [ ${#SHA} -ge 7 ] || { echo "::error::sha needs at least 7 characters"; exit 1; }
+          git cat-file -e "$SHA^{commit}" 2>/dev/null || { echo "::error::commit $SHA not found"; exit 1; }
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
+          new=$(git diff --name-only --diff-filter=A "$SHA" origin/main -- backend/migrations/ | sort)
+          if [ -z "$new" ]; then echo "No migration was added since $SHA: the database needs nothing."; exit 0; fi
+          echo "### Migrations added since ${SHA:0:7} (they stay applied)" >> "$GITHUB_STEP_SUMMARY"
+          for f in $new; do
+            echo "- \`$f\`: $(grep -i -m1 '^-- *rollback' "$f" || echo 'NO ROLLBACK NOTE (older migration)')" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          if [ "$CHECKED" != "true" ]; then
+            echo "::error::migrations were added since $SHA: read them above, then re-run with schema_checked ticked"; exit 1
+          fi
+      - name: Trigger the deploy of that commit
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          [ -n "$HOOK" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_URL is not set"; exit 1; }
+          full=$(git rev-parse "$SHA^{commit}")
+          curl --fail --silent --show-error --max-time 30 --retry 3 -X POST "${HOOK}&ref=${full}" > /dev/null
+          echo "full=$full" >> "$GITHUB_ENV"
+      - name: Wait until it is live, then smoke test
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL || 'https://sofem-tn.onrender.com/api/health' }}
+        run: |
+          python3 scripts/smoke.py "${HEALTH_URL%/api/health}" --commit "$full" --wait 1800
+          echo "### Production is back on ${full:0:7}" >> "$GITHUB_STEP_SUMMARY"
