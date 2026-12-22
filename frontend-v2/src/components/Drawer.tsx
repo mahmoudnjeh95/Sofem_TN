@@ -11,22 +11,37 @@ type Props = {
   footer?: ReactNode
   /** Tailwind max-width class, default max-w-xl */
   width?: string
+  /** Unsaved changes the drawer cannot see by itself (edits outside a <form>). */
+  dirty?: boolean
 }
 
 /** Right-hand detail panel. Replaces stacked modals: record details, quick edit, previews.
  *  - Escape inside an open dropdown only closes the dropdown, never the whole panel.
- *  - Once something was typed in a form inside the panel, closing it with Escape, the overlay
- *    or the X asks before discarding. (The panel's own Cancel / Save buttons close it directly.) */
-export function Drawer({ open, onOpenChange, title, children, footer, width = 'max-w-xl' }: Props) {
+ *  - Once something was typed in a form inside the panel, or a text field outside a form still
+ *    holds what was typed, closing it with Escape, the overlay or the X asks before discarding. (The panel's own Cancel / Save buttons close it directly.) */
+export function Drawer({ open, onOpenChange, title, children, footer, width = 'max-w-xl', dirty: unsaved }: Props) {
   const { t } = useT()
   const dirty = useRef(false)
-  useEffect(() => { if (open) dirty.current = false }, [open])
+  // Fields outside a <form>, with the value they had when first focused. An action inside the panel
+  // that saves and empties its fields leaves nothing to discard.
+  const loose = useRef(new Map<HTMLInputElement | HTMLTextAreaElement, string>())
+  useEffect(() => { if (open) { dirty.current = false; loose.current.clear() } }, [open])
+
+  const remember = (e: React.FocusEvent) => {
+    const el = e.target as HTMLElement
+    const text = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && ['text', 'number', 'email', 'tel', 'date'].includes(el.type))
+    // Search boxes and dropdowns hold a choice or a filter, not work to lose.
+    if (!text || el.closest('form') || el.getAttribute('role') === 'combobox') return
+    const field = el as HTMLInputElement
+    if (!loose.current.has(field)) loose.current.set(field, field.value)
+  }
+  const looseEdits = () => [...loose.current].some(([el, was]) => el.isConnected && el.value !== was)
 
   const markDirty = (e: React.SyntheticEvent) => {
     if ((e.target as HTMLElement | null)?.closest?.('form')) dirty.current = true
   }
   const requestChange = (o: boolean) => {
-    if (!o && dirty.current && !window.confirm(t('drawer.discardAsk'))) return
+    if (!o && (dirty.current || unsaved || looseEdits()) && !window.confirm(t('drawer.discardAsk'))) return
     onOpenChange(o)
   }
 
@@ -45,6 +60,7 @@ export function Drawer({ open, onOpenChange, title, children, footer, width = 'm
             const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('form input:not([type=hidden]):not([disabled]), form textarea:not([disabled])')
             if (first) { e.preventDefault(); first.focus() }
           }}
+          onFocusCapture={remember}
           onInputCapture={markDirty}
           onChangeCapture={markDirty}
           className={`drawer-in fixed top-0 end-0 z-50 flex h-full w-full ${width} flex-col border-s border-line bg-surface shadow-2xl`}

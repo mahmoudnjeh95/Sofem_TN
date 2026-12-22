@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
 import { Field, inputCls } from '../../components/Field'
@@ -22,7 +22,7 @@ import { useDraft } from '../../lib/useDraft'
 type ProdBom = { materiau_id: number; quantite_par_unite: number }
 type Prod = { id: number; code?: string; nom: string; unite?: string | null; famille?: string | null; is_configurable?: boolean; bom?: ProdBom[] }
 type Char = { id: number; code: string; label: string; required: boolean; values: { id: number; value: string; label: string }[] }
-type OpRow = { name: string; machine: number | null; op: number | null; ordre?: number }
+type OpRow = { name: string; machine: number | null; opIds: number[]; names?: Record<number, string>; ordre?: number }
 type BomRow = { materiau_id: number | null; qty: string; per: number | null; manual: boolean }
 type Initial = { produit: number | null; qty: string; prio: string; client: number | null; chef: number | null; plan: string; atelier: string; due: string; notes: string; subName: string; subOp: string; subCost: string; ops: OpRow[]; bom: BomRow[] }
 type OFFull = { id: number; version?: number; statut: string; produit_id: number; quantite: number; priorite?: string; client_id?: number | null; chef_projet_id?: number | null; plan_numero?: string | null; atelier?: string | null; date_echeance?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_op?: string | null; sous_traitant_cout?: number; bom: { materiau_id: number; quantite_requise: number }[] }
@@ -36,7 +36,7 @@ export function OFFormPage() {
   const nav = useNavigate()
   const edit = !!id
   const of = useQuery({ queryKey: ['of', id], queryFn: () => api<OFFull>(`/api/of/${id}`), enabled: edit })
-  const ops = useQuery({ queryKey: ['of', id, 'operations'], queryFn: () => api<{ operation_nom?: string; nom?: string; machine_id?: number | null; ordre?: number; operateurs?: { id: number }[] }[]>(`/api/of/${id}/operations`), enabled: edit, retry: false })
+  const ops = useQuery({ queryKey: ['of', id, 'operations'], queryFn: () => api<{ operation_nom?: string; nom?: string; machine_id?: number | null; ordre?: number; operateurs?: { id: number; nom?: string; prenom?: string }[] }[]>(`/api/of/${id}/operations`), enabled: edit, retry: false })
   const prods = useQuery({ queryKey: ['produits', 'full'], queryFn: () => api<Prod[]>('/api/produits') })
   if (prods.error) return <QueryError error={prods.error} onRetry={() => prods.refetch()} />
   if (of.error) return <QueryError error={of.error} onRetry={() => of.refetch()} />
@@ -46,9 +46,9 @@ export function OFFormPage() {
   const initial: Initial = o ? {
     produit: o.produit_id, qty: String(o.quantite), prio: o.priorite ?? 'NORMAL', client: o.client_id ?? null, chef: o.chef_projet_id ?? null, plan: o.plan_numero ?? '', atelier: o.atelier ?? '', due: (o.date_echeance ?? '').slice(0, 10), notes: o.notes ?? '',
     subName: o.sous_traitant ?? '', subOp: o.sous_traitant_op ?? '', subCost: o.sous_traitant_cout ? String(o.sous_traitant_cout) : '',
-    ops: (ops.data ?? []).map((x) => ({ name: x.operation_nom ?? x.nom ?? '', machine: x.machine_id ?? null, op: x.operateurs?.[0]?.id ?? null, ordre: x.ordre })),
+    ops: (ops.data ?? []).map((x) => ({ name: x.operation_nom ?? x.nom ?? '', machine: x.machine_id ?? null, opIds: (x.operateurs ?? []).map((w) => w.id), names: Object.fromEntries((x.operateurs ?? []).map((w) => [w.id, `${w.prenom ?? ''} ${w.nom ?? ''}`.trim()])), ordre: x.ordre })),
     bom: o.bom.map((b) => ({ materiau_id: b.materiau_id, qty: String(b.quantite_requise), per: o.quantite > 0 ? Number(b.quantite_requise) / o.quantite : null, manual: false })),
-  } : { produit: null, qty: '1', prio: 'NORMAL', client: null, chef: null, plan: '', atelier: '', due: addDays(isoToday(), 14), notes: '', subName: '', subOp: '', subCost: '', ops: [{ name: '', machine: null, op: null }], bom: [] }
+  } : { produit: null, qty: '1', prio: 'NORMAL', client: null, chef: null, plan: '', atelier: '', due: addDays(isoToday(), 14), notes: '', subName: '', subOp: '', subCost: '', ops: [{ name: '', machine: null, opIds: [] }], bom: [] }
   return <Form key={id ?? 'new'} id={id ? Number(id) : null} version={o?.version} initial={initial} prods={prods.data ?? []} onDone={(newId) => nav(`/production/work-orders/${newId}`)} onBack={() => nav(id ? `/production/work-orders/${id}` : '/production/work-orders')} />
 }
 
@@ -63,8 +63,8 @@ function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { 
   const [sel, setSel] = useState<Record<string, string>>({})
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
-  // New work orders only: the whole form (header, operations, materials, options) is autosaved locally.
-  const draft = useDraft({ f, sel }, { key: 'work-order:new', enabled: !edit, message: t('draft.leaveAsk') })
+  // Leaving with changes asks first. New work orders are also autosaved locally (header, operations, materials, options).
+  const draft = useDraft({ f, sel }, { key: 'work-order:new', store: !edit, message: t('draft.leaveAsk') })
   const [askProd, setAskProd] = useState<string | null>(null)
   // "Create «…»" in a material cell opens the article popup; the row gets the article once created
   const [askMat, setAskMat] = useState<{ row: number; nom: string } | null>(null)
@@ -123,7 +123,7 @@ function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { 
       if (f.subName.trim()) body.sous_traitant = f.subName.trim()
       if (f.subOp.trim()) body.sous_traitant_op = f.subOp.trim()
       const cost = parseNumber(f.subCost); if (cost !== undefined && cost > 0) body.sous_traitant_cout = cost
-      body.operations = f.ops.filter((o) => o.name.trim()).map((o, i) => ({ operation_nom: o.name.trim(), ...(o.machine !== null ? { machine_id: o.machine } : {}), operateur_ids: o.op !== null ? [o.op] : [], ...(edit ? { ordre: o.ordre ?? i + 1 } : {}) }))
+      body.operations = f.ops.filter((o) => o.name.trim()).map((o, i) => ({ operation_nom: o.name.trim(), ...(o.machine !== null ? { machine_id: o.machine } : {}), operateur_ids: o.opIds, ...(edit ? { ordre: o.ordre ?? i + 1 } : {}) }))
       // Create takes TOTAL material quantities; the full update multiplies per-unit quantities by the order quantity.
       body.bom_overrides = f.bom.flatMap((b) => { const v = parseNumber(b.qty); return b.materiau_id !== null && v !== undefined && v > 0 ? [{ materiau_id: b.materiau_id, quantite_requise: edit ? Math.round((v / (q || 1)) * 1e6) / 1e6 : v }] : [] })
       if (!edit && Object.keys(sel).length) body.selections = sel
@@ -150,7 +150,11 @@ function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { 
   const err1 = (k: string) => (errs[k] ? <p className="mt-1 text-sm text-danger">{errs[k]}</p> : null)
   return (
     <div className="space-y-6">
-      <DraftBanner draft={draft} onRestore={(s) => { setF(s.f); setSel(s.sel) }} />
+      <DraftBanner draft={draft} onRestore={(s) => {
+        // Drafts saved before several operators were possible hold a single `op`.
+        const ops = s.f.ops.map((o: OpRow & { op?: number | null }) => ({ ...o, opIds: o.opIds ?? (o.op != null ? [o.op] : []) }))
+        setF({ ...s.f, ops }); setSel(s.sel)
+      }} />
       <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-muted hover:text-fg"><ArrowLeft size={16} aria-hidden />{t('wo.back')}</button>
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={edit ? t('wf.titleEdit', { numero: `#${id}` }) : t('wf.titleNew')} />
       {edit && <p className="rounded-md bg-warning-bg px-4 py-3 text-warning">{t('wf.editWarn')}</p>}
@@ -179,10 +183,27 @@ function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { 
           columns={[
             { id: 'name', header: t('wo.op.name'), kind: 'select', options: typeOptions, loading: typesLoading, ariaLabel: t('wo.op.name'), value: (r) => r.name || null },
             { id: 'machine', header: t('wo.op.machine'), kind: 'select', options: machineOptions, loading: machinesLoading, ariaLabel: t('wo.op.machine'), value: (r) => r.machine },
-            { id: 'op', header: t('wf.operator'), kind: 'select', options: opOptions, loading: opsLoading, ariaLabel: t('wf.operator'), value: (r) => r.op },
+            { id: 'op', header: t('wf.operator'), kind: 'custom', value: (r) => r.opIds.join(','), render: (r, i) => {
+              const label = (w: number) => opOptions.find((o) => o.value === w)?.label ?? r.names?.[w] ?? `#${w}`
+              return (
+                <div>
+                  {r.opIds.length > 0 && (
+                    <ul className="flex flex-wrap gap-1 px-1 pt-1">
+                      {r.opIds.map((w) => (
+                        <li key={w} className="inline-flex items-center gap-1 rounded bg-surface-3 py-0.5 ps-2 pe-1 text-sm">{label(w)}
+                          <button type="button" aria-label={t('wf.removeOperator', { name: label(w) })} onClick={() => upd(i, 'opIds', r.opIds.filter((x) => x !== w))} className="rounded p-0.5 text-muted hover:bg-danger-bg hover:text-danger"><X size={12} aria-hidden /></button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <SmartSelect variant="cell" dataCell={`${i}:op`} ariaLabel={t('wf.operator')} options={opOptions.filter((o) => !r.opIds.includes(o.value))} loading={opsLoading} value={null}
+                    onChange={(v) => { if (v !== null) upd(i, 'opIds', [...r.opIds, Number(v)]) }} />
+                </div>
+              )
+            } },
           ]}
-          onAdd={() => setF((s) => ({ ...s, ops: [...s.ops, { name: '', machine: null, op: null }] }))} onRemove={(i) => setF((s) => ({ ...s, ops: s.ops.length > 1 ? s.ops.filter((_, j) => j !== i) : s.ops }))}
-          onCell={(i, c, v) => upd(i, c === 'name' ? 'name' : c === 'machine' ? 'machine' : 'op', c === 'name' ? (v == null ? '' : String(v)) : v == null || v === '' ? null : Number(v))} />
+          onAdd={() => setF((s) => ({ ...s, ops: [...s.ops, { name: '', machine: null, opIds: [] }] }))} onRemove={(i) => setF((s) => ({ ...s, ops: s.ops.length > 1 ? s.ops.filter((_, j) => j !== i) : s.ops }))}
+          onCell={(i, c, v) => upd(i, c === 'name' ? 'name' : 'machine', c === 'name' ? (v == null ? '' : String(v)) : v == null || v === '' ? null : Number(v))} />
       </section>
       <section aria-label={t('wo.bom')} className={card}>
         <h2 className="mb-1 text-base font-semibold">{t('wo.bom')}</h2>

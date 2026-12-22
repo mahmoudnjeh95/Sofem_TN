@@ -10,6 +10,7 @@ import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate } from '../../lib/format'
+import { useConfirm } from '../../components/confirmContext'
 import { ApiError } from '../../lib/api'
 import { useBR, useCancelBR, useConfirmBR, type BRLigne } from './achatsApi'
 
@@ -25,6 +26,7 @@ export function BRDetailPage() {
   const { data: br, isLoading, error, refetch } = useBR(id)
   const confirm = useConfirmBR(id)
   const cancel = useCancelBR(id)
+  const ask = useConfirm()
   const [st, setSt] = useState<St[]>([])
   const [notes, setNotes] = useState('')
   const [msg, setMsg] = useState('')
@@ -77,7 +79,12 @@ export function BRDetailPage() {
     if (badDate) return setErr(t('gr.badExpiry', { name: badDate.description }))
     const noPrice = chosen.find((r) => !(r.price != null && r.price > 0))
     if (noPrice) return setErr(t('gr.needPrice', { name: noPrice.description }))
-    const partial = rows.some((r) => (r.qty ?? 0) < Number(r.quantite_commandee) - 0.0001)
+    const short = rows.filter((r) => (r.qty ?? 0) < Number(r.quantite_commandee) - 0.0001)
+    const partial = short.length > 0
+    // Posting to stock cannot be undone, and quantities arrive pre-filled from the order: ask first.
+    const booked = chosen.map((r) => `${r.description} : ${r.qty} / ${Number(r.quantite_commandee)}`).join(' ; ')
+    const yes = await ask({ title: t('gr.confirm'), message: t(partial ? 'gr.askPartial' : 'gr.askFull', { lines: booked }), confirmLabel: t('gr.confirm') })
+    if (!yes) return
     const ok = await run(() => confirm.mutateAsync({
       quantite_recue: 0, prix_unitaire: 0, notes: notes.trim() || null,
       lignes: rows.map((r) => ({ br_ligne_id: r.id, quantite_recue: r.qty ?? 0, prix_unitaire: r.price ?? 0, ...(r.lot.trim() ? { lot_numero: r.lot.trim() } : {}), ...(r.expiry.trim() ? { date_expiration: r.expiry.trim() } : {}) })),

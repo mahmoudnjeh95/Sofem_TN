@@ -371,6 +371,22 @@ test('no credit warning when the role cannot read the customer situation (403)',
   expect(screen.queryByTestId('credit-warning')).toBeNull()
 })
 
+test('editing a saved quote: leaving asks only when something was changed', async () => {
+  const u = userEvent.setup()
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const quote = { id: 4, numero: 'DV-4', client_id: 5, date_devis: '2026-12-01', date_validite: '2026-12-31', notes: '', statut: 'BROUILLON', lignes: [{ produit_id: 1, designation: 'Axe', quantite: 2, prix_unitaire_ht: 125 }] }
+  mockApi({ ...base, 'GET /api/devis/4': quote })
+  renderWithProviders(<><Routes><Route path="/sales/quotes/:id/edit" element={<DevisFormPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes><Where /></>, '/sales/quotes/4/edit')
+  const qty = await screen.findByDisplayValue('2')
+  const loaded = () => new Event('beforeunload', { cancelable: true })
+  const before = loaded(); window.dispatchEvent(before)
+  expect(before.defaultPrevented).toBe(false)
+  await u.clear(qty); await u.type(qty, '3')
+  await u.click(screen.getAllByRole('link', { name: /Devis/ })[0])
+  expect(ask).toHaveBeenCalled()
+  expect(screen.getByTestId('loc')).toHaveTextContent('/sales/quotes/4/edit')
+  ask.mockRestore()
+})
 test('editing: the save carries the version the form was opened with; after a conflict the user reloads and saves', async () => {
   const conflict = () => new Response(JSON.stringify({ ok: false, code: 'HTTP_409', error: { code: 'VERSION_CONFLICT', error: 'Ce document a été modifié par quelqu\u2019un d\u2019autre depuis que vous l\u2019avez ouvert', current_version: 4 } }),
     { status: 409, headers: { 'content-type': 'application/json' } })

@@ -174,8 +174,11 @@ def inventory_dashboard(
         ORDER BY bucket_start ASC
     """, (scope["label_fmt"], scope["date_trunc"], scope["start_date"], scope["end_date"]))
 
-    alerts = [m for m in materials if float(m.get("pct_stock") or 0) <= 100]
-    low_stock = [m for m in materials if 100 < float(m.get("pct_stock") or 0) < 150]
+    # Same rule as the dashboard and the materials page: in alert = below the minimum. An article
+    # with no minimum shows 100 % but is neither in alert nor low.
+    alerts = [m for m in materials if m.get("alerte")]
+    low_stock = [m for m in materials if not m.get("alerte") and float(m.get("stock_minimum") or 0) > 0
+                 and float(m.get("pct_stock") or 0) < 150]
     current_value = sum(float(m.get("valeur_stock") or 0) for m in materials)
 
     by_type = q(db, """

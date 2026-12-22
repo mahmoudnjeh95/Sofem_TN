@@ -195,6 +195,16 @@ test('editing loads the order and saves through the full update with per-unit ma
   expect(b.bom_overrides).toEqual([{ materiau_id: 2, quantite_requise: 2 }, { materiau_id: 3, quantite_requise: 0.5 }])
   expect(b.operations).toEqual([{ operation_nom: 'Tournage', machine_id: 1, operateur_ids: [1], ordre: 1 }])
 })
+test('editing keeps every operator of an operation, and one can be removed', async () => {
+  const u = userEvent.setup()
+  const ops = [{ id: 1, operation_nom: 'Tournage', machine_id: 1, operateurs: [{ id: 1, prenom: 'Sami', nom: 'Trabelsi' }, { id: 9, prenom: 'Ali', nom: 'Ben' }, { id: 10, prenom: 'Mona', nom: 'Said' }], ordre: 1 }]
+  const calls = mockApi({ ...base, 'GET /api/of/7': OF_DETAIL, 'GET /api/of/7/operations': ops, 'PUT /api/of/7/full': { message: 'ok' } })
+  page('/production/work-orders/7/edit')
+  await u.click(await screen.findByRole('button', { name: 'Retirer Mona Said' }))
+  await u.click(screen.getByRole('button', { name: /Enregistrer/ }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect((calls.find((c) => c.method === 'PUT')!.body as { operations: { operateur_ids: number[] }[] }).operations[0].operateur_ids).toEqual([1, 9])
+})
 test('a completed order cannot be edited', async () => {
   mockApi({ ...base, 'GET /api/of/7': { ...OF_DETAIL, statut: 'COMPLETED' }, 'GET /api/of/7/operations': [] })
   page('/production/work-orders/7/edit')

@@ -6,8 +6,8 @@ import { BR_LIST } from './brFixtures'
 import { BRDetailPage } from './BRDetailPage'
 
 const mount = (id = 30) => renderWithProviders(<Routes><Route path="/purchasing/receipts/:id" element={<BRDetailPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes>, `/purchasing/receipts/${id}`)
-beforeEach(() => localStorage.clear())
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => { localStorage.clear(); vi.spyOn(window, 'confirm').mockReturnValue(true) })
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 const row = (i: number) => screen.getAllByRole('row')[i]
 
 test('a pending receipt shows its lines prefilled: quantity = ordered, price = average cost (auto)', async () => {
@@ -104,6 +104,17 @@ test('an unknown receipt says so with a way back', async () => {
   mount(99)
   expect(await screen.findByText('Bon de réception introuvable')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Retour aux bons de réception' })).toHaveAttribute('href', '/purchasing/receipts')
+})
+test('nothing is posted to stock until the quantities are confirmed', async () => {
+  const u = userEvent.setup()
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30) })
+  mount()
+  await screen.findByRole('heading', { name: /BR-0030/ })
+  await u.type(within(row(2)).getByLabelText('Prix unitaire'), '38.5')
+  await u.click(screen.getByRole('button', { name: 'Confirmer la réception' }))
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining('définitive'))
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
 
 test('the screen reads only the receipt it shows, never the whole list', async () => {

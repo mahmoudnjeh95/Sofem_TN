@@ -35,16 +35,18 @@ export function BLFormPage() {
   const detail = useBL(editId ?? NaN)
   const update = useUpdateBLLignes(editId ?? 0)
   const hydrated = useRef(false)
+  const [loaded, setLoaded] = useState(false)
   const [head, setHead] = useState<AutoState<Head>>({ values: { client_id: null, commande_id: null, date_livraison: isoToday(), destinataire: '', adresse: '', notes: '' }, touched: new Set(), auto: new Set() })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const h = head.values
-  const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', enabled: !editId, message: t('draft.leaveAsk') })
+  const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', store: !editId, ready: !editId || loaded, message: t('draft.leaveAsk') })
 
   useEffect(() => {
     const d = detail.data
     if (!editId || !d || hydrated.current || d.statut !== 'DRAFT') return
     hydrated.current = true
+    setLoaded(true)
     setHead({ values: { client_id: d.client_id ?? null, commande_id: null, date_livraison: d.date_livraison ?? isoToday(), destinataire: d.destinataire ?? '', adresse: d.adresse ?? '', notes: '' }, touched: new Set(), auto: new Set() })
     // Existing lines keep their server-computed price: mark it as "typed" so it is sent back unchanged.
     setLines(d.lignes.map((l) => ({
@@ -110,6 +112,7 @@ export function BLFormPage() {
     if (editId) {
       try {
         await update.mutateAsync({ date_livraison: h.date_livraison || isoToday(), destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null, lignes: lignesBody })
+        draft.clear()
         navigate(`/sales/delivery/${editId}`)
       } catch (e) { setError((e as Error).message) }
       return
@@ -179,9 +182,9 @@ export function BLFormPage() {
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:gap-4 sm:px-6 sm:py-3">
+      <div className="sticky bottom-0 z-30 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-2 sm:gap-4 sm:px-6 sm:py-3">
         <p className="flex gap-2"><span className="text-muted">{t('delivery.estimate')}</span><span data-testid="estimate" className="num font-semibold">{fmt(estimate)}</span></p>
-        <div className="flex shrink-0 gap-2 sm:gap-3">
+        <div className="ms-auto flex shrink-0 gap-2 sm:gap-3">
           <button type="button" onClick={preview} disabled={previewing} aria-label={previewing ? t('common.loading') : t('pdf.preview')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60 sm:px-4"><Eye size={16} aria-hidden /><span className="hidden sm:inline">{previewing ? t('common.loading') : t('pdf.preview')}</span></button>
           <button type="button" onClick={save} disabled={create.isPending || update.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{create.isPending ? t('common.saving') : t('delivery.saveDraft')}</button>
         </div>

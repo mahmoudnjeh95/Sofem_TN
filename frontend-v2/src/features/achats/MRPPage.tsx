@@ -49,15 +49,19 @@ export function MRPPage() {
 
   const cols: GridCol<MRPRow>[] = [
     { id: 'inc', header: '', kind: 'readonly', width: 'w-12', value: (r) => (included[r.id] ? 'x' : ''), render: (r) => (r.action ? <input type="checkbox" aria-label={t('mrp.include', { name: r.nom })} checked={!!included[r.id]} onChange={(e) => setIncluded((s) => ({ ...s, [r.id]: e.target.checked }))} /> : null) },
-    { id: 'nom', header: t('mrp.item'), kind: 'readonly', value: (r) => r.nom, render: (r) => <span className="text-fg">{r.nom} <span className="num text-xs text-muted">{r.code}</span></span> },
+    { id: 'nom', header: t('mrp.item'), kind: 'custom', value: (r) => r.nom, render: (r) => (
+      <div className="px-2 py-1">
+        <div className="text-fg">{r.nom} <span className="num text-xs text-muted">{r.code}</span></div>
+        <div className="flex flex-wrap gap-x-3 text-xs text-muted">
+          {([['mrp.reserved', r.reserved], ['mrp.incoming', r.incoming], ['mrp.requested', r.requested ?? 0], ['mrp.rop', r.reorder_point]] as const)
+            .map(([k, v]) => <span key={k}>{t(k)} : <span className="num">{v}</span></span>)}
+        </div>
+      </div>
+    ) },
     { id: 'on', header: t('mrp.onHand'), kind: 'readonly', align: 'right', width: 'w-24', value: (r) => r.on_hand },
-    { id: 'res', header: t('mrp.reserved'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.reserved },
-    { id: 'inc2', header: t('mrp.incoming'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.incoming },
-    { id: 'req', header: t('mrp.requested'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.requested ?? 0 },
     { id: 'net', header: t('mrp.net'), kind: 'readonly', align: 'right', width: 'w-24', value: (r) => r.net, render: (r) => <span className={r.net < 0 ? 'font-semibold text-danger' : 'text-fg'}>{r.net}</span> },
-    { id: 'rop', header: t('mrp.rop'), kind: 'readonly', align: 'right', width: 'w-28', value: (r) => r.reorder_point },
-    { id: 'qty', header: t('mrp.qty'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('mrp.qty'), value: (r) => qty[r.id] },
-    ...(seesSuppliers ? [{ id: 'sup', header: t('mrp.supplier'), kind: 'select', width: 'w-52', ariaLabel: t('mrp.supplier'), loading: fournQ.isLoading, options: fournisseurs.map((f) => ({ value: f.id, label: f.nom })), value: (r: MRPRow) => supplier[r.id] ?? null } as GridCol<MRPRow>] : []),
+    { id: 'qty', header: t('mrp.qty'), kind: 'number', align: 'right', width: 'w-28', ariaLabel: t('mrp.qty'), value: (r) => qty[r.id] },
+    ...(seesSuppliers ? [{ id: 'sup', header: t('mrp.supplier'), kind: 'select', width: 'w-48', ariaLabel: t('mrp.supplier'), loading: fournQ.isLoading, options: fournisseurs.map((f) => ({ value: f.id, label: f.nom })), value: (r: MRPRow) => supplier[r.id] ?? null } as GridCol<MRPRow>] : []),
   ]
 
   async function submit() {
@@ -78,7 +82,7 @@ export function MRPPage() {
       {skipped > 0 && <p className="mb-4 text-sm text-warning">{t('mrp.skipped', { n: skipped })}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading ? <p className="text-muted">{t('common.loading')}</p> : rows.length === 0 ? <p className="mt-8 text-center text-muted">{t('mrp.empty')}</p> : (
         <section className="rounded-xl border border-line bg-surface p-5">
-          <LineGrid fixedRows rows={rows} columns={cols} addLabel="" removeLabel="" minWidth="min-w-[980px]" onAdd={() => {}} onRemove={() => {}}
+          <LineGrid fixedRows rows={rows} columns={cols} addLabel="" removeLabel="" minWidth="min-w-[860px]" onAdd={() => {}} onRemove={() => {}}
             isAuto={(i, c) => c === 'qty' && rows[i].action === 'PURCHASE'}
             onCell={(i, c, v) => {
               const id = rows[i].id
