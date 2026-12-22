@@ -177,7 +177,7 @@ test('editing a BL from an order keeps its service line (no stock article) and t
 })
 test('choosing an order fills what is still to deliver, at the order price', async () => {
   const u = userEvent.setup()
-  mockApi({ ...base, 'GET /api/bl/commande/40/restes': [
+  mockApi({ ...base, 'GET /api/produits': [{ ...PRODUITS[0], materiau_id: 7 }], 'GET /api/bl/commande/40/restes': [
     { id: 900, produit_id: 1, designation: 'Axe transmission Ø120', reste: 4, prix_unitaire_ht: 110 },
     { id: 901, produit_id: null, designation: 'Transport', reste: 0, prix_unitaire_ht: 50 },
   ] })
