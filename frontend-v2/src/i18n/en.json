@@ -1499,6 +1499,7 @@
   "wf.subCost": "Subcontracting cost",
   "wf.ops": "Operations",
   "wf.opAdd": "Add an operation",
+  "wf.opReuse": "Reuse the operations of {{numero}}",
   "wf.opRemove": "Remove operation",
   "wf.bomHint": "Total quantities for the order. They follow the quantity until you edit them.",
   "wf.options": "Product options",

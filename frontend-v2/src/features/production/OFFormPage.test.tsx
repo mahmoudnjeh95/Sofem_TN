@@ -231,3 +231,14 @@ test('the full edit carries the version the form was opened with, and a conflict
   expect(await screen.findByText(/modifié par quelqu\u2019un d\u2019autre/)).toBeInTheDocument()
   expect(screen.queryByText('detail-page')).toBeNull()                                  // not saved, not left
 })
+test('a repeat product can take over the operations of its last work order', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base,
+    'GET /api/of': [{ id: 30, numero: 'OF-2026-0030', produit_id: 1, statut: 'COMPLETED', operations: [{ id: 1 }] }],
+    'GET /api/of/30/operations': [{ operation_nom: 'Tournage', machine_id: 1, operateurs: [{ id: 1 }] }],
+  })
+  page()
+  await pickProduct(u, /Axe/)
+  await u.click(await screen.findByRole('button', { name: 'Reprendre les opérations de OF-2026-0030' }))
+  await waitFor(() => expect((screen.getAllByLabelText('Opération')[0] as HTMLInputElement).value || screen.getAllByLabelText('Opération')[0].textContent).toContain('Tournage'))
+})

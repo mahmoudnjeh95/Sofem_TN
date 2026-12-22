@@ -106,6 +106,21 @@ function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { 
     setSel({})
     setF((s) => ({ ...s, produit: pid, bom: (p?.bom ?? []).map((b) => ({ materiau_id: b.materiau_id, per: Number(b.quantite_par_unite), qty: round(Number(b.quantite_par_unite) * Math.max(0, parseNumber(s.qty) ?? 0)), manual: false })) }))
   }
+  // A repeat product: the last order's operations (machines and operators too) can be taken over.
+  const past = useQuery({ queryKey: ['of', 'list'], queryFn: () => api<{ id: number; numero: string; produit_id: number; statut: string; operations?: unknown[] }[]>('/api/of?limit=500'), enabled: !edit && f.produit !== null, retry: false })
+  const noOps = f.ops.every((o) => !o.name.trim() && o.machine === null && o.opIds.length === 0)
+  const last = !edit && noOps && Array.isArray(past.data) ? past.data.find((o) => o.produit_id === f.produit && o.statut !== 'CANCELLED' && (o.operations?.length ?? 0) > 0) : undefined
+  async function reuseOps() {
+    if (!last) return
+    setErr('')
+    try {
+      const rows = await api<{ operation_nom?: string; nom?: string; machine_id?: number | null; ordre?: number; operateurs?: { id: number; nom?: string; prenom?: string }[] }[]>(`/api/of/${last.id}/operations`)
+      if (!rows.length) return
+      // People who have left the team are not carried over.
+      const active = new Set(operators.map((o) => o.id))
+      set('ops', rows.map((x) => ({ name: x.operation_nom ?? x.nom ?? '', machine: x.machine_id ?? null, opIds: (x.operateurs ?? []).map((w) => w.id).filter((i) => active.has(i)) })))
+    } catch (e) { setErr((e as Error).message) }
+  }
   function setQty(v: string) {
     const n = Math.max(0, parseNumber(v) ?? 0)
     setF((s) => ({ ...s, qty: v, bom: s.bom.map((b) => (b.manual || b.per === null ? b : { ...b, qty: round(b.per * n) })) }))
@@ -178,6 +193,7 @@ function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { 
       )}
       <section aria-label={t('wf.ops')} className={card}>
         <h2 className="mb-3 text-base font-semibold">{t('wf.ops')}</h2>
+        {last && <button type="button" onClick={() => void reuseOps()} className="mb-3 rounded-md border border-line px-3 py-2 text-sm font-medium hover:border-accent">{t('wf.opReuse', { numero: last.numero })}</button>}
         <LineGrid<OpRow> rows={f.ops} minWidth="min-w-[640px]" addLabel={t('wf.opAdd')} removeLabel={t('wf.opRemove')}
           columns={[
             { id: 'name', header: t('wo.op.name'), kind: 'select', options: typeOptions, loading: typesLoading, ariaLabel: t('wo.op.name'), value: (r) => r.name || null },

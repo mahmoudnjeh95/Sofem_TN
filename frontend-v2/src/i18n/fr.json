@@ -1499,6 +1499,7 @@
   "wf.subCost": "Coût de sous-traitance",
   "wf.ops": "Opérations",
   "wf.opAdd": "Ajouter une opération",
+  "wf.opReuse": "Reprendre les opérations de {{numero}}",
   "wf.opRemove": "Retirer l’opération",
   "wf.bomHint": "Quantités totales pour l’ordre. Elles suivent la quantité tant que vous ne les modifiez pas.",
   "wf.options": "Options du produit",
