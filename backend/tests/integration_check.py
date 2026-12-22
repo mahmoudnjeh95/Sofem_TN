@@ -1044,6 +1044,10 @@ def qa_fix_checks():
         cx.cursor().execute("DELETE FROM employes WHERE matricule='CDD-T'")
         cx.close()
         check("a contract ending within 30 days is notified", len(ct) == 1 and ct[0]["params"]["n"] >= 1, str(ct))
+        # a slot with no work order (maintenance, delivery...) can be planned
+        rp = c.post("/api/planning", headers=H, json={"type": "MAINTENANCE", "titre": "Graissage", "priorite": "NORMALE",
+                    "statut": "PLANIFIE", "date_debut": "2030-01-02T08:00", "date_fin": "2030-01-02T12:00"})
+        check("a planning slot without a work order is accepted", rp.status_code == 201, f"{rp.status_code} {rp.text[:120]}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE
