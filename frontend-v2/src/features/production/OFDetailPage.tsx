@@ -20,6 +20,7 @@ import { NewArticleDialog } from '../../components/NewArticleDialog'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 import { useConfirm } from '../../components/confirmContext'
+import { OperatorPicker } from '../../components/OperatorPicker'
 
 type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null; debut?: string | null; fin?: string | null }
 
@@ -198,7 +199,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
   const { t } = useT()
   const ask = useConfirm()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines') })
-  const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string }[]>('/api/operateurs') })
+  const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string; specialite?: string | null }[]>('/api/operateurs') })
   const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types') })
   const [err, setErr] = useState('')
   const [assign, setAssign] = useState<{ op: Op; ids: number[] } | null>(null)
@@ -211,7 +212,6 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
   const add = useMutation({ mutationFn: () => api(`/api/of/${of.id}/operations`, { method: 'POST', body: { operation_nom: nf.name, ...(nf.machine !== null ? { machine_id: nf.machine } : {}), operateur_ids: nf.ids } }), onSuccess: onChanged })
   const assignMut = useMutation({ mutationFn: ({ op, ids }: { op: number; ids: number[] }) => api(`/api/of/${of.id}/operations/${op}/operateurs`, { method: 'PUT', body: ids }), onSuccess: onChanged })
   const run = async (fn: () => Promise<unknown>) => { setErr(''); try { await fn() } catch (x) { setErr((x as Error).message) } }
-  const toggle = (ids: number[], id: number) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])
   const opName = (o: { nom: string; prenom: string }) => `${o.prenom} ${o.nom}`
   const startAssign = (op: Op) => { const names = (op.operateurs_noms ?? '').split(', ').filter(Boolean); setAssign({ op, ids: ops.filter((o) => names.includes(opName(o))).map((o) => o.id) }) }
   async function submitAdd() {
@@ -294,7 +294,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
       {assign && (
         <div role="group" aria-label={`${t('wo.op.assign')} ${assign.op.operation_nom}`} className="mt-4 space-y-2 rounded-md border border-line p-3">
           <p className="font-medium">{assign.op.operation_nom}</p>
-          {ops.map((o) => <label key={o.id} className="flex items-center gap-2"><input type="checkbox" checked={assign.ids.includes(o.id)} onChange={() => setAssign({ ...assign, ids: toggle(assign.ids, o.id) })} />{opName(o)}</label>)}
+          <OperatorPicker key={assign.op.id} people={ops} value={assign.ids} onChange={(ids) => setAssign({ ...assign, ids })} />
           <div className="flex gap-2">
             <button type="button" onClick={() => run(async () => { await assignMut.mutateAsync({ op: assign.op.id, ids: assign.ids }); setAssign(null) })} className={btn}>{t('wo.op.assignSave')}</button>
             <button type="button" onClick={() => setAssign(null)} className={btn}>{t('common.cancel')}</button>
@@ -308,7 +308,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
             <Field label={t('wo.op.name')} htmlFor="no-name"><SmartSelect id="no-name" options={typeOptions} value={nf.name || null} loading={typesLoading} onChange={(v) => setNf((s) => ({ ...s, name: v === null ? '' : String(v) }))} onCreate={(x) => setNf((s) => ({ ...s, name: x }))} /></Field>
             <Field label={t('wo.op.machine')} htmlFor="no-machine"><SmartSelect id="no-machine" options={machineOptions} value={nf.machine} clearable loading={machinesLoading} onChange={(v) => setNf((s) => ({ ...s, machine: v === null ? null : Number(v) }))} /></Field>
           </div>
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">{ops.map((o) => <label key={o.id} className="flex items-center gap-2"><input type="checkbox" checked={nf.ids.includes(o.id)} onChange={() => setNf((s) => ({ ...s, ids: toggle(s.ids, o.id) }))} />{opName(o)}</label>)}</div>
+          <div className="mt-3"><OperatorPicker people={ops} value={nf.ids} onChange={(ids) => setNf((s) => ({ ...s, ids }))} /></div>
           {nfErr && <p role="alert" className="mt-3 text-danger">{nfErr}</p>}
           <button type="button" onClick={submitAdd} disabled={add.isPending} className={`${btn} mt-3`}>{t('wo.op.addSave')}</button>
         </section>

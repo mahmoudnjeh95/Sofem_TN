@@ -1451,6 +1451,7 @@
   "wo.op.needName": "Choisissez une opération.",
   "wo.op.assign": "Assigner les opérateurs",
   "wo.op.assignSave": "Enregistrer les opérateurs",
+  "wo.op.findOperator": "Chercher un opérateur",
   "wo.bom": "Matières",
   "wo.bom.material": "Matière",
   "wo.bom.qty": "Quantité requise",

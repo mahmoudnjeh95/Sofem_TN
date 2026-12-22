@@ -1451,6 +1451,7 @@
   "wo.op.needName": "اختر عملية.",
   "wo.op.assign": "تعيين المشغّلين",
   "wo.op.assignSave": "حفظ المشغّلين",
+  "wo.op.findOperator": "ابحث عن مشغّل",
   "wo.bom": "المواد",
   "wo.bom.material": "المادة",
   "wo.bom.qty": "الكمية المطلوبة",
