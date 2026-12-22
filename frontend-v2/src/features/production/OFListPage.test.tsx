@@ -5,8 +5,8 @@ import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { OF_LIST } from './ofFixtures'
 import { OFListPage } from './OFListPage'
 
-beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T09:00:00')) })
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+beforeEach(() => { localStorage.clear(); vi.spyOn(window, 'confirm').mockReturnValue(true); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T09:00:00')) })
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals() })
 const page = () => renderWithProviders(<Routes><Route path="/" element={<OFListPage />} /><Route path="/production/work-orders/:id" element={<div>detail-page</div>} /><Route path="/production/work-orders/new" element={<div>new-page</div>} /></Routes>)
 
 test('lists work orders with translated status and priority, and operation progress', async () => {
@@ -54,4 +54,15 @@ test('a late order shows how many days late', async () => {
   page()
   await screen.findByText('OF-2026-0007')
   expect(within(screen.getByText('OF-2026-0007').closest('tr')!).getByText(/^\d+ j de retard$/)).toBeInTheDocument()
+})
+test('ticked draft orders are approved together', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN')
+  const calls = mockApi({ 'GET /api/of': OF_LIST, [`PUT /api/of/${OF_LIST.find((o) => o.statut === 'DRAFT')!.id}`]: { ok: true } })
+  const draft = (OF_LIST as { id: number; numero: string; statut: string }[]).find((o) => o.statut === 'DRAFT')!
+  const u = userEvent.setup()
+  page()
+  const box = await screen.findByRole('checkbox', { name: new RegExp(draft.numero) })
+  await u.click(box)
+  await u.click(screen.getByRole('button', { name: /Approuver la sélection \(1\)/ }))
+  expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: `/api/of/${draft.id}`, body: { statut: 'APPROVED' } })
 })

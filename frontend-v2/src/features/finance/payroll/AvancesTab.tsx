@@ -14,6 +14,7 @@ import { money } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, useEmployes, type Avance } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls } from './Panels'
 import { DateInput } from '../../../components/DateInput'
+import { useSearchParams } from 'react-router-dom'
 
 type F = { employe: number | null; montant: string; date: string; mode: string; compte: number | null; notes: string }
 const FORM = 'pay-adv-form'
@@ -26,8 +27,11 @@ export function AvancesTab() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['paie', 'avances'], queryFn: () => api<Avance[]>('/api/paie/avances') })
   const emps = useEmployes()
   const comptes = useComptes()
-  const [open, setOpen] = useState(false)
-  const [f, setF] = useState<F>(empty())
+  // "New advance" on an employee sheet arrives here with the person chosen.
+  const [params] = useSearchParams()
+  const preset = Number(params.get('employe')) || null
+  const [open, setOpen] = useState(!!preset)
+  const [f, setF] = useState<F>(() => ({ ...empty(), employe: preset }))
   const [err, setErr] = useState('')
   const [fe, setFe] = useState<{ employe?: string; montant?: string }>({})
   const [note, setNote] = useState('')

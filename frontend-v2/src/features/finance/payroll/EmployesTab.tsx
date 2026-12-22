@@ -1,3 +1,5 @@
+import { fmtDate } from '../../../lib/format'
+import { addDays, isoToday } from '../../../lib/dates'
 import { useMemo, useState } from 'react'
 import { Plus, Trash2, Users } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +14,7 @@ import { money } from '../../../lib/format'
 import { MODES, SITUATIONS, TYPES_CONTRAT, TYPES_PIECE, bankOfRib, isChief, useBanques, useEmployes, type Employe, type Enfant } from './api'
 import { alertCls, btn, btnPrimary, okCls } from './Panels'
 import { DateInput } from '../../../components/DateInput'
+import { Link } from 'react-router-dom'
 
 type Op = { id: number; nom: string; prenom?: string | null }
 const REGIMES = ['48', '40', 'PARTIEL'] as const
@@ -118,6 +121,12 @@ export function EmployesTab() {
     { id: 'base', header: t('pay.emp.base'), accessor: (e) => e.salaire_base, numeric: true, cell: (e) => (Number(e.salaire_base) ? <span className="num">{$(Number(e.salaire_base))}</span> : <span className="text-danger">{t('pay.emp.noBase')}</span>) },
     { id: 'mode', header: t('pay.mode'), accessor: (e) => e.mode_paiement, cell: (e) => t(`pay.mode.${e.mode_paiement}`, { defaultValue: e.mode_paiement }) },
     { id: 'avances', header: t('pay.emp.advances'), accessor: (e) => e.avances_en_cours, numeric: true, cell: (e) => <span className="num">{$(Number(e.avances_en_cours))}</span> },
+    { id: 'fin', header: t('pay.emp.finContrat'), accessor: (e) => (e.type_contrat === 'CDD' ? (e.date_fin_contrat ?? '').slice(0, 10) : ''), cell: (e) => {
+      const end = e.type_contrat === 'CDD' && e.actif ? (e.date_fin_contrat ?? '').slice(0, 10) : ''
+      if (!end) return '—'
+      // Flagged 30 days ahead: time to renew or prepare the exit.
+      return <span className={end <= addDays(isoToday(), 30) ? 'font-semibold text-danger' : ''}>{fmtDate(end)}</span>
+    } },
     { id: 'actif', header: t('pay.emp.active'), accessor: (e) => (e.actif ? t('pay.emp.active') : t('pay.emp.inactive')) },
   ]
   const actions = chief ? (
@@ -139,6 +148,11 @@ export function EmployesTab() {
         footer={<><button type="button" onClick={() => setOpen(false)} className={btn}>{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className={btnPrimary}>{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+            {cur && cur.actif && (
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                {(['avances', 'attestations'] as const).map((tab) => <Link key={tab} to={`/finance/payroll?tab=${tab}&employe=${cur.id}`} className={btn}>{t(`pay.emp.act.${tab}`)}</Link>)}
+              </div>
+            )}
             <Field label={t('pay.emp.matricule')} htmlFor="pe-mat"><input id="pe-mat" value={f.matricule} onChange={(e) => set('matricule', e.target.value)} className={inputCls} placeholder={t('pay.emp.matriculeHint')} /></Field>
             <Field label={t('pay.emp.poste')} htmlFor="pe-poste"><input id="pe-poste" value={f.poste} onChange={(e) => set('poste', e.target.value)} className={inputCls} /></Field>
             <Field required label={t('pay.emp.nom')} htmlFor="pe-nom"><input id="pe-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} autoFocus />{fe.nom && <p className="mt-1 text-sm text-danger">{fe.nom}</p>}</Field>
