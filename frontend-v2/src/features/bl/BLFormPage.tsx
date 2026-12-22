@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Eye } from 'lucide-react'
 import { useT } from '../../i18n'
 import { previewPdf } from '../../lib/pdfViewer'
@@ -41,6 +41,14 @@ export function BLFormPage() {
   const [error, setError] = useState('')
   const needCustomer = () => { setError(t('delivery.needCustomer')); document.getElementById('bl-client')?.focus() }
   const h = head.values
+  // "New delivery note" from a customer page: choose that customer once the list is there, with its address.
+  const [params] = useSearchParams()
+  const preset = editId ? null : Number(params.get('client')) || null
+  const [presetDone, setPresetDone] = useState(false)
+  if (preset && !presetDone && clients.some((c) => c.id === preset)) {
+    setPresetDone(true)
+    setHead((s) => reduceAuto(s, 'client_id', preset, true, headRules, { clients }))
+  }
   const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', store: !editId, ready: !editId || loaded, message: t('draft.leaveAsk') })
 
   useEffect(() => {

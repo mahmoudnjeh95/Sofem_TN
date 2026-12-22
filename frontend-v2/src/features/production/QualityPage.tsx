@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Stat, StatGrid } from '../../components/Stat'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
@@ -36,9 +36,12 @@ export function QualityPage() {
   const { data: stats } = useQuery({ queryKey: ['qualite', 'stats'], queryFn: () => api<Stats>('/api/qualite/stats'), retry: false })
   const { data: ofs = [], isLoading: ofsLoading } = useOrdres()
   const { data: ops = [], isLoading: opsLoading } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Op[]>('/api/operateurs') })
-  const [open, setOpen] = useState(false)
+  // "Quality check" on a work order arrives here with the order (and its quantity) chosen.
+  const [params] = useSearchParams()
+  const fromOf = Number(params.get('of')) || null
+  const [open, setOpen] = useState(!!fromOf)
   const [cur, setCur] = useState<CQ | null>(null)
-  const [f, setF] = useState<F>(empty())
+  const [f, setF] = useState<F>(() => (fromOf ? { ...empty(), of: fromOf, type: 'FINAL', checked: params.get('qty') ?? '' } : empty()))
   const [touched, setTouched] = useState({ scrap: false, statut: false })
   const [err, setErr] = useState('')
   const refresh = () => qc.invalidateQueries({ queryKey: ['qualite'] })

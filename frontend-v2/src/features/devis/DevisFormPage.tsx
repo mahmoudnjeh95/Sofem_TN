@@ -72,7 +72,12 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const update = useUpdateDevis(editId ?? 0, loadedVersion)
   const [conflict, setConflict] = useState(false)
   const qc = useQueryClient()
-  const [head, setHead] = useState(() => initialHead(mode))
+  const [head, setHead] = useState(() => {
+    // "New quote / order" from a customer page: that customer is already chosen.
+    const init = initialHead(mode)
+    const client = Number(searchParams.get('client')) || null
+    return client && !sourceId ? { ...init, values: { ...init.values, client_id: client } } : init
+  })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')

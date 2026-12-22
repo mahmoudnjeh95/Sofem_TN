@@ -6,6 +6,7 @@ import { useT } from '../i18n'
 import { allItems, visibleGroups, type NavItem } from './nav'
 import { readRecents, recordRecent } from './useNavState'
 import { readRecentRecords, recordRecentRecord, useRecordSearch, type RecordHit } from './useRecordSearch'
+import { Plus } from 'lucide-react'
 
 type Props = { role: string; open: boolean; onOpenChange: (o: boolean) => void }
 
@@ -31,6 +32,9 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
     navigate(h.path)
     onOpenChange(false)
   }
+  // "New …" from anywhere, for the lists this role can open.
+  const CREATE: [string, string, string][] = [['quotes', '/sales/quotes/new', 'quotes.new'], ['orders', '/sales/orders/new', 'orders.new'], ['delivery', '/sales/delivery/new', 'delivery.new'], ['invoices', '/sales/invoices/new', 'invoices.new'], ['workOrders', '/production/work-orders/new', 'wo.new'], ['purchaseOrders', '/purchasing/orders/new', 'po.new']]
+  const actions = CREATE.filter(([id]) => visible.has(id))
   const groupCls = '[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-muted'
   const record = (h: RecordHit, prefix = '') => (
     <Command.Item key={prefix + h.id} forceMount={prefix === '' || undefined} value={`${prefix}${h.kind} ${h.label} ${h.sub} ${h.id}`} onSelect={() => goRecord(h)} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-fg data-[selected=true]:bg-accent-bg data-[selected=true]:text-accent">
@@ -76,6 +80,15 @@ export function CommandPalette({ role, open, onOpenChange }: Props) {
                   {pages(g).map((p) => entry(p.i, p.i.id, p.ws))}
                 </Command.Group>
               ))}
+              {actions.length > 0 && (
+                <Command.Group heading={t('palette.actions')} className={groupCls}>
+                  {actions.map(([id, to, label]) => (
+                    <Command.Item key={to} value={`${t(label)} action-${id}`} onSelect={() => { navigate(to); onOpenChange(false) }} className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-fg data-[selected=true]:bg-accent-bg data-[selected=true]:text-accent">
+                      <Plus size={16} aria-hidden /><span>{t(label)}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
             </Command.List>
           </Command>
         </Dialog.Content>
