@@ -54,6 +54,17 @@ export function ApprovalsPage() {
     setNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details }) } : { ok: true, text: t('apv.bulk.done', { n: r.ok }) })
   }
 
+  // Arrow keys move between the tabs (mirrored in Arabic).
+  function moveTab(e: React.KeyboardEvent, from: (typeof TABS)[number]) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const dir = document.documentElement.dir === 'rtl' ? -step : step
+    const next = TABS[(TABS.indexOf(from) + dir + TABS.length) % TABS.length]
+    setTab(next)
+    document.getElementById(`apv-tab-${next}`)?.focus()
+  }
+
   const columns: Col<Req>[] = [
     ...(canDecide && tab === 'PENDING' ? [sel.column] : []),
     { id: 'doc', header: t('apv.document'), accessor: docName, cell: (r) => <span className="num font-medium">{docName(r)}</span> },
@@ -73,7 +84,7 @@ export function ApprovalsPage() {
     <div>
       <PageHeader title={t('apv.title')} />
       <div role="tablist" className="mb-4 flex gap-1 border-b border-line">
-        {TABS.map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === k ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{t(TAB_KEY[k])}</button>)}
+        {TABS.map((k) => <button key={k} id={`apv-tab-${k}`} type="button" role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)} onKeyDown={(e) => moveTab(e, k)} className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === k ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{t(TAB_KEY[k])}</button>)}
       </div>
       {note && <p role="status" className={`mb-4 rounded-md px-4 py-3 ${note.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{note.text}</p>}
       {tab === 'PENDING' && picked.length > 0 && <button type="button" disabled={busy} onClick={() => void approveAll()} className="mb-4 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('apv.bulk.approve', { n: picked.length })}</button>}

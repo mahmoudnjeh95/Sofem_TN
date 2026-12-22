@@ -58,6 +58,7 @@ export function FAFormPage() {
   const ht = brs.filter((b) => selected.includes(b.id)).reduce((s, b) => s + Number(b.montant_ht), 0)
   const calc = computeTotals(ht, { tva, fodec: 0, timbre })
   // The supplier's printed HT / VAT, when entered, replace ours (rounding differences).
+  const hint = (n: number) => n.toFixed(3).replace('.', i18n.language === 'en' ? '.' : ',')
   const paperHtNum = parseNumber(paperHt)
   const paperTvaNum = parseNumber(paperTva)
   const estHt = paperHtNum ?? calc.ht
@@ -99,8 +100,8 @@ export function FAFormPage() {
             <Field label={t('pinv.due')} htmlFor="fa-due"><AutoInput id="fa-due" type="date" value={due} auto={dueOverride === null && supplierId !== null} onChange={(e) => setDueOverride(e.target.value)} /></Field>
             <Field label={t('pinv.vatDefault')} htmlFor="fa-tva"><AutoInput id="fa-tva" inputMode="decimal" value={tvaText} auto={tvaOverride === null && supplier?.tva_defaut != null} onChange={(e) => setTvaOverride(e.target.value)} className="num" /></Field>
             <Field label={t('pinv.paperAmount')} htmlFor="fa-paper"><input id="fa-paper" inputMode="decimal" value={paper} onChange={(e) => setPaper(e.target.value)} className={`${inputCls} num`} /></Field>
-            <Field label={t('pinv.paperHt')} htmlFor="fa-paper-ht"><input id="fa-paper-ht" inputMode="decimal" value={paperHt} onChange={(e) => setPaperHt(e.target.value)} placeholder={calc.ht.toFixed(3)} className={`${inputCls} num`} /></Field>
-            <Field label={t('pinv.paperTva')} htmlFor="fa-paper-tva"><input id="fa-paper-tva" inputMode="decimal" value={paperTva} onChange={(e) => setPaperTva(e.target.value)} placeholder={calc.tva.toFixed(3)} className={`${inputCls} num`} /><p className="mt-1 text-xs text-muted">{t('pinv.paperHint')}</p></Field>
+            <Field label={t('pinv.paperHt')} htmlFor="fa-paper-ht"><input id="fa-paper-ht" inputMode="decimal" value={paperHt} onChange={(e) => setPaperHt(e.target.value)} placeholder={hint(calc.ht)} className={`${inputCls} num`} /></Field>
+            <Field label={t('pinv.paperTva')} htmlFor="fa-paper-tva"><input id="fa-paper-tva" inputMode="decimal" value={paperTva} onChange={(e) => setPaperTva(e.target.value)} placeholder={hint(calc.tva)} className={`${inputCls} num`} /><p className="mt-1 text-xs text-muted">{t('pinv.paperHint')}</p></Field>
           </div>
         </section>
         {supplierId !== null && (

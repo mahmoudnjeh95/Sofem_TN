@@ -39,7 +39,7 @@ function Recent({ title, path, clientId, base, kind, status }: { title: string; 
       ) : (
         <ul className="divide-y divide-line">
           {data.slice(0, 5).map((d) => (
-            <li key={d.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+            <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-sm">
               <Link to={`${base}/${d.id}`} className="num font-medium text-accent hover:underline">{d.numero}</Link>
               <span className="flex items-center gap-3">
                 {d.montant_ttc != null && <span className="num">{money(Number(d.montant_ttc), 'TND', i18n.language, 3)}</span>}
@@ -111,7 +111,7 @@ export function ClientDetailPage() {
           </section>
         )}
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
         <Recent title={t('nav.i.quotes')} path="/api/devis" clientId={cid} base="/sales/quotes" kind="devis" status={(d) => d.statut} />
         <Recent title={t('nav.i.orders')} path="/api/commandes-client" clientId={cid} base="/sales/orders" kind="commande" status={(d) => d.statut_global} />
         <Recent title={t('nav.i.invoices')} path="/api/factures" clientId={cid} base="/sales/invoices" kind="facture" status={(d) => d.statut} />

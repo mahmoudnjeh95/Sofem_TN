@@ -664,8 +664,10 @@ def bl_detail(db, bl_id: int):
         SELECT bl.*, bl.numero AS bl_numero, c.nom AS client_nom, c.matricule_fiscal AS client_mf,
                c.adresse AS client_adresse, c.ville AS client_ville, c.telephone AS client_tel,
                c.email AS client_email, cc.numero AS commande_numero, f.numero AS facture_numero,
-               f.statut AS facture_statut
+               f.statut AS facture_statut, o.numero AS of_numero, p.nom AS produit_nom, p.code AS produit_code
         FROM bons_livraison bl
+        LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
+        LEFT JOIN produits p ON p.id = o.produit_id
         LEFT JOIN clients c ON c.id = bl.client_id
         LEFT JOIN commandes_client cc ON cc.id = bl.commande_id
         LEFT JOIN factures f ON f.id = bl.facture_id

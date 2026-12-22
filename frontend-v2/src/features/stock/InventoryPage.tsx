@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from 'recharts'
 import { ChartCaption } from '../../components/ChartCaption'
 import { axisX, axisY } from '../../lib/chartScale'
+import { mayRead } from '../../lib/roles'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
@@ -36,7 +37,7 @@ export function InventoryPage() {
   const { data, error, refetch, isLoading } = useQuery({ queryKey: ['inventory', 'dashboard', period], queryFn: () => api<Dash>(`/api/inventory/dashboard?period=${period}`), placeholderData: keepPreviousData })
   const mats = useMateriaux()
   // Read-only MRP shortages; roles without access to /api/mrp (403) simply keep the threshold-based list.
-  const mrp = useQuery({ queryKey: ['mrp', 'run'], queryFn: () => api<{ rows: MrpRow[] }>('/api/mrp/run'), retry: false })
+  const mrp = useQuery({ queryKey: ['mrp', 'run'], queryFn: () => api<{ rows: MrpRow[] }>('/api/mrp/run'), retry: false, enabled: mayRead(['ADMIN', 'MANAGER', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER']) })
   const reorder = useMemo(() => {
     const suppliers = Object.fromEntries((mats.data ?? []).map((m) => [m.id, m.fournisseur ?? '']))
     return mergeReorder(reorderSuggestions(mats.data ?? []), mrp.data?.rows ?? [], suppliers)

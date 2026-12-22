@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CheckCircle2, Plus, XCircle } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { mayRead } from '../../lib/roles'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -15,6 +16,7 @@ import { BL_STATUTS, useAnnulerBLRow, useBLPage, useValiderBLRow, type BL } from
 import { canBulkCancelBL, canBulkDeliverBL } from './blRules'
 
 export function BLListPage() {
+  const canCreate = mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'FINANCE'])
   const { t, i18n } = useT()
   const navigate = useNavigate()
   const { data, isLoading, error, refetch, serverPaging } = useBLPage()
@@ -69,7 +71,7 @@ export function BLListPage() {
     <div>
       <PageHeader
         title={t('nav.i.delivery')}
-        actions={<Link to="/sales/delivery/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('delivery.new')}</Link>}
+        actions={canCreate && <Link to="/sales/delivery/new" className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('delivery.new')}</Link>}
       />
       {note && <p role={note.kind === 'ok' ? 'status' : 'alert'} className={`mb-4 rounded-md px-4 py-3 ${note.kind === 'ok' ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{note.text}</p>}
       {sel.count > 0 && (
@@ -107,7 +109,7 @@ export function BLListPage() {
             { id: 'type_bl', label: t('delivery.filterType'), accessor: (b) => b.type_bl, options: ['OF', 'STOCK'], format: label('delivery.type') },
           ]}
           exportName="bons-livraison"
-          empty={{ text: t('empty.delivery'), action: <Link to="/sales/delivery/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.delivery')}</Link> }}
+          empty={{ text: t('empty.delivery'), action: canCreate && <Link to="/sales/delivery/new" className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.delivery')}</Link> }}
         />
       )}
     </div>

@@ -1,5 +1,18 @@
 # SOFEM MES: UI/UX audit (frontend-v2)
 
+## Status (checked 2026-12-22)
+
+Every finding below was compared with the code, and every page was opened in a browser (all seven office roles, the operator screen, phone width, Arabic and English) with test data. The findings are fixed except these:
+
+| Finding | State |
+| --- | --- |
+| One shared success message for every action | Open. Each page still shows its own banner. |
+| One confirmation dialog everywhere | Partly. Some panels (order, user, supplier) confirm inside the panel, with Cancel. |
+| Reject a purchase request asks for no reason | Partly. It now asks to confirm; no reason is stored. |
+| Wide tables | Partly. Receivables at 1366 px, and financial parameters and cheque layouts on a phone, scroll sideways inside their own box. |
+| Cheque and bill printing uses the browser's own drop-down lists | Open (cosmetic). |
+| Employees buttons sit in the table toolbar, not the page header | Open (cosmetic). |
+
 ## Summary
 
 The app is in good shape in its foundations: shared tables that turn into cards on phones, searchable lists, sensible empty states in most places, no missing translation keys on the pages probed, and a very good shop-floor screen. The weaknesses are mostly consistency and safety.

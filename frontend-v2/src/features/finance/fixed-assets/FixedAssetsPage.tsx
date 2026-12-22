@@ -50,13 +50,13 @@ export function FixedAssetsPage() {
   const cols: Col<Immo>[] = [
     { id: 'code', header: t('fa.code'), accessor: (r) => r.code, cell: (r) => <span className="num font-medium">{r.code}</span> },
     { id: 'designation', header: t('fa.designation'), accessor: (r) => r.designation },
+    { id: 'statut', header: t('fa.status.label'), accessor: (r) => r.statut, cell: (r) => status(r.statut) },
     { id: 'categorie', header: t('fa.category'), accessor: (r) => r.categorie, cell: (r) => t(`fa.cat.${r.categorie}`) },
     { id: 'date', header: t('fa.inService'), accessor: (r) => r.date_mise_service ?? r.date_acquisition, cell: (r) => <span className="num">{fmtDate(r.date_mise_service ?? r.date_acquisition)}</span> },
     { id: 'taux', header: t('fa.rate'), numeric: true, accessor: (r) => Number(r.taux_amortissement), cell: (r) => <span className="num">{Number(r.taux_amortissement)} %</span> },
     { id: 'cout', header: t('fa.cost'), numeric: true, accessor: (r) => r.cout, cell: (r) => <span className="num">{m(r.cout)}</span> },
     { id: 'cumul', header: t('fa.accumulated'), numeric: true, accessor: (r) => r.cumul, cell: (r) => <span className="num">{m(r.cumul)}</span> },
     { id: 'vnc', header: t('fa.nbv'), numeric: true, accessor: (r) => r.vnc, cell: (r) => <span className="num font-semibold">{m(r.vnc)}</span> },
-    { id: 'statut', header: t('fa.status.label'), accessor: (r) => r.statut, cell: (r) => status(r.statut) },
   ]
   const tot = list.data?.totaux
   return (

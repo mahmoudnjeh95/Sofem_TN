@@ -102,6 +102,9 @@ def get_br(br_id: int, db=Depends(get_db)):
 @log_database_operation(action="CREATE", entity_type="BR")
 @atomic
 def create_br(data: BRCreate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
+    if data.statut == "COMPLET" and not data.lignes:
+        # Without lines nothing enters stock, yet the order would be marked received.
+        raise HTTPException(400, "Réception sans ligne : saisissez les quantités reçues")
     year = datetime.now().year
     tmp = temp_numero("BR", db)
     br_row = q(db, """
