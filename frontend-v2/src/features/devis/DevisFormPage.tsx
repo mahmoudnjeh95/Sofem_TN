@@ -74,13 +74,14 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const [info, setInfo] = useState('')
   const [previewing, setPreviewing] = useState(false)
   const h = head.values
-  // Unsaved-work protection (new documents only): header + lines are autosaved locally and offered back after a reload.
-  const snapshot = { head: head.values, lines: lines.map((l) => l.values) }
-  const draft = useDraft(snapshot, { key: `${isOrder ? 'order' : 'quote'}:new`, enabled: !editId && !fromId, message: t('draft.leaveAsk') })
 
   // Edit mode: load the draft once into the form (header + lines, all treated as typed by the user).
   // Done once, while rendering (React's "adjust state when data arrives" pattern), not in an effect.
   const [loaded, setLoaded] = useState(false)
+  // Unsaved-work protection: leaving with changes asks first. New documents are also autosaved
+  // locally (header + lines) and offered back after a reload.
+  const snapshot = { head: head.values, lines: lines.map((l) => l.values) }
+  const draft = useDraft(snapshot, { key: `${isOrder ? 'order' : 'quote'}:new`, store: !sourceId, ready: !sourceId || loaded, message: t('draft.leaveAsk') })
   const d = existing.data
   if (sourceId && d && !loaded) {
     setLoaded(true)
@@ -252,6 +253,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
     try {
       if (editId) {
         await update.mutateAsync(body)
+        draft.clear()
         navigate(`/sales/quotes/${editId}`, { state: { flash: t('quotes.saved') } })
       } else {
         const res = await create.mutateAsync(body)

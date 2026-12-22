@@ -108,8 +108,12 @@ export function useUnsavedGuard(dirty: boolean, message: string, live?: { curren
 type Opts = {
   /** Unique per document, e.g. `${pathname}` or `devis:new`. */
   key: string
-  /** Off (e.g. while editing a saved record whose values load asynchronously): nothing is stored or guarded. */
+  /** Off: nothing is stored or guarded. */
   enabled?: boolean
+  /** False when editing a saved record: leaving with changes still asks, but nothing is autosaved. */
+  store?: boolean
+  /** False until a saved record's values are in the form; changes are measured from that moment. */
+  ready?: boolean
   /** Time a draft stays restorable. Default 7 days. */
   ttlMs?: number
   /** Debounce before writing to storage. Default 600 ms. */
@@ -123,23 +127,23 @@ type Opts = {
  * draft back on return (`draft`, `restore()`, `discard()`), and guards against losing it.
  * Call `clear()` after a successful save.
  */
-export function useDraft<T>(value: T, { key, enabled = true, ttlMs = 7 * DAY, delayMs = 600, message = 'Unsaved changes will be lost.' }: Opts) {
+export function useDraft<T>(value: T, { key, enabled = true, store = true, ready = true, ttlMs = 7 * DAY, delayMs = 600, message = 'Unsaved changes will be lost.' }: Opts) {
   const json = JSON.stringify(value)
-  const [baseline, setBaseline] = useState(json)
-  const dirty = enabled && json !== baseline
+  const [baseline, setBaseline] = useState<string | null>(ready ? json : null)
+  if (ready && baseline === null) setBaseline(json)
+  const dirty = enabled && baseline !== null && json !== baseline
 
-  const [draft, setDraft] = useState<T | null>(() => (enabled ? (readDraft<T>(key, ttlMs)?.v ?? null) : null))
+  const [draft, setDraft] = useState<T | null>(() => (enabled && store ? (readDraft<T>(key, ttlMs)?.v ?? null) : null))
   const latest = useRef(json)
   useEffect(() => { latest.current = json })
   const live = useRef(true)
   useEffect(() => { if (json !== baseline) return; live.current = true }, [json, baseline])
 
   useEffect(() => {
-    if (!enabled) return
-    if (!dirty) return
+    if (!store || !dirty) return
     const id = setTimeout(() => writeDraft(key, JSON.parse(latest.current)), delayMs)
     return () => clearTimeout(id)
-  }, [json, dirty, enabled, key, delayMs])
+  }, [json, dirty, store, key, delayMs])
 
   useUnsavedGuard(dirty, message, live)
 

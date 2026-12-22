@@ -62,8 +62,8 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
   const [sel, setSel] = useState<Record<string, string>>({})
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
-  // New work orders only: the whole form (header, operations, materials, options) is autosaved locally.
-  const draft = useDraft({ f, sel }, { key: 'work-order:new', enabled: !edit, message: t('draft.leaveAsk') })
+  // Leaving with changes asks first. New work orders are also autosaved locally (header, operations, materials, options).
+  const draft = useDraft({ f, sel }, { key: 'work-order:new', store: !edit, message: t('draft.leaveAsk') })
   const [askProd, setAskProd] = useState<string | null>(null)
   // "Create «…»" in a material cell opens the article popup; the row gets the article once created
   const [askMat, setAskMat] = useState<{ row: number; nom: string } | null>(null)

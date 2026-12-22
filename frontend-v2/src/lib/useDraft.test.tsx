@@ -139,3 +139,19 @@ describe('styled leave dialog (ConfirmProvider)', () => {
     confirm.mockRestore()
   })
 })
+
+test('editing a saved record: measured from the loaded values, guarded, never autosaved', () => {
+  const { result, rerender } = renderHook(({ v, ready }) => useDraft(v, { key: 'e', store: false, ready }), { initialProps: { v: 0, ready: false } })
+  expect(result.current.dirty).toBe(false)
+  rerender({ v: 5, ready: true }) // the record arrives
+  expect(result.current.dirty).toBe(false)
+  rerender({ v: 6, ready: true })
+  expect(result.current.dirty).toBe(true)
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(localStorage.getItem('sofem-draft:e')).toBeNull()
+  const e = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(e)
+  expect(e.defaultPrevented).toBe(true)
+  act(() => result.current.clear())
+  expect(result.current.dirty).toBe(false)
+})

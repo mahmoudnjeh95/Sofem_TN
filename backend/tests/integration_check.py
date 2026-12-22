@@ -515,6 +515,13 @@ def run_checks():
               and db_one("select count(*) from op_operateurs where of_operation_id=%s and heures_allocuees=4", (oid,)) == 2
               and db_one("select count(*) from of_operations where id=%s and mode_calcul_mo='MANUEL_PCS' and montant_mo_pcs=7.5", (oid,)) == 1,
               f"{r.status_code} {r.text[:120]}")
+        # 9) stock alerts: below the minimum only, an article with no minimum never counts
+        r = c.get("/api/inventory/dashboard", headers=H)
+        below = db_one("select count(*) from materiaux where (actif or actif is null) and stock_actuel < stock_minimum")
+        check("inventory alert count = articles below their minimum",
+              r.status_code == 200 and r.json()["summary"]["alerts"] == below
+              and db_one("select count(*) from materiaux where coalesce(stock_minimum,0)=0") > 0,
+              f"{r.status_code} below={below} got={r.json().get('summary')}")
         print("== uploaded files: allow-list, magic bytes, safe serving (no stored XSS)")
         import base64 as _b64
         _PNG = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10]) + bytes(24)

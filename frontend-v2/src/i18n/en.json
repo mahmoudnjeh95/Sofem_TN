@@ -666,6 +666,8 @@
   "gr.expiryPlaceholder": "YYYY-MM-DD",
   "gr.notes": "Notes",
   "gr.confirm": "Confirm reception",
+  "gr.askFull": "Check the quantities you counted. Going into stock (received / ordered): {{lines}}. This cannot be undone.",
+  "gr.askPartial": "Partial delivery. Going into stock (received / ordered): {{lines}}. A receipt will be created for the rest. This cannot be undone.",
   "gr.confirmed": "Reception confirmed: stock was updated.",
   "gr.confirmedPartial": "Partial reception confirmed: a new receipt was created for the remainder.",
   "gr.needQty": "Enter a quantity received on at least one line.",

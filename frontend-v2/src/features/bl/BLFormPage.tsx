@@ -35,16 +35,18 @@ export function BLFormPage() {
   const detail = useBL(editId ?? NaN)
   const update = useUpdateBLLignes(editId ?? 0)
   const hydrated = useRef(false)
+  const [loaded, setLoaded] = useState(false)
   const [head, setHead] = useState<AutoState<Head>>({ values: { client_id: null, commande_id: null, date_livraison: isoToday(), destinataire: '', adresse: '', notes: '' }, touched: new Set(), auto: new Set() })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const h = head.values
-  const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', enabled: !editId, message: t('draft.leaveAsk') })
+  const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', store: !editId, ready: !editId || loaded, message: t('draft.leaveAsk') })
 
   useEffect(() => {
     const d = detail.data
     if (!editId || !d || hydrated.current || d.statut !== 'DRAFT') return
     hydrated.current = true
+    setLoaded(true)
     setHead({ values: { client_id: d.client_id ?? null, commande_id: null, date_livraison: d.date_livraison ?? isoToday(), destinataire: d.destinataire ?? '', adresse: d.adresse ?? '', notes: '' }, touched: new Set(), auto: new Set() })
     // Existing lines keep their server-computed price: mark it as "typed" so it is sent back unchanged.
     setLines(d.lignes.map((l) => ({
@@ -110,6 +112,7 @@ export function BLFormPage() {
     if (editId) {
       try {
         await update.mutateAsync({ date_livraison: h.date_livraison || isoToday(), destinataire: h.destinataire.trim() || null, adresse: h.adresse.trim() || null, notes: h.notes.trim() || null, lignes: lignesBody })
+        draft.clear()
         navigate(`/sales/delivery/${editId}`)
       } catch (e) { setError((e as Error).message) }
       return

@@ -666,6 +666,8 @@
   "gr.expiryPlaceholder": "AAAA-MM-JJ",
   "gr.notes": "Notes",
   "gr.confirm": "Confirmer la réception",
+  "gr.askFull": "Vérifiez les quantités comptées. Entrée en stock (reçu / commandé) : {{lines}}. Cette action est définitive.",
+  "gr.askPartial": "Réception partielle. Entrée en stock (reçu / commandé) : {{lines}}. Un bon de réception sera créé pour le reste. Cette action est définitive.",
   "gr.confirmed": "Réception confirmée : le stock a été mis à jour.",
   "gr.confirmedPartial": "Réception partielle confirmée : un bon de réception pour le reste a été créé.",
   "gr.needQty": "Saisissez une quantité reçue sur au moins une ligne.",
