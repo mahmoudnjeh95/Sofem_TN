@@ -543,6 +543,7 @@
   "receivables.saveReminder": "Save reminder",
   "receivables.reminderSaved": "Reminder saved",
   "receivables.mail.bye": "Thank you.",
+  "receivables.mail.nothing": "Nothing to claim: cheques awaiting collection cover the balance.",
   "receivables.mail.level4": "Formal notice: unless paid within eight days, we will start collection proceedings for the following invoices.",
   "receivables.mail.level3": "The following invoices are seriously overdue. Please pay them without delay.",
   "receivables.mail.level2": "Despite our earlier reminder, the following invoices remain unpaid. Please settle them within eight days.",

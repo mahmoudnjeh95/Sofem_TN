@@ -217,17 +217,20 @@ function ReminderForm({ row, email, factures, fmt, onDone, onBack }: { row: Crea
   const levels = [1, 2, 3, 4].map((n) => ({ value: n, label: t('receivables.levelN', { n }) }))
   const channels = CHANNELS.map((c) => ({ value: c, label: t(`receivables.channel.${c}`) }))
   // Only what is overdue is claimed; with nothing overdue yet (a courtesy call) every open invoice is listed.
-  const late = factures.filter((f) => f.jours_retard > 0)
-  const due = late.length ? late : factures
+  // What a cheque or bill already received covers (not cashed yet) is not claimed either.
+  const owed = factures.filter((f) => available(f) > 0.001)
+  const late = owed.filter((f) => f.jours_retard > 0)
+  const due = late.length ? late : owed
   const ready = [
     t('receivables.mail.hello'), '', t(`receivables.mail.level${niveau}`), '',
-    ...due.map((f) => `- ${f.numero} : ${fmt(f.reste)}${f.date_echeance ? ` (${t('receivables.dueDate')} ${fmtDate(f.date_echeance)})` : ''}`),
-    '', `${t('receivables.totalDue')} : ${fmt(due.reduce((a, f) => a + Number(f.reste), 0))}`, '', t('receivables.mail.bye'),
+    ...due.map((f) => `- ${f.numero} : ${fmt(available(f))}${f.date_echeance ? ` (${t('receivables.dueDate')} ${fmtDate(f.date_echeance)})` : ''}`),
+    '', `${t('receivables.totalDue')} : ${fmt(due.reduce((a, f) => a + available(f), 0))}`, '', t('receivables.mail.bye'),
   ].join('\n')
   const message = edited ?? ready
   async function send() {
     setError('')
     if (!to.trim()) return setError(t('receivables.mail.needAddress'))
+    if (!due.length) return setError(t('receivables.mail.nothing'))
     try {
       await mail.mutateAsync({ client_id: row.client_id, niveau, to: to.trim(), subject: t('receivables.mail.subject', { n: niveau }), message, montant_du: Number(row.total_du) })
       onDone(t('receivables.mail.sent', { to: to.trim() }))

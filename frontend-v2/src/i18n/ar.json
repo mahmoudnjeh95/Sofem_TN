@@ -543,6 +543,7 @@
   "receivables.saveReminder": "تسجيل التذكير",
   "receivables.reminderSaved": "تم تسجيل التذكير",
   "receivables.mail.bye": "مع الشكر.",
+  "receivables.mail.nothing": "لا شيء للمطالبة به: الشيكات قيد التحصيل تغطي الرصيد.",
   "receivables.mail.level4": "إنذار: في صورة عدم الخلاص خلال ثمانية أيام سنشرع في استخلاص الفواتير التالية.",
   "receivables.mail.level3": "الفواتير التالية متأخرة كثيرًا. نطلب خلاصها دون تأخير.",
   "receivables.mail.level2": "رغم تذكيرنا السابق، لا تزال الفواتير التالية غير مدفوعة. يرجى خلاصها خلال ثمانية أيام.",

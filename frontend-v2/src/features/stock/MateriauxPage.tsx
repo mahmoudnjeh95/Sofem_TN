@@ -80,7 +80,8 @@ export function MateriauxPage() {
   const [handled, setHandled] = useState<string | null>(null)
   const linked = wanted && wanted !== handled ? data?.find((m) => String(m.id) === wanted) : undefined
   if (linked) { setHandled(wanted); openRow(linked) }
-  const onOpenChange = (o: boolean) => { setOpen(o); if (!o && wanted) { setHandled(null); setParams({}, { replace: true }) } }
+  if (!wanted && handled) setHandled(null)   // so the same link works again later
+  const onOpenChange = (o: boolean) => { setOpen(o); if (!o && wanted) setParams({}, { replace: true }) }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')

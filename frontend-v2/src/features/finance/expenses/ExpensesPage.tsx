@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus, Repeat } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useT } from '../../../i18n'
 import { useAuth } from '../../../auth/authContext'
 import { DataTable, type Col } from '../../../components/data-table'
@@ -25,7 +26,11 @@ export function ExpensesPage() {
   const canMachine = MACHINE_ROLES.includes(role)
   const q = useCharges()
   const [creating, setCreating] = useState(false)
-  const [recurring, setRecurring] = useState(() => new URLSearchParams(window.location.search).has('recurring'))
+  const [params, setParams] = useSearchParams()
+  const [opened, setOpened] = useState(false)
+  // ?recurring=1 (from the notification) shows the panel, also when already on this page.
+  const recurring = opened || params.has('recurring')
+  const setRecurring = (o: boolean) => { setOpened(o); if (!o && params.has('recurring')) setParams({}, { replace: true }) }
   const [curId, setCurId] = useState<number | null>(null)
   const rows = q.data?.charges ?? []
   const current = rows.find((c) => c.id === curId) ?? null

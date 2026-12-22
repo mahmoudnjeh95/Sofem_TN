@@ -543,6 +543,7 @@
   "receivables.saveReminder": "Enregistrer la relance",
   "receivables.reminderSaved": "Relance enregistrée",
   "receivables.mail.bye": "Avec nos remerciements.",
+  "receivables.mail.nothing": "Rien à réclamer : des chèques en attente couvrent le solde.",
   "receivables.mail.level4": "Mise en demeure : à défaut de règlement sous huit jours, nous engagerons le recouvrement des factures suivantes.",
   "receivables.mail.level3": "Les factures suivantes sont en retard important. Nous vous demandons de les régler sans délai.",
   "receivables.mail.level2": "Malgré notre précédent rappel, les factures suivantes restent impayées. Merci de les régler sous huit jours.",
