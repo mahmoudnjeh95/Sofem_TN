@@ -16,7 +16,7 @@ import { enqueue, flushQueue, isNetworkError, loadQueue } from './offlineQueue'
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
 type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string; pause: Pause }
-type Alert = { type: string; severity: string; message: string; task_numero?: string }
+type Alert = { type: string; severity: string; message: string; params?: Record<string, string | number>; task_numero?: string }
 type Material = { name: string; unit: string; needed: string; available: string; status: string }
 type Pause = { since: number | null; total: number }
 
@@ -296,6 +296,17 @@ export function OperatorPage() {
     mutationFn: () => api('/api/shifts/end', { method: 'POST' }),
     onSettled: () => signOut(),
   })
+  // My operations still counting time: left as they are, they would run all night.
+  const running = active.filter((o) => !o.pause.since && operatorId != null && o.ids.includes(operatorId))
+  const pauseAndEnd = useMutation({
+    mutationFn: async () => {
+      // Sent directly, never queued: a pause recorded at tomorrow's sync would count the night.
+      if (loadQueue().length > 0) throw new Error(t('opd.endShiftSyncFirst'))
+      for (const o of running) await api(`/api/of/${o.ofId}/operations/${o.id}`, { method: 'PUT', body: { pause: true } })
+    },
+    onSuccess: () => endShift.mutate(),
+    onError: (e) => { setErr(isNetworkError(e) ? t('opd.endShiftSyncFirst') : (e as Error).message); void refresh() },
+  })
   const pause = (op: Op) => update.mutate({ op, body: { pause: true } })
   const resume = (op: Op) => update.mutate({ op, body: { pause: false } })
 
@@ -319,8 +330,18 @@ export function OperatorPage() {
         {endAsk && (
           <div className="space-y-3 rounded-2xl border-2 border-warning bg-warning-bg p-4">
             <p className="text-lg font-semibold">{t('opd.endShiftAsk')}</p>
+            {running.length > 0 && (
+              <div>
+                <p className="font-semibold">{t('opd.endShiftRunning')}</p>
+                <ul className="my-1 list-inside list-disc text-lg">
+                  {running.map((o) => <li key={o.id}><span className="font-mono">{o.ofNumero}</span> · {o.nom}{o.ids.length > 1 ? ` (${o.names})` : ''}</li>)}
+                </ul>
+                <p className="text-sm text-muted">{t('opd.endShiftHint')}</p>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={endShift.isPending} onClick={() => endShift.mutate()} className={`${big} bg-danger text-on-accent`}>{t('opd.endShiftOk')}</button>
+              {running.length > 0 && <button type="button" disabled={pauseAndEnd.isPending || endShift.isPending} onClick={() => pauseAndEnd.mutate()} className={`${big} bg-accent text-on-accent`}>{t('opd.endShiftPause')}</button>}
+              <button type="button" disabled={pauseAndEnd.isPending || endShift.isPending} onClick={() => endShift.mutate()} className={`${big} ${running.length > 0 ? 'border border-danger bg-surface text-danger' : 'bg-danger text-on-accent'}`}>{t(running.length > 0 ? 'opd.endShiftLeave' : 'opd.endShiftOk')}</button>
               <button type="button" onClick={() => setEndAsk(false)} className={`${big} border border-line bg-surface`}>{t('opd.cancel')}</button>
             </div>
           </div>
@@ -370,7 +391,7 @@ export function OperatorPage() {
                 {(alertsQ.data?.alerts ?? []).length === 0 ? <p className="text-muted">{t('opd.noAlerts')}</p> : (
                   <ul className="space-y-2">
                     {alertsQ.data!.alerts.map((a, i) => (
-                      <li key={i} className="flex items-start gap-2"><StatusBadge kind="opd" value={a.severity} /><span>{a.message}</span></li>
+                      <li key={i} className="flex items-start gap-2"><StatusBadge kind="opd" value={a.severity} /><span>{a.params ? t(`opd.alert.${a.type}`, a.params) : a.message}</span></li>
                     ))}
                   </ul>
                 )}

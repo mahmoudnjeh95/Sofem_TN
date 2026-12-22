@@ -131,7 +131,7 @@ test('ending the shift asks first, then clocks out', async () => {
   await screen.findByText('Tournage')
   await u.click(screen.getByRole('button', { name: 'Terminer mon shift' }))
   expect(calls.some((c) => c.path === '/api/shifts/end')).toBe(false)
-  await u.click(screen.getByRole('button', { name: 'Confirmer la fin du shift' }))
+  await u.click(screen.getByRole('button', { name: 'Laisser en cours et terminer le shift' }))
   await waitFor(() => expect(calls.some((c) => c.path === '/api/shifts/end')).toBe(true))
 })
 
@@ -166,4 +166,34 @@ test('offline: a start is queued, shown as pending, and replayed when the connec
   await waitFor(() => expect(screen.queryByText(/en attente de réseau/)).toBeNull())
   expect(calls.filter((c) => c.method === 'PUT' && c.body && (c.body as { statut?: string }).statut === 'IN_PROGRESS').length).toBe(2)
   expect(localStorage.getItem('sofem-opd-queue')).toBeNull()
+})
+
+test('ending the shift pauses my running operations first', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/of/7/operations/70': { message: 'ok' } })
+  view()
+  await screen.findByText('Tournage')
+  await u.click(screen.getByRole('button', { name: 'Terminer mon shift' }))
+  await u.click(screen.getByRole('button', { name: 'Mettre en pause et terminer le shift' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/shifts/end')).toBe(true))
+  const writes = calls.filter((c) => c.path.endsWith('/70') || c.path === '/api/shifts/end')
+  expect(writes.map((c) => c.method)).toEqual(['PUT', 'POST'])
+  expect(writes[0].body).toEqual({ pause: true })
+})
+
+test('the shift stays open when an operation could not be paused', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/of/7/operations/70': () => fail(409, 'Pause refusée') })
+  view()
+  await screen.findByText('Tournage')
+  await u.click(screen.getByRole('button', { name: 'Terminer mon shift' }))
+  await u.click(screen.getByRole('button', { name: 'Mettre en pause et terminer le shift' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Pause refusée')
+  expect(calls.some((c) => c.path === '/api/shifts/end')).toBe(false)
+})
+
+test('alerts are worded in the screen language from their values', async () => {
+  mockApi({ ...base, 'GET /api/dashboard/operator/5/alerts': { alerts: [{ type: 'SCHEDULE_OVERDUE', severity: 'WARNING', message: 'x', params: { numero: 'OF-0007', hours: 3 } }] } })
+  view()
+  expect(await screen.findByText('Tâche en retard : OF-0007 (3 h de retard)')).toBeInTheDocument()
 })

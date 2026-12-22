@@ -62,6 +62,8 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
                         'type': 'STOCK_WARNING',
                         'severity': severity,
                         'message': f"Stock insuffisant: {mat['materiau_nom']} ({qty_available:.1f}/{qty_needed:.1f} {mat['unite']})",
+                        'params': {'name': mat['materiau_nom'], 'available': f"{qty_available:.1f}",
+                                   'needed': f"{qty_needed:.1f}", 'unit': mat['unite'] or ''},
                         'task_numero': task['numero'],
                         'timestamp': datetime.now().isoformat()
                     })
@@ -88,6 +90,7 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
                 'type': 'SCHEDULE_OVERDUE',
                 'severity': 'CRITICAL' if hours_overdue > 2 else 'WARNING',
                 'message': f"Tâche en retard: {task['numero']} ({int(hours_overdue)}h de retard)",
+                'params': {'numero': task['numero'], 'hours': int(hours_overdue)},
                 'task_numero': task['numero'],
                 'timestamp': datetime.now().isoformat()
             })
@@ -106,6 +109,7 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
                 'type': 'STOCK_LOW',
                 'severity': 'WARNING',
                 'message': f"Stock faible: {mat['nom']} ({mat['stock_actuel']:.1f} < {mat['stock_minimum']:.1f})",
+                'params': {'name': mat['nom'], 'stock': f"{mat['stock_actuel']:.1f}", 'min': f"{mat['stock_minimum']:.1f}"},
                 'timestamp': datetime.now().isoformat()
             })
 
