@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useT } from '../../../i18n'
@@ -34,7 +35,7 @@ export function RemboursementsPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.refunds')} actions={hasRole(FINANCE) ? <button type="button" onClick={() => { setMsg(''); setCreating(true) }} className={addBtn}><Plus size={16} aria-hidden />{t('vadj.rb.new')}</button> : undefined} />
-      {msg && <p role="status" className="mb-3 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} className="mb-3" />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="vadj-remb" rows={data ?? []} columns={columns} getRowId={(r) => r.id} loading={isLoading} onRowClick={setCur} exportName="remboursements"
           facets={[{ id: 'statut', label: t('vadj.status'), accessor: (r) => r.statut, format: st }, { id: 'methode', label: t('vadj.rb.methodLabel'), accessor: (r) => r.methode, format: mt }, { id: 'client', label: t('vadj.client'), accessor: (r) => r.client_nom }]} />

@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
@@ -108,7 +109,7 @@ export function BRDetailPage() {
         {br.date_reception && <span>{t('gr.date')} : <span className="num text-fg">{fmtDate(br.date_reception)}</span></span>}
         {br.posted_to_stock && <span className="font-medium text-success">{t('gr.posted')}</span>}
       </div>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <section aria-label={t('gr.lines')} className="rounded-xl border border-line bg-surface p-5">
         <LineGrid fixedRows rows={rows} columns={cols} addLabel="" removeLabel="" onAdd={() => {}} onRemove={() => {}} minWidth="min-w-[640px]"

@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
@@ -105,7 +106,7 @@ export function BLDetailPage() {
           </div>
         </section>
       )}
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && (
         <div role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">
           <p>{err}</p>

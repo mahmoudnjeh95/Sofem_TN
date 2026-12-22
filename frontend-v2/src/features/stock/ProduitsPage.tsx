@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
@@ -173,7 +174,7 @@ function Bom({ rows, setRows, mats, loading }: { rows: BomRow[]; setRows: Dispat
         ]}
         onAdd={() => setRows((s) => [...s, { materiau_id: null, qty: '' }])} onRemove={(i) => setRows((s) => s.filter((_, j) => j !== i))}
         onCell={(i, c, v) => setRows((s) => s.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v) } : { ...r, qty: String(v ?? '') })))} />
-      {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{msg}</p>}
+      <Flash text={msg} className="mt-3" />
       {err && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       {ask && <NewArticleDialog key={`${ask.row}:${ask.nom}`} nom={ask.nom} onClose={() => setAsk(null)} onCreated={created} />}
     </section>

@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus, ScanLine } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -147,7 +148,7 @@ export function MateriauxPage() {
                   {mv.type === 'ENTREE' && <Field label={t('mat.moveCost')} htmlFor="mv-cost"><input id="mv-cost" inputMode="decimal" value={mv.cost} onChange={(e) => setMv((s) => ({ ...s, cost: e.target.value }))} className={`${inputCls} num`} /></Field>}
                   {f.lot && <Field label={t('mat.moveLot')} htmlFor="mv-lot"><input id="mv-lot" value={mv.lot} onChange={(e) => setMv((s) => ({ ...s, lot: e.target.value }))} className={inputCls} /></Field>}
                 </div>
-                {mvOk && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{mvOk}</p>}
+                <Flash text={mvOk} className="mt-3" />
                 {mvErr && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{mvErr}</p>}
                 <button type="button" onClick={submitMove} disabled={move.isPending} className={`${btn} mt-4`}>{t('mat.moveSave')}</button>
                 {currentId && <MovementHistory materialId={currentId} unit={f.unite} />}

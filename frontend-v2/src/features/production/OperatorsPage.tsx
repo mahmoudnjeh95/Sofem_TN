@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -160,7 +161,7 @@ function Account({ op, onDone }: { op: Op; onDone: () => void }) {
             {isAdmin && <Field label={t('opr.accountPin')} htmlFor="o-pin"><input id="o-pin" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" aria-describedby="o-pin-hint" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} className={inputCls} /><p id="o-pin-hint" className="mt-1 text-sm text-muted">{t('opr.accountPinHint')}</p></Field>}
             <Field label={t('opr.accountRole')} htmlFor="o-urole"><SmartSelect id="o-urole" options={USER_ROLES.map((v) => ({ value: v, label: t(`opr.urole.${v}`) }))} value={role} onChange={(v) => setRole(v === null ? 'OPERATOR' : String(v))} /></Field>
           </div>
-          {ok && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{ok}</p>}
+          <Flash text={ok} className="" />
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
           {/* once created, the message (with the PIN shown once) stays; the button goes */}
           {!ok && <button type="button" onClick={run} disabled={create.isPending} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('opr.accountCreate')}</button>}

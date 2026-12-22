@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { Fragment, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Plus, Save, Trash2, X } from 'lucide-react'
@@ -99,7 +100,7 @@ export function AccountingPage() {
         </div>
       )}
       <datalist id="gl-plan">{(planQ.data ?? []).map((c) => <option key={c.numero} value={c.numero}>{c.libelle}</option>)}</datalist>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       {tab === 'journal' && <JournalTab q={jr} journal={journal} setJournal={setJournal} n3={n3} />}

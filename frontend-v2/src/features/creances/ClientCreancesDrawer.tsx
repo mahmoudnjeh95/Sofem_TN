@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useT } from '../../i18n'
@@ -43,7 +44,7 @@ export function ClientCreancesDrawer({ row, onClose }: { row: CreanceRow | null;
       {row && error && <QueryError error={error} onRetry={() => refetch()} />}
       {row && data && (
         <div className="space-y-5">
-          {msg && <p role="status" className="rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+          <Flash text={msg} className="" />
           {mode === 'detail' && (
             <>
               <div className="flex flex-wrap gap-2">

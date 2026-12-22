@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Moon, Pause, Play, RefreshCw, Sun, CheckCircle2, Lock } from 'lucide-react'
@@ -427,7 +428,7 @@ export function OperatorPage() {
         )}
         {/* Fixed at the bottom: seen wherever the operator tapped. */}
         <div className="pointer-events-none fixed inset-x-4 bottom-4 z-40 space-y-2">
-          {notice && <p role="status" className="pointer-events-auto mx-auto max-w-xl rounded-xl border border-success bg-success-bg px-4 py-3 text-lg font-medium text-success shadow-xl">{notice}</p>}
+          <Flash text={notice} className="mx-auto" />
           {err && <p role="alert" className="pointer-events-auto mx-auto max-w-xl rounded-xl border border-danger bg-danger-bg px-4 py-3 text-lg font-medium text-danger shadow-xl">{err}</p>}
         </div>
 

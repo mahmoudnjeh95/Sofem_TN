@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -127,7 +128,7 @@ function WarehouseDetail({ wh, all, quants, onChanged }: { wh: WH; all: WH[]; qu
       </section>
       <section>
         <h3 className="mb-2 font-semibold">{t('wh.stockHere')}</h3>
-        {tOk && <p role="status" className="mb-3 rounded-md bg-success-bg px-3 py-2 text-success">{tOk}</p>}
+        <Flash text={tOk} className="mb-3" />
         {quants.length === 0 ? <p className="text-muted">{t('wh.noStock')}</p> : (
           <table className="stack-phone w-full"><thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('atp.item')}</th><th className="py-1 font-medium">{t('wh.lot')}</th><th className="py-1 font-medium">{t('wh.bin')}</th><th className="py-1 text-end font-medium">{t('inv.qty')}</th><th /></tr></thead>
             <tbody>{quants.map((q) => <tr key={q.id} className="border-t border-line"><td className="py-1.5">{q.materiau_nom}</td><td className="py-1.5">{q.lot_number ?? ''}</td><td className="py-1.5">{q.bin_code ?? ''}</td><td className="num py-1.5 text-end">{q.quantity} {q.unite}</td><td className="py-1.5 text-end"><button type="button" onClick={() => { setTq(q); setTf({ qty: '', wh: null, bin: null, lot: '' }); setTErr(''); setTOk('') }} className="rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wh.transfer')}</button></td></tr>)}</tbody></table>

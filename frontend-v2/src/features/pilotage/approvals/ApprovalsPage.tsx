@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { fmtDate } from '../../../lib/format'
 import { Link } from 'react-router-dom'
@@ -86,7 +87,7 @@ export function ApprovalsPage() {
       <div role="tablist" className="mb-4 flex gap-1 border-b border-line">
         {TABS.map((k) => <button key={k} id={`apv-tab-${k}`} type="button" role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)} onKeyDown={(e) => moveTab(e, k)} className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === k ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{t(TAB_KEY[k])}</button>)}
       </div>
-      {note && <p role="status" className={`mb-4 rounded-md px-4 py-3 ${note.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{note.text}</p>}
+      <Flash text={note?.text} error={note?.ok === false} />
       {tab === 'PENDING' && picked.length > 0 && <button type="button" disabled={busy} onClick={() => void approveAll()} className="mb-4 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('apv.bulk.approve', { n: picked.length })}</button>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="approvals" rows={rows} columns={columns} getRowId={(r) => r.id} loading={isLoading} onRowClick={setCur} exportName="approvals" facets={facets} />

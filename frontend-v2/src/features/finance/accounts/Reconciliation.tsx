@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
@@ -94,7 +95,7 @@ export function Reconciliation({ compte, canChief }: { compte: Compte; canChief:
           <textarea id="acct-rc-text" rows={3} value={text} onChange={(e) => setText(e.target.value)} className={`${inputCls} font-mono text-sm`} />
         </Field>
         {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-        {msg && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{msg}</p>}
+        <Flash text={msg} className="" />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button type="button" onClick={doImport} disabled={importMut.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('acct.rc.import')}</button>
           <span className="text-sm text-muted">{data?.dernier_releve ? t('acct.rc.last', { date: fmtDay(data.dernier_releve) }) : t('acct.rc.noLast')}</span>

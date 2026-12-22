@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Stat, StatGrid } from '../../components/Stat'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -18,7 +19,6 @@ import { useConfirm } from '../../components/confirmContext'
 import { getSession } from '../../lib/api'
 import { visibleGroups } from '../../app/nav'
 import { useCreateDABulk } from '../achats/achatsApi'
-import { Link } from 'react-router-dom'
 
 type Dash = {
   scope_label?: string
@@ -123,7 +123,7 @@ export function InventoryPage() {
                   {reorder.length > 0 && <button type="button" onClick={exportReorder} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('inv.reorder.export')}</button>}
                 </div>
               </div>
-              {asked && <p role="status" className={`mb-3 rounded-md px-3 py-2 ${asked.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{asked.text} {asked.ok && <Link to="/purchasing/requests" className="font-semibold underline">{t('nav.i.purchaseRequests')}</Link>}</p>}
+              <Flash text={asked?.text} error={asked?.ok === false} link={asked?.ok ? { to: '/purchasing/requests', label: t('nav.i.purchaseRequests') } : null} className="mb-3" />
               {reorder.length === 0 ? <p className="text-muted">{t('inv.reorder.none')}</p> : (
                 <table className="stack-phone w-full"><thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-end font-medium">{t('inv.stock')}</th><th className="py-1 text-end font-medium">{t('inv.reorder.threshold')}</th><th className="py-1 text-end font-medium">{t('inv.reorder.suggested')}</th><th className="py-1 font-medium">{t('mat.supplier')}</th><th className="py-1 font-medium">{t('inv.reorder.source')}</th></tr></thead>
                   <tbody>{reorder.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1.5">{canRequest ? <label className="flex items-center gap-2"><input type="checkbox" checked={!skip.includes(r.id)} onChange={(e) => setSkip((s) => (e.target.checked ? s.filter((x) => x !== r.id) : [...s, r.id]))} />{r.nom}</label> : r.nom}</td><td className="num py-1.5 text-end">{num(r.stock)} {r.unite}</td><td className="num py-1.5 text-end">{num(r.threshold)}</td><td className="num py-1.5 text-end font-semibold">{num(r.suggested)} {r.unite}</td><td className="py-1.5">{r.supplier}</td><td className="py-1.5 text-sm text-muted">{t(`inv.reorder.source.${r.source}`)}</td></tr>)}</tbody></table>

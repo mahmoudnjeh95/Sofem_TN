@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useT } from '../../../i18n'
@@ -32,7 +33,7 @@ export function AbandonsPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.writeoffs')} actions={chief ? <button type="button" onClick={() => { setMsg(''); setCreating(true) }} className={addBtn}><Plus size={16} aria-hidden />{t('vadj.ab.new')}</button> : undefined} />
-      {msg && <p role="status" className="mb-3 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} className="mb-3" />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="vadj-abandons" rows={data ?? []} columns={columns} getRowId={(a) => a.id} loading={isLoading} onRowClick={setCur} exportName="abandons"
           facets={[{ id: 'statut', label: t('vadj.status'), accessor: (a) => a.statut, format: st }, { id: 'client', label: t('vadj.client'), accessor: (a) => a.client_nom }]} />

@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -206,7 +207,7 @@ export function EInvoicePage() {
             </div>
           </div>
           {err && <p role="alert" className="mt-3 whitespace-pre-line rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
-          {msg && <p role="status" className="mt-3 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+          <Flash text={msg} className="mt-3" />
 
           {error ? <div className="mt-4"><QueryError error={error} onRetry={() => refetch()} /></div>
             : isLoading ? <p className="mt-4 text-muted">{t('common.loading')}</p>

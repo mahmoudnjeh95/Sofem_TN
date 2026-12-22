@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Ban, Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,7 +13,7 @@ import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { money } from '../../../lib/format'
 import { MODES, accountOptions, isChief, useComptes, useEmployes, type Avance } from './api'
-import { alertCls, btn, btnPrimary, CancelPanel, okCls } from './Panels'
+import { alertCls, btn, btnPrimary, CancelPanel } from './Panels'
 import { DateInput } from '../../../components/DateInput'
 import { useSearchParams } from 'react-router-dom'
 
@@ -81,7 +82,7 @@ export function AvancesTab() {
   if (error) return <QueryError error={error} onRetry={() => refetch()} />
   return (
     <div>
-      {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      <Flash text={note} className="mb-3" />
       {cancelling && <CancelPanel title={t('pay.adv.cancelTitle', { numero: cancelling.numero })} onConfirm={onCancel} onClose={() => setCancelling(null)} />}
       <DataTable id="pay-avances" rows={data ?? []} columns={columns} getRowId={(a) => a.id} loading={isLoading} exportName="avances-salaire"
         actions={<button type="button" onClick={() => { setF(empty()); setErr(''); setFe({}); setOpen(true) }} className={`${btnPrimary} inline-flex items-center gap-2`}><Plus size={16} aria-hidden />{t('pay.adv.new')}</button>}

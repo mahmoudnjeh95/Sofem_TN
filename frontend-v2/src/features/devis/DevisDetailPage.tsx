@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Copy, FileDown, FileText, Pencil, Trash2 } from 'lucide-react'
@@ -113,13 +114,8 @@ export function DevisDetailPage() {
         <span>{t('quotes.validUntil')} : <span className="num text-fg">{fmtDate(d.date_validite) || '—'}</span></span>
       </div>
 
-      {flash && !msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{flash}</p>}
-      {msg && (
-        <p role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-success-bg px-4 py-3 text-success">
-          {msg.text}
-          <Link to={`/sales/orders/${msg.orderId}`} className="font-semibold underline">{t('quotes.openOrderLink')}</Link>
-        </p>
-      )}
+      <Flash text={msg ? '' : flash} />
+      <Flash text={msg?.text} link={msg ? { to: `/sales/orders/${msg.orderId}`, label: t('quotes.openOrderLink') } : null} />
       {msg && <NewProductsCreated created={msg.created} pending={msg.pending} />}
       {err && !confirmConvert && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 

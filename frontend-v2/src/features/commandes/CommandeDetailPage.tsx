@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FileDown, FileText, Factory, Receipt, Trash2 } from 'lucide-react'
@@ -106,7 +107,7 @@ export function CommandeDetailPage() {
         {c.date_livraison_prevue && <span>{t('orders.delivery')} : <span className="num text-fg">{fmtDate(c.date_livraison_prevue)}</span></span>}
       </div>
 
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       <NewProductsCreated created={created} pending={0} />
       {toComplete.length > 0 && (

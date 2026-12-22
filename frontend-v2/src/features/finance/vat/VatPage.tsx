@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, FileCheck2, FileCode2, Undo2 } from 'lucide-react'
@@ -123,7 +124,7 @@ export function VatPage() {
             : d && <span className="rounded-md bg-warning-bg px-2 py-1 text-warning">{t('vat.notFiled', { date: `28/${String(month === 12 ? 1 : month + 1).padStart(2, '0')}/${month === 12 ? year + 1 : year}` })}</span>}
         </div>
       </div>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       {filing && d && (
