@@ -34,6 +34,7 @@ _SQL = f"""
     SELECT m.id, m.code, m.nom, m.unite,
            COALESCE(m.stock_actuel, 0)   AS on_hand,
            COALESCE(m.reorder_point, 0)  AS reorder_point,
+           COALESCE(m.stock_minimum, 0)  AS stock_minimum,
            COALESCE(m.reorder_qty, 0)    AS reorder_qty,
            -- supplier to reorder from: the main one on the material, else the supplier of the last
            -- (non-cancelled) purchase order line, else the free-text supplier of the material sheet
@@ -72,7 +73,8 @@ def _plan_row(r):
     reserved = float(r.get("reserved") or 0)
     incoming = float(r.get("incoming") or 0)
     requested = float(r.get("requested") or 0)   # open purchase requests: already asked for
-    rop = float(r.get("reorder_point") or 0)
+    # No reorder point set: the minimum stock is the threshold, as on the stock screens.
+    rop = float(r.get("reorder_point") or 0) or float(r.get("stock_minimum") or 0)
     roq = float(r.get("reorder_qty") or 0)
     net = round(on_hand + incoming + requested - reserved, 3)
     # Trigger: net falls below the reorder point (or below zero when no ROP set).

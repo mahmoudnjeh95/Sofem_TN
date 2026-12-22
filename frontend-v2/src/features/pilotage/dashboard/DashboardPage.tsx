@@ -170,10 +170,10 @@ export function DashboardPage() {
       {dash.isLoading ? <div className="rounded-xl border border-line bg-surface"><Skeleton rows={2} /></div> : dash.error ? <QueryError error={dash.error} onRetry={() => dash.refetch()} /> : d && (
         <StatGrid cols={5} className="stagger">
           <Stat label={t('home.kpi.actifs')} value={num(d.ordres_actifs)} to="/production/work-orders" />
-          <Stat label={t('home.kpi.urgents')} value={num(d.urgents)} to="/production/work-orders" tone="warning" />
+          <Stat label={t('home.kpi.urgents')} value={num(d.urgents)} to="/production/work-orders?urgent=1" tone="warning" />
           <Stat label={t('home.kpi.taux')} value={num(d.taux_completion)} format={(n) => `${Math.round(n * 10) / 10} %`} tone="success" />
           <Stat label={t('home.kpi.stock')} value={num(d.alertes_stock)} to="/stock/inventory" tone="warning" />
-          <Stat label={t('home.kpi.retard')} value={num(d.en_retard)} to="/production/work-orders" tone="danger" />
+          <Stat label={t('home.kpi.retard')} value={num(d.en_retard)} to="/production/work-orders?late=1" tone="danger" />
         </StatGrid>
       )}
     </section>

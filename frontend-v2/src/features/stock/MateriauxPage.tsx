@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Plus, ScanLine } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
+import { mayRead } from '../../lib/roles'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Drawer } from '../../components/Drawer'
@@ -34,7 +35,7 @@ export function MateriauxPage() {
   const { t, i18n } = useT()
   const qc = useQueryClient()
   const { data, isLoading, error, refetch } = useMateriaux()
-  const { data: fournisseurs = [] } = useFournisseurs()
+  const { data: fournisseurs = [] } = useFournisseurs(mayRead(['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER', 'FINANCE']))
   const [open, setOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
   const [currentId, setCurrentId] = useState<number | null>(null)

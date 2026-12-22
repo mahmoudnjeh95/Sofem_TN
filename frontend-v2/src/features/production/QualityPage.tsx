@@ -84,6 +84,7 @@ export function QualityPage() {
     e.preventDefault(); setErr('')
     if (!f.date) return setErr(t('qc.dateRequired'))
     if ((parseNumber(f.good) ?? 0) + (parseNumber(f.scrap) ?? 0) > (parseNumber(f.checked) ?? 0)) return setErr(t('qc.sum'))
+    if (!cur && f.of === null) return setErr(t('qc.ofRequired'))
     try { await save.mutateAsync(); setOpen(false) } catch (x) { setErr((x as Error).message) }
   }
   const columns: Col<CQ>[] = [

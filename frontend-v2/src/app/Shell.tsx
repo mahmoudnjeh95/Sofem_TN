@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
@@ -34,7 +35,6 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileNav(false)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPalette((o) => !o)
@@ -56,12 +56,16 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
       <a href="#main" className="sr-only rounded-md bg-accent px-3 py-2 text-on-accent focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-[80]">{t('nav.skip')}</a>
       {/* Desktop: fixed sidebar. Phone / tablet (< 1024 px): slide-in menu opened from the top bar. */}
       <div className="hidden lg:flex"><Sidebar role={role} /></div>
-      {mobileNav && (
-        <div className="fixed inset-0 z-50 flex lg:hidden" data-testid="mobile-nav">
-          <div className="h-full max-w-[85vw] shadow-2xl"><Sidebar role={role} mobile /></div>
-          <button type="button" aria-label={t('nav.closeMenu')} className="flex-1 bg-black/50" onClick={() => setMobileNav(false)} />
-        </div>
-      )}
+      {/* A dialog: focus stays inside, Escape closes it and focus returns to the menu button. */}
+      <Dialog.Root open={mobileNav} onOpenChange={setMobileNav}>
+        <Dialog.Portal>
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-0 z-50 flex outline-none lg:hidden" data-testid="mobile-nav">
+            <Dialog.Title className="sr-only">{t('nav.mainMenu')}</Dialog.Title>
+            <div className="h-full max-w-[85vw] shadow-2xl"><Sidebar role={role} mobile /></div>
+            <button type="button" aria-label={t('nav.closeMenu')} className="flex-1 bg-black/50" onClick={() => setMobileNav(false)} />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar userName={userName} role={role} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} onOpenMfa={onLogout ? () => setMfaOpen(true) : undefined} />
         <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto p-6">

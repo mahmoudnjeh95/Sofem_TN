@@ -16,14 +16,19 @@ import { enqueue, flushQueue, isNetworkError, loadQueue } from './offlineQueue'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
-type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string; pause: Pause }
+type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string; unapproved: boolean; pause: Pause }
+/** A task late by two days or more reads in days, not in a large number of hours. */
+function alertText(t: (k: string, p?: Record<string, string | number>) => string, type: string, params: Record<string, string | number>) {
+  const hours = Number(params.hours)
+  return type === 'SCHEDULE_OVERDUE' && hours >= 48 ? t('opd.alert.SCHEDULE_OVERDUE_DAYS', { ...params, days: Math.floor(hours / 24) }) : t(`opd.alert.${type}`, params)
+}
 type Alert = { type: string; severity: string; message: string; params?: Record<string, string | number>; task_numero?: string }
 type Material = { name: string; unit: string; needed: string; available: string; status: string }
 type Pause = { since: number | null; total: number }
 
 const MANAGERS = ['ADMIN', 'MANAGER', 'CHEF_ATELIER', 'SUPERVISOR']
 const REFRESH_MS = 30_000
-const big = 'min-h-16 min-w-32 rounded-xl px-6 text-xl font-semibold disabled:opacity-60 active:scale-[0.98]'
+const big = 'min-h-16 min-w-32 [&>svg]:shrink-0 rounded-xl px-6 text-xl font-semibold disabled:opacity-60 active:scale-[0.98]'
 const pad = (n: number) => String(n).padStart(2, '0')
 const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
 const hm = (iso: string) => fmtTime(iso)
@@ -39,6 +44,7 @@ function normalize(ofs: Of[]): Op[] {
       out.push({
         id: o.id, ofId: of.id, ofNumero: of.numero, produit: of.produit_nom ?? '', priorite: of.priorite ?? 'NORMAL', echeance: of.date_echeance, quantite: of.quantite,
         ordre: o.ordre, nom: o.nom ?? o.operation_nom ?? '', statut: o.statut, debut: o.debut, machine: o.machine_nom,
+        unapproved: of.statut === 'DRAFT',
         ids: (o.operateur_ids ?? '').split(',').filter(Boolean).map(Number), names: o.operateurs_noms ?? '',
         blockedBy: o.statut === 'PENDING' && !prevOk ? (prev!.nom ?? prev!.operation_nom) : undefined,
         // Pauses are kept on the server: they survive a reload and are left out of the duration
@@ -190,11 +196,12 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume,
               {hms(elapsed)} {paused && <StatusBadge kind="opd" value="PAUSED" />}
             </p>
           )}
+          {op.unapproved && op.statut === 'PENDING' && <p className="mt-1 flex items-center gap-1 text-warning"><Lock size={16} aria-hidden />{t('opd.unapproved')}</p>}
           {op.blockedBy && <p className="mt-1 flex items-center gap-1 text-warning"><Lock size={16} aria-hidden />{t('opd.waits', { name: op.blockedBy })}</p>}
         </div>
         {canAct && !confirming && (
           <div className="flex w-full flex-wrap gap-3 sm:w-auto [&>button]:flex-1">
-            {op.statut === 'PENDING' && !op.blockedBy && <button type="button" disabled={busy} onClick={onStart} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.start')}</button>}
+            {op.statut === 'PENDING' && !op.blockedBy && !op.unapproved && <button type="button" disabled={busy} onClick={onStart} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.start')}</button>}
             {active && !paused && <button type="button" onClick={onPause} className={`${big} flex items-center justify-center gap-2 border border-line hover:border-accent`}><Pause size={22} aria-hidden />{t('opd.pause')}</button>}
             {active && paused && <button type="button" onClick={onResume} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.resume')}</button>}
             {active && <button type="button" disabled={busy} onClick={openFinish} className={`${big} flex items-center justify-center gap-2 bg-success text-on-accent`}><CheckCircle2 size={22} aria-hidden />{t('opd.finish')}</button>}
@@ -460,7 +467,7 @@ export function OperatorPage() {
                 {(alertsQ.data?.alerts ?? []).length === 0 ? <p className="text-muted">{t('opd.noAlerts')}</p> : (
                   <ul className="space-y-2">
                     {alertsQ.data!.alerts.map((a, i) => (
-                      <li key={i} className="flex items-start gap-2"><StatusBadge kind="opd" value={a.severity} /><span>{a.params ? t(`opd.alert.${a.type}`, a.params) : a.message}</span></li>
+                      <li key={i} className="flex items-start gap-2"><StatusBadge kind="opd" value={a.severity} /><span>{a.params ? alertText((k, p) => t(k, p ?? {}), a.type, a.params) : a.message}</span></li>
                     ))}
                   </ul>
                 )}

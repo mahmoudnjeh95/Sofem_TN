@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FileText, Pencil, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { mayRead } from '../../lib/roles'
 import { useT } from '../../i18n'
 import { Drawer } from '../../components/Drawer'
 import { Field, inputCls } from '../../components/Field'
@@ -198,9 +199,9 @@ function PriceFix({ of, onChanged }: { of: OF; onChanged: () => void }) {
 function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; onChanged: () => void }) {
   const { t } = useT()
   const ask = useConfirm()
-  const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines') })
+  const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines'), enabled: mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'FINANCE']) })
   const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string; specialite?: string | null }[]>('/api/operateurs') })
-  const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types') })
+  const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types'), enabled: mayRead(['ADMIN', 'MANAGER', 'CHEF_ATELIER']) })
   const [err, setErr] = useState('')
   const [assign, setAssign] = useState<{ op: Op; ids: number[] } | null>(null)
   const [nf, setNf] = useState<{ name: string; machine: number | null; ids: number[] }>({ name: '', machine: null, ids: [] })
@@ -368,7 +369,7 @@ function Documents({ id }: { id: number }) {
   const { t } = useT()
   const ask = useConfirm()
   const qc = useQueryClient()
-  const { data: docs = [] } = useQuery({ queryKey: ['of', id, 'docs'], queryFn: () => api<Doc[]>(`/api/of/${id}/documents`), retry: false })
+  const { data: docs = [] } = useQuery({ queryKey: ['of', id, 'docs'], queryFn: () => api<Doc[]>(`/api/of/${id}/documents`), retry: false, enabled: mayRead(['ADMIN', 'MANAGER', 'FINANCE', 'CHEF_ATELIER', 'QUALITY_MANAGER']) })
   const [err, setErr] = useState('')
   const refresh = () => qc.invalidateQueries({ queryKey: ['of', id, 'docs'] })
   const upload = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${id}/documents`, { method: 'POST', body }), onSuccess: refresh })
