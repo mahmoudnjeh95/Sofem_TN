@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Drawer } from '../../components/Drawer'
@@ -9,7 +9,9 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { parseNumber } from '../../components/line-grid/gridLogic'
-import { ApiError } from '../../lib/api'
+import { api, ApiError } from '../../lib/api'
+import { useQueryClient } from '@tanstack/react-query'
+import { runBulkRows, useRowSelection } from '../devis/rowSelect'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, useMateriaux } from '../../lib/queries'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -53,7 +55,28 @@ export function PurchaseRequestsPage() {
   const supplierOptions = fournisseurs.filter((x) => x.statut !== 'INACTIF').map((x) => ({ value: x.id, label: x.nom, hint: x.code }))
   const urgencyOptions = ['NORMAL', 'URGENT'].map((v) => ({ value: v, label: urgencyLabel(v) }))
 
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const sel = useRowSelection<DA>((d) => d.id, (d) => t('bulk.select', { numero: d.da_numero ?? d.numero }), t('bulk.selectCol'))
+  const picked = (data ?? []).filter((d) => sel.ids.includes(d.id))
+  const waiting = picked.filter((d) => OPEN.includes(d.statut))
+  const askable = picked.filter((d) => !CLOSED.includes(d.statut) && !d.bc?.bc_numero)
+  const asRfqLine = (d: DA) => ({ materiau_id: d.materiau_id ?? null, description: d.description ?? d.materiau_nom ?? '', quantite: Number(d.quantite), unite: d.unite ?? 'pcs', objet: d.objet ?? d.da_numero ?? d.numero ?? '' })
+  const [bulkNote, setBulkNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function approveAll() {
+    if (!(await ask({ title: t('pr.approve'), message: t('pr.bulk.ask', { n: waiting.length }), confirmLabel: t('pr.approve'), tone: 'primary' }))) return
+    setBusy(true); setBulkNote(null)
+    // Each request goes to the supplier already set on it; one without a supplier is refused and named.
+    const r = await runBulkRows(waiting.map((d) => d.id), (id) => api(`/api/achats/da/${id}`, { method: 'PUT', body: { statut: 'APPROVED' } }))
+    sel.clear(); setBusy(false)
+    void qc.invalidateQueries({ queryKey: ['da'] })
+    const numero = (id: number) => { const d = waiting.find((x) => x.id === id); return d?.da_numero ?? d?.numero ?? '' }
+    setBulkNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details: r.errors.map((e) => t('bulk.rowRefused', { numero: numero(e.id), error: e.message })).join(' · ') }) } : { ok: true, text: t('pr.bulk.done', { n: r.ok }) })
+  }
+
   const columns: Col<DA>[] = [
+    sel.column,
     { id: 'numero', header: t('pr.number'), accessor: (d) => d.da_numero ?? d.numero, cell: (d) => <span className="num font-medium">{d.da_numero ?? d.numero}</span> },
     { id: 'desc', header: t('pr.description'), accessor: (d) => d.materiau_nom ?? d.description },
     { id: 'qty', header: t('pr.qty'), numeric: true, accessor: (d) => Number(d.quantite), cell: (d) => `${d.quantite} ${d.unite ?? ''}` },
@@ -129,6 +152,13 @@ export function PurchaseRequestsPage() {
     <div>
       <PageHeader title={t('nav.i.purchaseRequests')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pr.new')}</button>} />
       {pageMsg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{pageMsg}</p>}
+      {bulkNote && <p role="status" className={`mb-4 rounded-md px-4 py-3 ${bulkNote.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{bulkNote.text}</p>}
+      {(waiting.length > 0 || askable.length > 0) && (
+        <div className="mb-4 flex flex-wrap gap-3">
+          {waiting.length > 0 && <button type="button" disabled={busy} onClick={() => void approveAll()} className={primary}>{t('pr.bulk.approve', { n: waiting.length })}</button>}
+          {askable.length > 0 && <button type="button" className={btn} onClick={() => nav('/purchasing/rfq/new', { state: { fromDAs: askable.map(asRfqLine) } })}>{t('pr.bulk.askPrices', { n: askable.length })}</button>}
+        </div>
+      )}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="da" empty={{ text: t('empty.purchaseRequests'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.purchaseRequests')}</button> }} rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={openRow} exportName="demandes-achat"
           facets={[{ id: 'statut', label: t('pr.filterStatus'), accessor: (d) => d.statut, format: statusLabel }, { id: 'urgence', label: t('pr.filterUrgency'), accessor: (d) => d.urgence, format: urgencyLabel }]} />

@@ -30,14 +30,16 @@ export function RFQFormPage() {
   const create = useCreateDP()
   const fournisseurs = useMemo(() => (fournQ.data ?? []).filter((f) => f.statut !== 'INACTIF'), [fournQ.data])
   const materiaux = useMemo(() => matQ.data ?? [], [matQ.data])
-  const fromDA = (useLocation().state as { fromDA?: FromDA } | null)?.fromDA
+  const state = useLocation().state as { fromDA?: FromDA; fromDAs?: FromDA[] } | null
+  const fromDA = state?.fromDA ?? state?.fromDAs?.[0]
+  const requested = state?.fromDAs ?? (state?.fromDA ? [state.fromDA] : [])
   const [objet, setObjet] = useState(fromDA?.objet ?? '')
   const [limite, setLimite] = useState('')
   const [notes, setNotes] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [filter, setFilter] = useState('')
-  const [lines, setLines] = useState<AutoState<Line>[]>(() => fromDA
-    ? [{ values: { materiau_id: fromDA.materiau_id, description: fromDA.description, quantite: fromDA.quantite, unite: fromDA.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }]
+  const [lines, setLines] = useState<AutoState<Line>[]>(() => requested.length
+    ? requested.map((r) => ({ values: { materiau_id: r.materiau_id, description: r.description, quantite: r.quantite, unite: r.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }))
     : [newLine()])
   const [error, setError] = useState('')
   const draft = useDraft({ objet, limite, notes, picked, lines: lines.map((l) => l.values) }, { key: 'rfq:new', enabled: !fromDA, message: t('draft.leaveAsk') })
