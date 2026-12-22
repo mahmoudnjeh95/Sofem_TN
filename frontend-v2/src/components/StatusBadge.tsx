@@ -61,5 +61,5 @@ export function StatusBadge({ kind, value }: { kind: keyof typeof MAP; value?: s
   if (!value) return null
   const tone = MAP[kind]?.[value] ?? 'neutral'
   const key = `status.${kind}.${value}`
-  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}>{i18n.exists(key) ? t(key) : value}</span>
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}>{i18n.exists(key) ? t(key) : value}</span>
 }

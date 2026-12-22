@@ -7,6 +7,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { api, getSession, openDocument } from '../../../lib/api'
 import { fmtDate } from '../../../lib/format'
+import { DateInput } from '../../../components/DateInput'
 
 type Ligne = { compte: string; compte_libelle?: string; auxiliaire?: string | null; tiers?: string | null; libelle: string; debit: number; credit: number }
 type Ecriture = { journal: string; date: string; piece: string; libelle: string; debit: number; credit: number; equilibree: boolean; lignes: Ligne[] }
@@ -81,8 +82,8 @@ export function AccountingPage() {
       </div>
       {tab !== 'chart' && tab !== 'od' && (
         <div className="mb-4 grid gap-4 sm:grid-cols-4">
-          <Field label={t('gl.from')} htmlFor="gl-du"><input id="gl-du" type="date" value={du} onChange={(e) => setDu(e.target.value)} className={inputCls} /></Field>
-          <Field label={t('gl.to')} htmlFor="gl-au"><input id="gl-au" type="date" value={au} onChange={(e) => setAu(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('gl.from')} htmlFor="gl-du"><DateInput id="gl-du" value={du} onChange={(e) => setDu(e.target.value)} className={inputCls} /></Field>
+          <Field label={t('gl.to')} htmlFor="gl-au"><DateInput id="gl-au" value={au} onChange={(e) => setAu(e.target.value)} className={inputCls} /></Field>
           {tab === 'ledger' && (
             <>
               <Field label={t('gl.account')} htmlFor="gl-compte">
@@ -255,7 +256,7 @@ function OdTab({ q, plan, chief, n3, run }: { q: { data?: OdRow[]; error: unknow
       {open && (
         <section role="dialog" aria-label={t('gl.odNew')} className="space-y-3 rounded-xl border border-accent bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label={t('gl.date')} htmlFor="od-date"><input id="od-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('gl.date')} htmlFor="od-date"><DateInput id="od-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
             <Field label={t('gl.label')} htmlFor="od-lib"><input id="od-lib" value={libelle} onChange={(e) => setLibelle(e.target.value)} className={inputCls} /></Field>
             <Field label={t('gl.piece')} htmlFor="od-piece"><input id="od-piece" value={piece} onChange={(e) => setPiece(e.target.value)} className={inputCls} /></Field>
           </div>

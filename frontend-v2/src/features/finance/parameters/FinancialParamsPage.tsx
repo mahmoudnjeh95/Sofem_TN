@@ -97,7 +97,7 @@ export function FinancialParamsPage() {
       {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
       {list.error ? <QueryError error={list.error} onRetry={() => list.refetch()} /> : (
         <>
-          <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+          <div role="tablist" className="mb-4 flex flex-wrap gap-x-1 border-b border-line">
             {(data?.sous_sections ?? []).map((s) => <button key={s.id} type="button" role="tab" aria-selected={section === s.id} onClick={() => setSection(s.id)} className={tab(section === s.id)}>{t(`fp.ss.${s.id}`)}</button>)}
             <button type="button" role="tab" aria-selected={section === BANKS} onClick={() => setSection(BANKS)} className={tab(section === BANKS)}>{t('fp.ss.banques')}</button>
           </div>

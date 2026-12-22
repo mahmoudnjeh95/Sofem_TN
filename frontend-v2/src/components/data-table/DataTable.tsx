@@ -158,8 +158,8 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
               {visible.map((c) => {
                 const s = sort?.col === c.id ? sort.dir : null
                 return (
-                  <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-end' : ''}`}>
-                    {!sortable(c) ? c.header : (
+                  <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-end' : ''} ${c.id === 'actions' ? 'sticky end-0 bg-surface' : ''}`}>
+                    {c.headerCell ? c.headerCell(slice) : !sortable(c) ? c.header : (
                       <button type="button" onClick={() => toggleSort(c)} className="inline-flex items-center gap-1 hover:text-fg">
                         {c.header}
                         {s === 'asc' && <ArrowUp size={13} aria-hidden />}
@@ -185,7 +185,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
                 <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.target === e.currentTarget && e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
                   className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}>
                   {visible.map((c) => (
-                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-end whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
+                    <td key={c.id} className={`px-4 py-2.5 ${c.id === 'actions' ? 'sticky end-0 bg-surface' : ''} ${c.numeric ? 'num text-end whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
                   ))}
                 </tr>
               ))
@@ -249,7 +249,9 @@ function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState 
 }) {
   if (loading) return <ul aria-busy="true" className="divide-y divide-line">{Array.from({ length: 4 }, (_, i) => <li key={i} className="p-4"><div className="skeleton h-12" /></li>)}</ul>
   if (rows.length === 0) return <div className="px-4 py-12">{emptyState}</div>
-  const [head, ...rest] = columns
+  // A tick-box column is not the card's title: it sits beside it.
+  const select = columns.find((c) => c.id === 'select')
+  const [head, ...rest] = columns.filter((c) => c !== select)
   const status = rest.find((c) => c.id === 'statut')
   const others = rest.filter((c) => c !== status)
   return (
@@ -260,7 +262,8 @@ function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState 
             onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.target === e.currentTarget && e.key === 'Enter' && onRowClick(r) : undefined}
             className={`block px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}>
             <div className="flex items-start justify-between gap-3">
-              <span className={`min-w-0 font-semibold ${head && (isMono(head) || head.numeric) ? 'num' : ''}`}>{head && renderCell(head, r)}</span>
+              {select && <span className="shrink-0">{renderCell(select, r)}</span>}
+              <span className={`min-w-0 flex-1 font-semibold ${head && (isMono(head) || head.numeric) ? 'num' : ''}`}>{head && renderCell(head, r)}</span>
               {status && <span className="shrink-0">{renderCell(status, r)}</span>}
             </div>
             {others.length > 0 && (

@@ -39,6 +39,7 @@ export function BLFormPage() {
   const [head, setHead] = useState<AutoState<Head>>({ values: { client_id: null, commande_id: null, date_livraison: isoToday(), destinataire: '', adresse: '', notes: '' }, touched: new Set(), auto: new Set() })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
+  const needCustomer = () => { setError(t('delivery.needCustomer')); document.getElementById('bl-client')?.focus() }
   const h = head.values
   const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', store: !editId, ready: !editId || loaded, message: t('draft.leaveAsk') })
 
@@ -83,7 +84,7 @@ export function BLFormPage() {
   const [previewing, setPreviewing] = useState(false)
   async function preview() {
     setError('')
-    if (h.client_id == null) return setError(t('delivery.needCustomer'))
+    if (h.client_id == null) return needCustomer()
     if (valid.length === 0) return setError(t('delivery.needLine'))
     const body: BLStockPayload = {
       client_id: h.client_id, commande_id: h.commande_id, date_livraison: h.date_livraison || isoToday(),
@@ -106,7 +107,7 @@ export function BLFormPage() {
 
   async function save() {
     setError('')
-    if (h.client_id == null) return setError(t('delivery.needCustomer'))
+    if (h.client_id == null) return needCustomer()
     if (valid.length === 0) return setError(t('delivery.needLine'))
     const lignesBody = lignesOf()
     if (editId) {
@@ -147,7 +148,7 @@ export function BLFormPage() {
         <DraftBanner draft={draft} onRestore={(s) => { setHead(asTyped(s.head)); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('delivery.customer')} htmlFor="bl-client">
+            <Field required label={t('delivery.customer')} htmlFor="bl-client">
               <SmartSelect id="bl-client" options={clientOptions} loading={clientsQ.isLoading} value={h.client_id} clearable disabled={editId != null}
                 onChange={(v) => { setH('client_id', v === null ? null : Number(v)); setH('commande_id', null) }} />
             </Field>

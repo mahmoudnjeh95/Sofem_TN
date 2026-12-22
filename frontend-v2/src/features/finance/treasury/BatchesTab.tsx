@@ -12,6 +12,7 @@ import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
 import { TRS_KEYS, useBatches, useCheques, useLettres, type Batch } from './trsApi'
 import { DateInput } from '../../../components/DateInput'
+import { useConfirm } from '../../../components/confirmContext'
 
 const FORM = 'trs-batch-form'
 const btn = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
@@ -90,9 +91,12 @@ function BatchDrawer({ batch, onOpenChange }: { batch: Batch; onOpenChange: (o: 
   const [err, setErr] = useState('')
   const submitBatch = useMutation({ mutationFn: () => api(`/api/tresorerie/batches/${batch.id}/submit`, { method: 'PUT', body: { reference_banque: ref.trim(), ...(date ? { date_soumis: date } : {}) } }), onSuccess: refresh })
   const cash = useMutation({ mutationFn: () => api(`/api/tresorerie/batches/${batch.id}`, { method: 'PUT', body: { statut: 'ENCAISSE', ...(date ? { date_encaisse: date } : {}) } }), onSuccess: refresh })
+  const ask = useConfirm()
   async function run(m: typeof submitBatch) {
     setErr('')
     if (m === submitBatch && !ref.trim()) return setErr(t('trs.batch.refRequired'))
+    const label = t(m === submitBatch ? 'trs.batch.submit' : 'trs.batch.encaisser')
+    if (!(await ask({ title: label, message: t(m === submitBatch ? 'trs.batch.submitAsk' : 'trs.batch.cashAsk', { total: money(Number(batch.montant_total), batch.devise, i18n.language) }), confirmLabel: label, tone: 'primary' }))) return
     try { await m.mutateAsync(); onOpenChange(false) } catch (x) { setErr((x as Error).message) }
   }
   return (

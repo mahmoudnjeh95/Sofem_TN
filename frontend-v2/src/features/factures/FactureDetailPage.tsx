@@ -16,6 +16,8 @@ import { Drawer } from '../../components/Drawer'
 import { PaymentForm } from '../creances/ClientCreancesDrawer'
 import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
 import { usePhone } from '../../lib/useMediaQuery'
+import { DateInput } from '../../components/DateInput'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -83,24 +85,20 @@ export function FactureDetailPage() {
         {f.bls?.length > 2 && <span>{t('invoices.deliveries')} : {f.bls.map((b) => <Link key={b.id} to={`/sales/delivery/${b.id}`} className="num me-2 text-accent hover:underline">{b.numero}</Link>)}</span>}
       </div>
 
-      {confirmIssue && (
-        <section role="dialog" aria-label={t('invoices.issue')} className="mb-4 space-y-3 rounded-xl border border-accent bg-surface p-5">
-          <p className="font-medium">{t('invoices.issueAsk', { numero: f.numero, total: fmt(f.montant_ttc) })}</p>
-          <p className="text-sm text-muted">{t('invoices.issueWarn')}</p>
-          <p className="text-sm text-muted">{t('invoices.issueNumbering')}</p>
-          <label className="flex items-center gap-3 text-sm">
-            <span>{t('invoices.issueDate')}</span>
-            <input type="date" className="rounded-md border border-line bg-bg px-2 py-1" value={issueDate || String(f.date_facture).slice(0, 10)} onChange={(e) => setIssueDate(e.target.value)} />
+      <ConfirmDialog open={confirmIssue} onCancel={() => setConfirmIssue(false)} tone="primary" confirmDisabled={statut.isPending}
+        title={t('invoices.issue')} message={`${t('invoices.issueAsk', { numero: f.numero, total: fmt(f.montant_ttc) })}\n${t('invoices.issueWarn')}\n${t('invoices.issueNumbering')}`}
+        confirmLabel={t('invoices.issueConfirm')}
+        onConfirm={async () => {
+          const body = issueDate && issueDate !== String(f.date_facture).slice(0, 10) ? { statut: 'ENVOYEE', date_facture: issueDate } : 'ENVOYEE'
+          const ok = await run(() => statut.mutateAsync(body))
+          setConfirmIssue(false) // a refusal is shown on the page, behind the dialog
+          if (ok) setMsg(t('invoices.issued'))
+        }}>
+        <label className="flex items-center gap-3 text-sm">
+          <span>{t('invoices.issueDate')}</span>
+          <DateInput className="rounded-md border border-line bg-bg px-2 py-1" value={issueDate || String(f.date_facture).slice(0, 10)} onChange={(e) => setIssueDate(e.target.value)} />
           </label>
-          <div className="flex gap-3">
-            <button type="button" className={primary} disabled={statut.isPending} onClick={async () => {
-              const body = issueDate && issueDate !== String(f.date_facture).slice(0, 10) ? { statut: 'ENVOYEE', date_facture: issueDate } : 'ENVOYEE'
-              if (await run(() => statut.mutateAsync(body))) { setConfirmIssue(false); setMsg(t('invoices.issued')) }
-            }}>{t('invoices.issueConfirm')}</button>
-            <button type="button" className={btn} onClick={() => setConfirmIssue(false)}>{t('common.cancel')}</button>
-          </div>
-        </section>
-      )}
+      </ConfirmDialog>
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 

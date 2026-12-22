@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useT } from '../../i18n'
 import type { Col } from '../../components/data-table'
 
 /**
@@ -13,9 +14,15 @@ export function useRowSelection<T>(getId: (row: T) => number, label: (row: T) =>
   const ids = visible ? picked.filter((id) => visible.has(id)) : picked
   const toggle = useCallback((id: number) => setIds((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])), [])
   const clear = useCallback(() => setIds([]), [])
+  const { t } = useT()
   const column: Col<T> = {
     id: 'select', header, sortable: false,
     accessor: () => '',
+    headerCell: (rows) => {
+      const page = rows.map(getId)
+      const all = page.length > 0 && page.every((id) => ids.includes(id))
+      return <input type="checkbox" aria-label={t('bulk.selectAll')} checked={all} onChange={() => setIds((s) => (all ? s.filter((id) => !page.includes(id)) : [...new Set([...s, ...page])]))} />
+    },
     cell: (row) => (
       <input type="checkbox" aria-label={label(row)} checked={ids.includes(getId(row))}
         onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onChange={() => toggle(getId(row))} />
