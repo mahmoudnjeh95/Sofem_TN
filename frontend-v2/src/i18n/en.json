@@ -329,6 +329,8 @@
   "delivery.type.OF": "Production",
   "delivery.customer": "Customer",
   "delivery.order": "Order",
+  "delivery.orderNothing": "Nothing to take over: everything is delivered or already on a delivery note.",
+  "delivery.orderFilled": "{{n}} line(s) left to deliver taken from the order.",
   "delivery.orderNone": "No order (direct sale)",
   "delivery.date": "Delivery date",
   "delivery.recipient": "Recipient",

@@ -329,6 +329,8 @@
   "delivery.type.OF": "إنتاج",
   "delivery.customer": "الحريف",
   "delivery.order": "الطلبية",
+  "delivery.orderNothing": "لا شيء لنقله: تم تسليم الكل أو هو على وصل تسليم.",
+  "delivery.orderFilled": "تم نقل {{n}} من الأسطر المتبقية من الطلبية.",
   "delivery.orderNone": "دون طلبية (بيع مباشر)",
   "delivery.date": "تاريخ التسليم",
   "delivery.recipient": "المرسَل إليه",

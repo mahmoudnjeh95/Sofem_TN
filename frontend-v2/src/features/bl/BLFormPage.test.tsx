@@ -175,3 +175,17 @@ test('editing a BL from an order keeps its service line (no stock article) and t
   expect(sent[0]).toMatchObject({ produit_id: 1, commande_ligne_id: 41 })
   expect(sent[1]).toMatchObject({ produit_id: null, designation: 'Transport', commande_ligne_id: 42, prix_unitaire_ht: 60 })
 })
+test('choosing an order fills what is still to deliver, at the order price', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'GET /api/bl/commande/40/restes': [
+    { id: 900, produit_id: 1, designation: 'Axe transmission Ø120', reste: 4, prix_unitaire_ht: 110 },
+    { id: 901, produit_id: null, designation: 'Transport', reste: 0, prix_unitaire_ht: 50 },
+  ] })
+  mount()
+  await screen.findByRole('heading', { level: 1 })
+  await pickClient(u, 'Delta Mécanique')
+  await u.click(screen.getByLabelText('Commande'))
+  await u.click(screen.getByRole('option', { name: /CMD-0040/ }))
+  expect(await screen.findByText(/restant à livrer/)).toBeInTheDocument()
+  expect(within(row()).getByLabelText('Qté')).toHaveValue('4')
+})

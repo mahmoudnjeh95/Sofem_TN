@@ -329,6 +329,8 @@
   "delivery.type.OF": "Production",
   "delivery.customer": "Client",
   "delivery.order": "Commande",
+  "delivery.orderNothing": "Rien à reprendre : tout est livré ou déjà sur un bon de livraison.",
+  "delivery.orderFilled": "{{n}} ligne(s) restant à livrer reprise(s) de la commande.",
   "delivery.orderNone": "Sans commande (vente directe)",
   "delivery.date": "Date de livraison",
   "delivery.recipient": "Destinataire",

@@ -17,6 +17,7 @@ export type Client = {
 export type Produit = {
   id: number; code?: string; nom: string; unite?: string | null; prix_vente_ht?: number | null
   famille?: string | null; taux_tva?: number | null; soumis_fodec?: boolean | null
+  materiau_id?: number | null; est_service?: boolean | null
 }
 
 export const useClients = (opts: { showInactive?: boolean } = {}) =>
