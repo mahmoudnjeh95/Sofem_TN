@@ -4,6 +4,7 @@ import { AuthProvider } from '../../auth/AuthProvider'
 import { ThemeProvider } from '../../lib/theme'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { OperatorPage } from './OperatorPage'
+import { enqueue, flushQueue, loadQueue } from './offlineQueue'
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const OFS = [
@@ -234,4 +235,16 @@ test('the job card prints a work sheet with the operations and materials, withou
   expect(written[0]).toContain('1. Tournage (Tour CNC)')
   expect(written[0]).toContain('- Tôle acier : 4 m²')
   expect(written[0]).not.toMatch(/TND|prix/i)
+})
+
+test('an action queued by one operator is neither sent nor dropped when a colleague signs in', async () => {
+  enqueue({ path: '/api/of/7/operations/71', method: 'PUT', body: { statut: 'IN_PROGRESS' } })
+  localStorage.setItem('operateur_id', '9')
+  const sent: string[] = []
+  expect(await flushQueue(async (q) => { sent.push(q.path) })).toMatchObject({ sent: 0, left: 0 })
+  expect(sent).toEqual([])
+  localStorage.setItem('operateur_id', '5')
+  expect(loadQueue()).toHaveLength(1)
+  expect(await flushQueue(async (q) => { sent.push(q.path) })).toMatchObject({ sent: 1, left: 0 })
+  expect(loadQueue()).toHaveLength(0)
 })
