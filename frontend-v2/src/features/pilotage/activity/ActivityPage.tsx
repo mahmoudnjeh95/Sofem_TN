@@ -12,6 +12,11 @@ import { api } from '../../../lib/api'
 import { addDays, isoToday } from '../../../lib/dates'
 import { PAGE_SIZE, diffRows, fmtDateTime, hoursForRange, inRange, parsePayload, refOf, userName, type ActivityPage as LogPage, type ActivityRow, type ActivityStats, type Period } from './activityLogic'
 import { DateInput } from '../../../components/DateInput'
+import { Link } from 'react-router-dom'
+
+/** Records that have their own page. A deleted one has nothing left to open. */
+const RECORD_PAGES: Record<string, string> = { OF: '/production/work-orders', FACTURE: '/sales/invoices', COMMANDE_CLIENT: '/sales/orders', CLIENT: '/sales/customers', BR: '/purchasing/receipts', BL: '/sales/delivery', BC: '/purchasing/orders', DEVIS: '/sales/quotes', FA: '/purchasing/invoices', DEMANDE_PRIX: '/purchasing/rfq' }
+const recordPath = (r: ActivityRow) => (RECORD_PAGES[r.entity_type] && r.entity_id != null && r.action !== 'DELETE' ? `${RECORD_PAGES[r.entity_type]}/${r.entity_id}` : null)
 
 type AuthUser = { id: number; nom: string; prenom: string }
 
@@ -138,7 +143,7 @@ function Detail({ row }: { row: ActivityRow }) {
         <dt className="text-muted">{t('act.colUser')}</dt><dd>{userName(row, t('act.system'))}</dd>
         <dt className="text-muted">{t('act.colAction')}</dt><dd><StatusBadge kind="act" value={row.action} /></dd>
         <dt className="text-muted">{t('act.colEntity')}</dt><dd>{entityText}</dd>
-        <dt className="text-muted">{t('act.detailRef')}</dt><dd className="num">{refOf(row)}</dd>
+        <dt className="text-muted">{t('act.detailRef')}</dt><dd className="num">{refOf(row)}{recordPath(row) && <Link to={recordPath(row)!} className="ms-3 font-medium text-accent hover:underline">{t('act.open')}</Link>}</dd>
         <dt className="text-muted">{t('act.colDetails')}</dt><dd>{row.changes_summary || '—'}</dd>
       </dl>
 

@@ -906,6 +906,9 @@ def qa_fix_checks():
         check("validating it moves stock for the article only (1 movement), not for the service",
               r.status_code == 200 and db_one("select count(*) from mouvements_stock") == before_mv + 1
               and float(db_one("select stock_actuel from materiaux where id=%s", (pr_s,))) == 8.0, f"{r.status_code} {r.text[:160]}")
+        mine = c.get("/api/materiaux/mouvements", headers=H, params={"materiau_id": pr_s, "limit": 100}).json()
+        check("the material sheet history lists that item only",
+              len(mine) >= 1 and all(m["materiau_id"] == pr_s for m in mine), str(mine)[:160])
         r = c.post("/api/factures/from-bls", headers=H, json={"bl_ids": [blsv]})
         check("the invoice carries the service line", r.status_code == 201
               and db_one("select count(*) from facture_lignes where facture_id=%s and designation='Transport'", (r.json().get("id"),)) == 1, r.text[:160])

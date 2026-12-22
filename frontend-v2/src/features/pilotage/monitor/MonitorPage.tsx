@@ -124,8 +124,8 @@ export function MonitorPage() {
               <h2 className="mb-2 font-semibold">{t('mon.alerts')}</h2>
               {!late.length && !down.length && !bottleneck ? <p className="text-sm text-muted">{t('mon.alerts.none')}</p> : (
                 <ul className="space-y-1 text-sm">
-                  {late.map((o) => <li key={`l${o.id}`} className="rounded bg-danger-bg px-2 py-1 text-danger">{t('mon.alert.late', { numero: o.numero, date: fmtDate(o.date_echeance) })}</li>)}
-                  {down.map((m) => <li key={`m${m.id}`} className={`rounded px-2 py-1 ${m.statut === 'EN_PANNE' ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'}`}>{t('mon.alert.machine', { nom: m.nom, statut: machineStatus(m.statut) })}</li>)}
+                  {late.map((o) => <li key={`l${o.id}`} className="rounded bg-danger-bg text-danger"><Link to={`/production/work-orders/${o.id}`} className="block px-2 py-1 underline-offset-2 hover:underline">{t('mon.alert.late', { numero: o.numero, date: fmtDate(o.date_echeance) })}</Link></li>)}
+                  {down.map((m) => <li key={`m${m.id}`} className={`rounded ${m.statut === 'EN_PANNE' ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'}`}><Link to={`/production/maintenance?machine=${m.id}`} className="block px-2 py-1 underline-offset-2 hover:underline">{t('mon.alert.machine', { nom: m.nom, statut: machineStatus(m.statut) })}</Link></li>)}
                   {bottleneck && <li className="rounded bg-warning-bg px-2 py-1 text-warning">{t('mon.alert.bottleneck', bottleneck)}</li>}
                 </ul>
               )}

@@ -11,6 +11,7 @@ import { useT } from '../../../i18n'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate, dateLocale } from '../../../lib/format'
+import { Link } from 'react-router-dom'
 
 type Closure = { id: number; periode: string; statut: string; cloture_le?: string | null; rouvert_le?: string | null; motif_reouverture?: string | null; resultat_gestion?: number | null; chiffre_affaires_ht?: number | null }
 type List = { clotures: Closure[]; periode_cloturee_au: string | null }
@@ -98,17 +99,28 @@ export function ClosingPage() {
   )
 }
 
+/** Where each check is fixed (the server sends the sentence, so it is matched on its words). */
+const FIXES: [RegExp, string][] = [
+  [/facture\(s\) client/i, '/sales/invoices'], [/charge\(s\)/i, '/finance/expenses'], [/fiche\(s\) de paie/i, '/finance/payroll'],
+  [/BL livr/i, '/sales/delivery'], [/bancaire|caisse/i, '/finance/treasury'], [/facture\(s\) fournisseur/i, '/purchasing/invoices'],
+]
+function Check({ text, tone }: { text: string; tone: string }) {
+  const { t } = useT()
+  const to = FIXES.find(([re]) => re.test(text))?.[1]
+  return <li className={`flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-1.5 ${tone}`}><span>{text}</span>{to && <Link to={to} aria-label={`${t('clo.fix')} : ${text}`} className="font-semibold underline">{t('clo.fix')}</Link>}</li>
+}
+
 function Checks({ blocking, warnings }: { blocking: string[]; warnings: string[] }) {
   const { t } = useT()
   return (
     <section className="grid gap-4 md:grid-cols-2" aria-label={t('clo.checks')}>
       <div className="rounded-xl border border-line bg-surface p-4">
         <h3 className="mb-2 font-semibold text-danger">{t('clo.blocking')}</h3>
-        {blocking.length === 0 ? <p className="text-muted">{t('clo.blockingNone')}</p> : <ul className="space-y-1">{blocking.map((b) => <li key={b} className="rounded-md bg-danger-bg px-3 py-1.5 text-danger">{b}</li>)}</ul>}
+        {blocking.length === 0 ? <p className="text-muted">{t('clo.blockingNone')}</p> : <ul className="space-y-1">{blocking.map((b) => <Check key={b} text={b} tone="bg-danger-bg text-danger" />)}</ul>}
       </div>
       <div className="rounded-xl border border-line bg-surface p-4">
         <h3 className="mb-2 font-semibold text-warning">{t('clo.warnings')}</h3>
-        {warnings.length === 0 ? <p className="text-muted">{t('clo.warningsNone')}</p> : <ul className="space-y-1">{warnings.map((b) => <li key={b} className="rounded-md bg-warning-bg px-3 py-1.5 text-warning">{b}</li>)}</ul>}
+        {warnings.length === 0 ? <p className="text-muted">{t('clo.warningsNone')}</p> : <ul className="space-y-1">{warnings.map((b) => <Check key={b} text={b} tone="bg-warning-bg text-warning" />)}</ul>}
       </div>
     </section>
   )

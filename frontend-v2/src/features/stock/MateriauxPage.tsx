@@ -14,6 +14,7 @@ import { money } from '../../lib/format'
 import { ScanCountDrawer } from './ScanCountDrawer'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
+import { MovementHistory } from './MovementHistory'
 
 const FORM_ID = 'mat-form'
 const UNITS = ['pcs', 'kg', 'm', 'm²', 'm³', 'L', 'boîte', 'rouleau']
@@ -44,7 +45,7 @@ export function MateriauxPage() {
   const [mvOk, setMvOk] = useState('')
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const current = data?.find((m) => m.id === currentId) ?? null
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['materiaux'] }); qc.invalidateQueries({ queryKey: ['inventory'] }) }
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['movements'] }); qc.invalidateQueries({ queryKey: ['materiaux'] }); qc.invalidateQueries({ queryKey: ['inventory'] }) }
   const save = useMutation({
     mutationFn: () => (currentId
       ? api(`/api/materiaux/${currentId}`, { method: 'PUT', body: { nom: f.nom.trim(), unite: f.unite, stock_minimum: n(f.min), fournisseur: f.fournisseur || null, prix_unitaire: n(f.prix), lot_enabled: f.lot, serial_enabled: f.serial, valuation_method: f.valuation, reorder_point: n(f.rp), reorder_qty: n(f.rq) } })
@@ -139,6 +140,7 @@ export function MateriauxPage() {
                 {mvOk && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{mvOk}</p>}
                 {mvErr && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{mvErr}</p>}
                 <button type="button" onClick={submitMove} disabled={move.isPending} className={`${btn} mt-4`}>{t('mat.moveSave')}</button>
+                {currentId && <MovementHistory materialId={currentId} unit={f.unite} />}
               </section>
             )}
           </div>

@@ -216,8 +216,11 @@ def mouvement_stock(data: MouvementCreate, request: Request,
 @router.get("/mouvements", dependencies=[Depends(require_roles_decorator(STOCK_ROLES))])
 def historique(response: Response = None, limit: int = Query(50, ge=1),
                offset: int = Query(0, ge=0), search: Optional[str] = None, type: Optional[str] = None,
-               sort: Optional[str] = sort_param(), dir: str = dir_param(), db=Depends(get_db)):
+               sort: Optional[str] = sort_param(), dir: str = dir_param(),
+               materiau_id: Optional[int] = None, db=Depends(get_db)):
     where, params = "WHERE 1=1", []
+    if materiau_id:
+        where += " AND ms.materiau_id = %s"; params.append(materiau_id)
     if type:
         where += " AND ms.type = %s"; params.append(type.upper())
     if search and search.strip():
