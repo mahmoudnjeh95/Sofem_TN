@@ -11,6 +11,7 @@ import { api } from '../../lib/api'
 import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
+import { printText } from '../../lib/print'
 import { enqueue, flushQueue, isNetworkError, loadQueue } from './offlineQueue'
 
 type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
@@ -48,6 +49,14 @@ function normalize(ofs: Of[]): Op[] {
   return out
 }
 
+const RANK: Record<string, number> = { URGENT: 0, URGENTE: 0, HAUTE: 1, NORMAL: 2, BASSE: 3 }
+/** The job to do next comes first: one that can start now, then priority, due date (none last) and order of work. */
+const nextFirst = (a: Op, b: Op) =>
+  Number(!!a.blockedBy) - Number(!!b.blockedBy)
+  || (RANK[a.priorite] ?? 2) - (RANK[b.priorite] ?? 2)
+  || (a.echeance || '9999').localeCompare(b.echeance || '9999')
+  || a.ofId - b.ofId || a.ordre - b.ordre
+
 /** Elapsed time since `start`, minus pauses; re-renders every second. */
 function useElapsedSecs(start: string | null | undefined, pause: Pause | undefined) {
   const [now, setNow] = useState(() => Date.now())
@@ -74,7 +83,7 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
   const elapsed = shiftStart && !Number.isNaN(businessTimeMs(shiftStart)) ? Math.max(0, Math.floor((now.getTime() - businessTimeMs(shiftStart)) / 1000)) : null
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-4 py-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:basis-full">
         <p className="truncate text-xl font-bold">{t('opd.hello', { name: name || '—' })}</p>
         <p className="text-sm text-muted">
           {shiftStart && elapsed !== null ? <>{t('opd.shiftSince', { time: hm(shiftStart) })} · <span className="font-mono text-fg">{hms(elapsed)}</span></> : t('opd.noShift')}
@@ -95,24 +104,71 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
   )
 }
 
-function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume }: {
+/** What the operator would otherwise walk to the office for: drawing number, instructions and materials. */
+function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const q = useQuery({ queryKey: ['opd', 'of', ofId], enabled: open, queryFn: () => api<{ numero?: string; produit_nom?: string | null; quantite?: number | string; date_echeance?: string | null; operations?: { ordre?: number; operation_nom?: string; machine_nom?: string | null }[]; plan_numero?: string | null; atelier?: string | null; notes?: string | null; bom?: { materiau_id: number; materiau_nom?: string; quantite_requise?: number | string; unite?: string }[] }>(`/api/of/${ofId}`) })
+  const d = q.data
+  const [blocked, setBlocked] = useState(false)
+  // The paper sheet for the bench: what to make, how, and with what. No prices.
+  function print() {
+    if (!d) return
+    const line = (label: string, v: unknown) => (v ? `${label} : ${v}` : '')
+    const body = [
+      line(t('opd.sheet.product'), d.produit_nom), line(t('opd.sheet.quantity'), d.quantite), line(t('opd.sheet.due'), d.date_echeance ? fmtDate(d.date_echeance) : ''),
+      line(t('wf.plan'), d.plan_numero), line(t('wo.workshop'), d.atelier), d.notes ? `\n${d.notes}` : '',
+      d.operations?.length ? `\n${t('opd.sheet.operations')}\n${d.operations.map((o, i) => `${o.ordre ?? i + 1}. ${o.operation_nom ?? ''}${o.machine_nom ? ` (${o.machine_nom})` : ''}   [  ]`).join('\n')}` : '',
+      d.bom?.length ? `\n${t('opd.sheet.materials')}\n${d.bom.map((b) => `- ${b.materiau_nom} : ${b.quantite_requise} ${b.unite ?? ''}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n')
+    setBlocked(!printText(`${t('opd.sheet.title')} ${d.numero ?? ''}`.trim(), [`${t('opd.sheet.title')} ${d.numero ?? ''}`.trim()], body))
+  }
+  return (
+    <div className="mt-3">
+      <button type="button" aria-expanded={open} aria-label={t('opd.detailsOf', { name })} onClick={() => setOpen(!open)} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold hover:border-accent">{t('opd.details')}</button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-xl bg-surface-2 p-4">
+          {q.isLoading && <p className="text-muted">{t('common.loading')}</p>}
+          {q.error && <p role="alert" className="text-danger">{(q.error as Error).message}</p>}
+          {d && (
+            <>
+              {d.plan_numero && <p><span className="text-muted">{t('wf.plan')} : </span><strong className="font-mono">{d.plan_numero}</strong></p>}
+              {d.atelier && <p><span className="text-muted">{t('wo.workshop')} : </span>{d.atelier}</p>}
+              {d.notes && <p className="whitespace-pre-line">{d.notes}</p>}
+              {!!d.bom?.length && <ul className="list-disc ps-5">{d.bom.map((b) => <li key={b.materiau_id}>{b.materiau_nom} — <span className="num">{b.quantite_requise} {b.unite}</span></li>)}</ul>}
+              {!d.plan_numero && !d.atelier && !d.notes && !d.bom?.length && <p className="text-muted">{t('opd.noDetails')}</p>}
+              <button type="button" onClick={print} className="min-h-11 rounded-lg border border-line bg-surface px-4 text-sm font-semibold hover:border-accent">{t('opd.sheet.print')}</button>
+              {blocked && <p role="alert" className="text-danger">{t('receivables.print.blocked')}</p>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume, onReport }: {
   op: Op; canAct: boolean; pause?: Pause; busy: boolean
-  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }) => void; onPause: () => void; onResume: () => void
+  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; quantite_rebut?: number; notes?: string }, rejected: number) => void; onPause: () => void; onResume: () => void; onReport: () => void
 }) {
   const { t } = useT()
   const [confirming, setConfirming] = useState(false)
   const [dur, setDur] = useState('')
   const [notes, setNotes] = useState('')
+  const [bad, setBad] = useState('')
   const [err, setErr] = useState('')
   const active = op.statut === 'IN_PROGRESS'
   const elapsed = useElapsedSecs(active ? op.debut : null, pause)
   const paused = !!pause?.since
   const names = op.names
-  const openFinish = () => { setDur(String(Math.max(1, Math.round(elapsed / 60)))); setNotes(''); setErr(''); setConfirming(true) }
+  const openFinish = () => { setDur(String(Math.max(1, Math.round(elapsed / 60)))); setNotes(''); setBad(''); setErr(''); setConfirming(true) }
   const confirm = () => {
     const n = Number(dur)
     if (!Number.isFinite(n) || n < 1) return setErr(t('opd.durationInvalid'))
-    onFinish({ statut: 'COMPLETED', duree_reelle: Math.round(n), ...(notes.trim() ? { notes: notes.trim() } : {}) })
+    const rejected = bad.trim() === '' ? 0 : Number(bad.replace(',', '.'))
+    if (!Number.isFinite(rejected) || rejected < 0 || (op.quantite != null && rejected > Number(op.quantite))) return setErr(t('opd.rejectedInvalid'))
+    // Kept with the operation, in French like the other shop-floor records.
+    onFinish({ statut: 'COMPLETED', duree_reelle: Math.round(n), ...(rejected > 0 ? { quantite_rebut: rejected } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}) }, rejected)
   }
   const tone = op.priorite === 'URGENTE' || op.priorite === 'URGENT' ? 'border-danger' : op.priorite === 'HAUTE' ? 'border-warning' : 'border-line'
   return (
@@ -142,15 +198,20 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
             {active && !paused && <button type="button" onClick={onPause} className={`${big} flex items-center justify-center gap-2 border border-line hover:border-accent`}><Pause size={22} aria-hidden />{t('opd.pause')}</button>}
             {active && paused && <button type="button" onClick={onResume} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.resume')}</button>}
             {active && <button type="button" disabled={busy} onClick={openFinish} className={`${big} flex items-center justify-center gap-2 bg-success text-on-accent`}><CheckCircle2 size={22} aria-hidden />{t('opd.finish')}</button>}
+            {op.statut !== 'COMPLETED' && <button type="button" onClick={onReport} aria-label={t('opd.problemOn', { name: op.nom })} className={`${big} flex items-center justify-center gap-2 border border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.problem')}</button>}
           </div>
         )}
       </div>
+      <OrderDetails ofId={op.ofId} name={op.nom} />
       {confirming && (
         <div className="mt-4 space-y-3 rounded-xl bg-surface-2 p-4">
           <p className="text-lg font-semibold">{t('opd.finishTitle', { name: op.nom })}</p>
           <Field label={t('opd.duration')} htmlFor={`dur-${op.id}`}>
             <input id={`dur-${op.id}`} inputMode="numeric" value={dur} onChange={(e) => setDur(e.target.value)} className={`${inputCls} h-16 text-3xl font-semibold`} />
             <p className="mt-1 text-sm text-muted">{t('opd.durationHint')}</p>
+          </Field>
+          <Field label={t('opd.rejectedQty')} htmlFor={`bad-${op.id}`}>
+            <input id={`bad-${op.id}`} inputMode="decimal" value={bad} onChange={(e) => setBad(e.target.value)} placeholder="0" className={`${inputCls} h-14 text-2xl`} />
           </Field>
           <Field label={t('opd.notes')} htmlFor={`notes-${op.id}`}>
             <textarea id={`notes-${op.id}`} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={`${inputCls} text-lg`} />
@@ -166,20 +227,21 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
   )
 }
 
-function ReportPanel({ ofs, operatorId, onClose, onDone }: { ofs: Op[]; operatorId: number | null; onClose: () => void; onDone: (msg: string) => void }) {
+function ReportPanel({ ofs, about, rejected = 0, operatorId, onClose, onDone }: { ofs: Op[]; about?: Op; rejected?: number; operatorId: number | null; onClose: () => void; onDone: (msg: string) => void }) {
   const { t } = useT()
   const TYPES = ['ISSUE', 'HELP', 'REQUEST', 'NC'] as const
-  const [type, setType] = useState<(typeof TYPES)[number]>('ISSUE')
-  const [message, setMessage] = useState('')
+  const [type, setType] = useState<(typeof TYPES)[number]>(rejected ? 'NC' : 'ISSUE')
+  // Opened from a job: the message starts with it and the non-conformity has its order chosen.
+  const [message, setMessage] = useState(about ? `${about.ofNumero} · ${about.nom} : ` : '')
   const [defect, setDefect] = useState('')
-  const [descr, setDescr] = useState('')
+  const [descr, setDescr] = useState(rejected && about ? `${rejected} pièce(s) rebutée(s) à l'opération ${about.nom}` : '')
   const [gravite, setGravite] = useState('MINEURE')
   const ofOptions = useMemo(() => {
     const seen = new Map<number, string>()
     for (const o of ofs) if (!seen.has(o.ofId)) seen.set(o.ofId, `${o.ofNumero} · ${o.produit}`)
     return [...seen].map(([value, label]) => ({ value, label }))
   }, [ofs])
-  const [ofId, setOfId] = useState<number | null>(() => (ofs.find((o) => o.statut === 'IN_PROGRESS') ?? ofs[0])?.ofId ?? null)
+  const [ofId, setOfId] = useState<number | null>(() => about?.ofId ?? (ofs.find((o) => o.statut === 'IN_PROGRESS') ?? ofs[0])?.ofId ?? null)
   const [err, setErr] = useState('')
   const send = useMutation({
     mutationFn: () =>
@@ -228,6 +290,9 @@ export function OperatorPage() {
   const restricted = !MANAGERS.includes(role)
   const operatorId = session?.operateur_id ? Number(session.operateur_id) || null : null
   const [reporting, setReporting] = useState(false)
+  const [about, setAbout] = useState<Op>()
+  const [scrap, setScrap] = useState(0)
+  const report = (op: Op, rejected = 0) => { setAbout(op); setScrap(rejected); setReporting(true) }
   const [endAsk, setEndAsk] = useState(false)
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState('')
@@ -248,7 +313,7 @@ export function OperatorPage() {
   const mine = (o: Op) => !restricted || (operatorId != null && o.ids.includes(operatorId))
   const ops = all.filter(mine)
   const active = ops.filter((o) => o.statut === 'IN_PROGRESS')
-  const pending = ops.filter((o) => o.statut === 'PENDING')
+  const pending = ops.filter((o) => o.statut === 'PENDING').sort(nextFirst)
   const done = ops.filter((o) => o.statut === 'COMPLETED')
   const pct = ops.length ? Math.round((done.length / ops.length) * 100) : null
 
@@ -314,8 +379,8 @@ export function OperatorPage() {
   const card = (op: Op) => (
     <OpCard key={op.id} op={op} canAct={mine(op)} pause={op.pause} busy={update.isPending}
       onStart={() => update.mutate({ op, body: { statut: 'IN_PROGRESS' } })}
-      onFinish={(body) => update.mutate({ op, body })}
-      onPause={() => pause(op)} onResume={() => resume(op)} />
+      onFinish={(body, rejected) => { update.mutate({ op, body }); if (rejected > 0) report(op, rejected) }}
+      onPause={() => pause(op)} onResume={() => resume(op)} onReport={() => report(op)} />
   )
   const section = (key: string, list: Op[]) => list.length > 0 && (
     <section className="space-y-3">
@@ -353,8 +418,11 @@ export function OperatorPage() {
             <button type="button" onClick={() => void syncQueue()} className="min-h-12 rounded-lg border border-warning px-4 font-semibold">{t('opd.offline.sync')}</button>
           </div>
         )}
-        {notice && <p role="status" className="rounded-xl bg-success-bg px-4 py-3 text-lg font-medium text-success">{notice}</p>}
-        {err && <p role="alert" className="rounded-xl bg-danger-bg px-4 py-3 text-lg font-medium text-danger">{err}</p>}
+        {/* Fixed at the bottom: seen wherever the operator tapped. */}
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-40 space-y-2">
+          {notice && <p role="status" className="pointer-events-auto mx-auto max-w-xl rounded-xl border border-success bg-success-bg px-4 py-3 text-lg font-medium text-success shadow-xl">{notice}</p>}
+          {err && <p role="alert" className="pointer-events-auto mx-auto max-w-xl rounded-xl border border-danger bg-danger-bg px-4 py-3 text-lg font-medium text-danger shadow-xl">{err}</p>}
+        </div>
 
         {restricted && !operatorId && <p className="rounded-xl bg-warning-bg px-4 py-3 text-warning">{t('opd.notLinked')}</p>}
 
@@ -378,11 +446,11 @@ export function OperatorPage() {
               </>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => setReporting((r) => !r)} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
+              <button type="button" onClick={() => { setAbout(undefined); setScrap(0); setReporting((r) => !r) }} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
               <button type="button" onClick={() => void refresh()} className={`${big} flex items-center justify-center gap-2 border border-line`}><RefreshCw size={20} aria-hidden />{t('opd.refresh')}</button>
               <span className="text-sm text-muted">{t('opd.autoRefresh')}</span>
             </div>
-            {reporting && <ReportPanel ofs={ops} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} />}
+            {reporting && <div ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} key={`${about?.id ?? 'any'}-${scrap}`}><ReportPanel ofs={ops} about={about} rejected={scrap} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} /></div>}
           </div>
 
           {operatorId != null && (

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Pencil, Plus } from 'lucide-react'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Drawer } from '../../components/Drawer'
@@ -13,6 +13,7 @@ import { CLIENT_FORM_ID, ClientForm } from './ClientForm'
 
 export function ClientsPage() {
   const { t, i18n } = useT()
+  const navigate = useNavigate()
   const [showInactive, setShowInactive] = useState(false)
   const { data, isLoading, error, refetch } = useClients({ showInactive })
   const [open, setOpen] = useState(false)
@@ -20,6 +21,7 @@ export function ClientsPage() {
   const [error2, setError2] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const openEdit = (c: Client) => { setCurrent(c); setError2(''); setOpen(true) }
   const columns: Col<Client>[] = [
     { id: 'code', header: t('customers.code'), accessor: (c) => c.code, cell: (c) => <Link to={`/sales/customers/${c.id}`} onClick={(e) => e.stopPropagation()} aria-label={t('customers.detail.open', { name: c.nom })} className="num text-accent hover:underline">{c.code}</Link> },
     { id: 'nom', header: t('customers.name'), accessor: (c) => c.nom, cell: (c) => <span className="font-medium">{c.nom}</span> },
@@ -31,8 +33,9 @@ export function ClientsPage() {
     { id: 'actif', header: t('customers.status'), accessor: (c) => (c.actif === false ? t('customers.inactive') : t('customers.active')), cell: (c) => <StatusBadge kind="client" value={c.actif === false ? 'INACTIF' : 'ACTIF'} />, hidden: !showInactive },
   ]
 
+  columns.push({ id: 'actions', header: '', sortable: false, accessor: () => '', cell: (c) => <button type="button" aria-label={t('customers.editNamed', { name: c.nom })} title={t('customers.edit')} onClick={(e) => { e.stopPropagation(); openEdit(c) }} onKeyDown={(e) => e.stopPropagation()} className="rounded-md p-2 text-muted hover:bg-surface-3 hover:text-fg"><Pencil size={15} aria-hidden /></button> })
+
   const openNew = () => { setCurrent(null); setError2(''); setOpen(true) }
-  const openEdit = (c: Client) => { setCurrent(c); setError2(''); setOpen(true) }
 
   return (
     <div>
@@ -51,7 +54,7 @@ export function ClientsPage() {
           columns={columns}
           getRowId={(c) => c.id}
           loading={isLoading}
-          onRowClick={openEdit}
+          onRowClick={(c) => navigate(`/sales/customers/${c.id}`)}
           facets={[{ id: 'ville', label: t('customers.filterCity'), accessor: (c) => c.ville }]}
           exportName="clients"
           empty={{ text: t('empty.customers'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.customers')}</button> }}

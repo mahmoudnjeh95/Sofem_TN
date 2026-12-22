@@ -267,6 +267,7 @@ class OperationUpdate(BaseModel):
     machine_id: Optional[int] = None
     statut: Optional[str] = None
     duree_reelle: Optional[int] = Field(None, ge=0)
+    quantite_rebut: Optional[float] = Field(None, ge=0, le=999999999)
     notes: Optional[str] = None
     mode_calcul_mo: Optional[str] = None   # AUTO | MANUEL_PCS | MANUEL_HEURE
     montant_mo_pcs: Optional[float] = None  # rate per piece (cost = rate × qty)

@@ -164,3 +164,10 @@ test.each(['WAREHOUSE_MANAGER', 'QUALITY_MANAGER', 'FINANCE'])('%s linked to an 
   expect(await screen.findByText('Sami Trabelsi')).toBeInTheDocument()
   expect(called(calls, '/api/dashboard/operator')).toBe(false)
 })
+
+test('a notification with its values is written in the screen language', async () => {
+  mockApi({ 'GET /api/auth/me': { id: 1, nom: 'A', prenom: 'B', role: 'ADMIN' }, 'GET /api/notifications': { items: [{ type: 'retard', level: 'danger', doc_id: 3, title: 'server text', detail: 'x', params: { numero: 'OF-9', product: 'Vis', days: 4 } }] }, 'GET /api/notifications/lues': { keys: [] }, 'GET /api/approvals': [] })
+  renderWithProviders(<MySpacePage />)
+  expect(await screen.findByRole('link', { name: 'OF en retard — OF-9' })).toBeInTheDocument()
+  expect(screen.getByText('Vis · 4 jours de retard')).toBeInTheDocument()
+})

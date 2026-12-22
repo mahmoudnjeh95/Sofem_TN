@@ -1,7 +1,10 @@
 """SOFEM MES — Shifts / Présence des opérateurs"""
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
-from database import get_db, q, exe, serialize
+from pydantic import BaseModel
+from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from datetime import date, datetime, timedelta
 
@@ -95,8 +98,44 @@ def get_attendance(
         JOIN users u ON u.id = s.user_id
         WHERE s.date = %s
         ORDER BY s.start_time
-    """, (d,))
-    return serialize(rows or [])
+    """, (d,)) or []
+    # Who was expected on the shop floor and never signed in that day.
+    absent = q(db, """
+        SELECT NULL AS id, u.id AS user_id, %s AS date, NULL AS start_time, NULL AS end_time, NULL AS last_ping,
+               u.prenom, u.nom, u.role, NULL AS hours_worked
+        FROM users u
+        WHERE u.actif = TRUE AND u.role = 'OPERATOR'
+          AND NOT EXISTS (SELECT 1 FROM shifts s WHERE s.user_id = u.id AND s.date = %s)
+        ORDER BY u.nom, u.prenom
+    """, (d, d)) or []
+    return serialize(list(rows) + list(absent))
+
+
+class ShiftEnd(BaseModel):
+    time: str   # HH:MM, Tunis time, on the day of the shift
+
+
+@router.put("/{shift_id}/end", dependencies=[Depends(require_manager_or_admin)])
+def set_shift_end(shift_id: int, data: ShiftEnd, user=Depends(get_current_user), db=Depends(get_db)):
+    """Close a shift the operator forgot to end (or fix a wrong end time)."""
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", data.time):
+        raise HTTPException(400, "Heure invalide (HH:MM)")
+    row = q(db, """SELECT id, user_id, date,
+                          ((date + %s::time) AT TIME ZONE 'Africa/Tunis') AS fin,
+                          ((date + %s::time) AT TIME ZONE 'Africa/Tunis') > start_time AS after_start,
+                          ((date + %s::time) AT TIME ZONE 'Africa/Tunis') <= NOW() AS past
+                   FROM shifts WHERE id = %s""", (data.time, data.time, data.time, shift_id), fetch_one=True)
+    if not row:
+        raise HTTPException(404, "Poste introuvable")
+    if not row["after_start"]:
+        raise HTTPException(400, "La fin doit être après le début du poste.")
+    if not row["past"]:
+        raise HTTPException(400, "La fin ne peut pas être dans le futur.")
+    exe(db, "UPDATE shifts SET end_time=%s WHERE id=%s", (row["fin"], shift_id))
+    log_activity(db, action="SHIFT_CORRECT", entity_type="SHIFT", entity_id=shift_id, entity_numero=str(row["date"]),
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 user_role=user.get("role"), changes_summary=f"Fin de poste corrigée à {data.time}")
+    return {"ok": True}
 
 
 @router.get("/kpis", dependencies=[Depends(require_manager_or_admin)])

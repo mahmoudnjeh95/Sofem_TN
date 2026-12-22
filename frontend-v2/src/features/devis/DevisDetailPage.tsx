@@ -14,6 +14,8 @@ import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisSt
 import { NewProductsCreated } from './NewProductsCreated'
 import { NewProductsForm } from './NewProductsForm'
 import { draftsError, draftsFor, draftsPayload, type NewProductDraft } from './newProducts'
+import { EmailDocument } from '../../components/EmailDocument'
+import { useClients } from '../../lib/queries'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -26,6 +28,7 @@ export function DevisDetailPage() {
   const navigate = useNavigate()
   const flash = (useLocation().state as { flash?: string } | null)?.flash
   const { data: d, isLoading, error, refetch } = useDevis(id)
+  const customers = useClients()
   const statut = useDevisStatut(id)
   const convert = useConvertDevis(id)
   const del = useDeleteDevis(id)
@@ -82,7 +85,8 @@ export function DevisDetailPage() {
             )}
             {d.statut === 'ENVOYE' && (
               <>
-                <button type="button" className={primary} onClick={() => change('ACCEPTE')}>{t('quotes.markAccepted')}</button>
+                <button type="button" className={primary} onClick={() => run(async () => { await statut.mutateAsync('ACCEPTE'); openConvert() })}>{t('quotes.acceptAndOrder')}</button>
+                <button type="button" className={btn} onClick={() => change('ACCEPTE')}>{t('quotes.markAccepted')}</button>
                 <button type="button" className={btn} onClick={() => change('REFUSE')}>{t('quotes.markRefused')}</button>
                 <button type="button" className={btn} onClick={() => change('BROUILLON')}>{t('quotes.backToDraft')}</button>
               </>
@@ -98,6 +102,10 @@ export function DevisDetailPage() {
           </>
         }
       />
+      {['BROUILLON', 'ENVOYE', 'ACCEPTE'].includes(d.statut) && ['ADMIN', 'MANAGER', 'FINANCE'].includes((getSession()?.role ?? '').toUpperCase()) && (
+        <EmailDocument path={`/api/devis/${id}/email`} email={customers.data?.find((c) => c.id === d.client_id)?.email}
+          sendLabel={d.statut === 'BROUILLON' ? t('mail.sendMark') : undefined} after={d.statut === 'BROUILLON' ? () => change('ENVOYE') : undefined} />
+      )}
       <DocFlow kind="devis" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-muted">
         <StatusBadge kind="devis" value={d.statut} />

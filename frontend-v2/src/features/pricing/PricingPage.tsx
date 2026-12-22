@@ -56,6 +56,11 @@ export function PricingPage() {
   const openNew = () => { setCurrent(null); setErrMsg(''); setFieldErr(''); setAsking(false); setF({ type: null, client: null, produit: null, minQty: '', valueType: 'PERCENT', value: '', from: '', to: '', notes: '' }); setOpen(true) }
   const openRow = (c: Condition) => { setCurrent(c); setErrMsg(''); setAsking(false); setOpen(true) }
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }))
+  /** A new condition filled from an existing one (next year's price): the old one stays until it is deleted. */
+  const copy = (c: Condition) => {
+    setF({ type: c.condition_type, client: c.client_id ?? null, produit: c.produit_id ?? null, minQty: c.min_qty == null ? '' : String(Number(c.min_qty)), valueType: c.value_type, value: String(Number(c.value)), from: c.valid_from?.slice(0, 10) ?? '', to: c.valid_to?.slice(0, 10) ?? '', notes: c.notes ?? '' })
+    setCurrent(null); setErrMsg(''); setFieldErr(''); setAsking(false)
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -140,7 +145,10 @@ export function PricingPage() {
             {errMsg && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{errMsg}</p>}
             <div className="border-t border-line pt-4">
               {!asking ? (
-                <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('pricing.delete')}</button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => copy(current)} className="rounded-md border border-line px-3 py-2 font-medium hover:border-accent">{t('pricing.copy')}</button>
+                  <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('pricing.delete')}</button>
+                </div>
               ) : (
                 <div className="space-y-3">
                   <p>{t('pricing.deleteAsk')}</p>

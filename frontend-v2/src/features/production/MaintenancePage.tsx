@@ -15,6 +15,7 @@ import { ApiError, api } from '../../lib/api'
 import { DateInput } from '../../components/DateInput'
 import { fmtDate } from '../../lib/format'
 import { hoursLeft, isDue, isHoursDue, preventiveDueIn } from './maintenanceDue'
+import { useSearchParams } from 'react-router-dom'
 
 type OM = { id: number; om_numero: string; titre: string; type_maintenance?: string; priorite?: string; statut: string; machine_id: number; machine_nom?: string | null; technicien_id?: number | null; technicien_nom?: string | null; technicien_prenom?: string | null; date_planifiee?: string | null; duree_estimee?: number; cout_estime?: number; cout_reel?: number | null; description?: string | null }
 type Machine = { id: number; code: string; nom: string; atelier?: string | null; compteur_heures?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null }
@@ -35,9 +36,12 @@ export function MaintenancePage() {
   const { data: stats } = useQuery({ queryKey: ['maintenance', 'stats'], queryFn: () => api<Stats>('/api/maintenance/stats/overview'), retry: false })
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<Machine[]>('/api/machines') })
   const { data: ops = [], isLoading: opsLoading } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<Op[]>('/api/operateurs') })
-  const [open, setOpen] = useState(false)
+  // "Create a maintenance order" on a machine arrives here with it chosen.
+  const [params] = useSearchParams()
+  const fromMachine = Number(params.get('machine')) || null
+  const [open, setOpen] = useState(!!fromMachine)
   const [cur, setCur] = useState<OM | null>(null)
-  const [f, setF] = useState<F>(empty())
+  const [f, setF] = useState<F>(() => (fromMachine ? { ...empty(), machine: fromMachine, type: 'PREVENTIVE' } : empty()))
   const [prioTouched, setPrioTouched] = useState(false)
   const [errs, setErrs] = useState({ titre: '', machine: '' })
   const [err, setErr] = useState('')

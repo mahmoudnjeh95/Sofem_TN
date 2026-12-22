@@ -109,7 +109,7 @@ export function Sidebar({ role, mobile = false }: { role: string; mobile?: boole
 
   return (
     <nav
-      aria-label="Menu"
+      aria-label={t('nav.mainMenu')}
       data-collapsed={collapsed}
       className={`relative flex h-full shrink-0 flex-col overflow-y-auto border-e border-line bg-surface ${collapsed ? 'w-16' : 'w-64'}`}
     >

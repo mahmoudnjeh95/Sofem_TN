@@ -130,10 +130,15 @@ function messageOf(body: any, fallback: string): string {
   return fallback
 }
 
-function expire() {
-  clearSession()
+/** Remember the current page, so that signing in again comes back to it. */
+export function rememberPage() {
   const here = window.location.pathname.replace(/^\/app/, '') + window.location.search
   if (!here.startsWith('/login')) sessionStorage.setItem('sofem-return-to', here || '/')
+}
+
+function expire() {
+  clearSession()
+  rememberPage()
   listeners.forEach((l) => l())
 }
 

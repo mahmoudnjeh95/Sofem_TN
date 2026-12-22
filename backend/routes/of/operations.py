@@ -161,6 +161,11 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
         fields.append("machine_id=%s"); params.append(data.machine_id)
     if data.notes         is not None: fields.append("notes=%s");         params.append(data.notes)
     if data.duree_reelle  is not None: fields.append("duree_reelle=%s");  params.append(data.duree_reelle)
+    if data.quantite_rebut is not None:
+        of_qty = (q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True) or {}).get("quantite")
+        if of_qty is not None and data.quantite_rebut > float(of_qty):
+            raise HTTPException(400, "Les pièces rebutées dépassent la quantité de l'OF")
+        fields.append("quantite_rebut=%s"); params.append(data.quantite_rebut)
 
     if data.statut is not None:
         fields.append("statut=%s"); params.append(data.statut)
@@ -217,7 +222,7 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
 
     # ── Audit trail: record field-level before/after on the OF history ──────
     try:
-        _LOG_FIELDS = ["statut", "duree_reelle", "mode_calcul_mo",
+        _LOG_FIELDS = ["statut", "duree_reelle", "quantite_rebut", "mode_calcul_mo",
                        "montant_mo_pcs", "montant_mo_heure", "nom", "machine_id", "notes"]
         after_op = serialize(_get_op(db, of_id, op_id))
         before_subset = {f: before_op.get(f) for f in _LOG_FIELDS}

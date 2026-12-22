@@ -37,15 +37,15 @@ const savedSize = (id: string): number | undefined => {
   try { return JSON.parse(localStorage.getItem('sofem-table:' + id) ?? '{}').pageSize } catch { return undefined }
 }
 
-type TableOpts = { pageSize?: number; sortable?: string[]; defaultSort?: ServerSort }
+type TableOpts = { pageSize?: number; sortable?: string[]; defaultSort?: ServerSort; initialFacets?: Record<string, FacetValue> }
 
 /** State of a server-driven table + the query params it implies. */
-export function useServerTable(id: string, { pageSize = 25, sortable, defaultSort = null }: TableOpts = {}) {
+export function useServerTable(id: string, { pageSize = 25, sortable, defaultSort = null, initialFacets }: TableOpts = {}) {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(() => savedSize(id) ?? pageSize)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<ServerSort>(defaultSort)
-  const [facets, setFacets] = useState<Record<string, FacetValue>>({})
+  const [facets, setFacets] = useState<Record<string, FacetValue>>(() => initialFacets ?? {})
 
   const params = useMemo(() => {
     const p: Record<string, string | number | undefined> = { limit: size, offset: page * size, search: query.trim() || undefined }

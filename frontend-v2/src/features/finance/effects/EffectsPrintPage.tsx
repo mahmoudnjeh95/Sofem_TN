@@ -10,6 +10,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { Field, inputCls } from '../../../components/Field'
 import { DateInput } from '../../../components/DateInput'
+import { useConfirm } from '../../../components/confirmContext'
 
 type TypeEffet = 'CHEQUE' | 'TRAITE'
 type Champ = { x: number; y: number; w: number; visible: boolean; taille?: number }
@@ -183,6 +184,7 @@ export function EffectsPrintPage() {
  *  printer's offset, checked with the calibration sheet. Editing is for administrators. */
 function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
   const { t } = useT()
+  const ask = useConfirm()
   const qc = useQueryClient()
   const [type, setType] = useState<TypeEffet>('CHEQUE')
   const [id, setId] = useState<number | null>(null)
@@ -275,7 +277,7 @@ function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
         </tbody>
       </table></div>
       <div className="mt-4 flex flex-wrap justify-end gap-3">
-        {admin && id && <button type="button" className={`${btn} me-auto text-danger`} disabled={del.isPending} onClick={() => { if (window.confirm(t('eff.layoutDeleteAsk', { nom }))) del.mutate() }}><Trash2 size={16} aria-hidden />{t('eff.layoutDelete')}</button>}
+        {admin && id && <button type="button" className={`${btn} me-auto text-danger`} disabled={del.isPending} onClick={async () => { if (await ask({ message: t('eff.layoutDeleteAsk', { nom }), confirmLabel: t('eff.layoutDelete') })) del.mutate() }}><Trash2 size={16} aria-hidden />{t('eff.layoutDelete')}</button>}
         <button type="button" className={btn} onClick={calibrate}><Grid3x3 size={16} aria-hidden />{t('eff.calibration')}</button>
         {admin && <button type="button" className={primary} disabled={save.isPending || !nom.trim()} onClick={() => { setMsg(null); save.mutate() }}><Save size={16} aria-hidden />{t('common.save')}</button>}
       </div>

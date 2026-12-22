@@ -4,6 +4,7 @@ import { AuthProvider } from '../../auth/AuthProvider'
 import { ThemeProvider } from '../../lib/theme'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { OperatorPage } from './OperatorPage'
+import { enqueue, flushQueue, loadQueue } from './offlineQueue'
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const OFS = [
@@ -196,4 +197,54 @@ test('alerts are worded in the screen language from their values', async () => {
   mockApi({ ...base, 'GET /api/dashboard/operator/5/alerts': { alerts: [{ type: 'SCHEDULE_OVERDUE', severity: 'WARNING', message: 'x', params: { numero: 'OF-0007', hours: 3 } }] } })
   view()
   expect(await screen.findByText('Tâche en retard : OF-0007 (3 h de retard)')).toBeInTheDocument()
+})
+
+test('the next job comes first: startable, then priority, then due date', async () => {
+  const op = (id: number, name: string) => ({ id, of_id: id, ordre: 1, operation_nom: name, statut: 'PENDING', operateur_ids: '5' })
+  const of = (id: number, name: string, priorite: string, date_echeance: string | null) => ({ id, numero: `OF-${id}`, priorite, date_echeance, statut: 'APPROVED', operations: [op(id, name)] })
+  const locked = { ...of(5, 'x', 'URGENT', day(0)), operations: [op(50, 'Avant'), { ...op(51, 'Bloquée'), of_id: 5, ordre: 2 }] }
+  mockApi({ ...base, 'GET /api/of': [of(1, 'Normale tard', 'NORMAL', day(9)), of(2, 'Sans date', 'NORMAL', null), of(3, 'Normale bientôt', 'NORMAL', day(2)), locked, of(4, 'Haute', 'HAUTE', day(20))] })
+  view()
+  await screen.findByText('Bloquée')
+  expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Avant', 'Haute', 'Normale bientôt', 'Normale tard', 'Sans date', 'Bloquée'])
+})
+test('rejected parts are noted and open a non-conformity already filled in', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/of/7/operations/70': { message: 'ok' } })
+  view()
+  const card = (await screen.findByText('Tournage')).closest('article') as HTMLElement
+  await u.click(within(card).getByRole('button', { name: 'Terminer' }))
+  await u.type(within(card).getByLabelText('Pièces rebutées (laisser vide si aucune)'), '2')
+  await u.click(within(card).getByRole('button', { name: 'Confirmer la fin' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ quantite_rebut: 2 }))
+  expect(screen.getByDisplayValue("2 pièce(s) rebutée(s) à l'opération Tournage")).toBeInTheDocument()
+})
+
+test('the job card prints a work sheet with the operations and materials, without any price', async () => {
+  const u = userEvent.setup()
+  const written: string[] = []
+  const doc = document.implementation.createHTMLDocument('')
+  vi.spyOn(window, 'open').mockReturnValue({ document: doc, focus: () => {}, print: () => written.push(doc.body.textContent ?? '') } as unknown as Window)
+  mockApi({ ...base, 'GET /api/of/7': { numero: 'OF-0007', produit_nom: 'Axe transmission', quantite: 10, operations: [{ ordre: 1, operation_nom: 'Tournage', machine_nom: 'Tour CNC' }], bom: [{ materiau_id: 1, materiau_nom: 'Tôle acier', quantite_requise: 4, unite: 'm²' }] } })
+  view()
+  const card = (await screen.findByText('Tournage')).closest('article') as HTMLElement
+  await u.click(within(card).getByRole('button', { name: /Plan et matières/ }))
+  await u.click(await within(card).findByRole('button', { name: 'Imprimer la fiche' }))
+  expect(written).toHaveLength(1)
+  expect(written[0]).toContain('Fiche de travail OF-0007')
+  expect(written[0]).toContain('1. Tournage (Tour CNC)')
+  expect(written[0]).toContain('- Tôle acier : 4 m²')
+  expect(written[0]).not.toMatch(/TND|prix/i)
+})
+
+test('an action queued by one operator is neither sent nor dropped when a colleague signs in', async () => {
+  enqueue({ path: '/api/of/7/operations/71', method: 'PUT', body: { statut: 'IN_PROGRESS' } })
+  localStorage.setItem('operateur_id', '9')
+  const sent: string[] = []
+  expect(await flushQueue(async (q) => { sent.push(q.path) })).toMatchObject({ sent: 0, left: 0 })
+  expect(sent).toEqual([])
+  localStorage.setItem('operateur_id', '5')
+  expect(loadQueue()).toHaveLength(1)
+  expect(await flushQueue(async (q) => { sent.push(q.path) })).toMatchObject({ sent: 1, left: 0 })
+  expect(loadQueue()).toHaveLength(0)
 })

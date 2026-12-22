@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
@@ -33,18 +33,18 @@ export function BRDetailPage() {
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
-  const hydrated = useRef<number | null>(null)
+  const [filled, setFilled] = useState<number | null>(null)
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
 
-  useEffect(() => {
-    if (!br || hydrated.current === br.id) return
-    hydrated.current = br.id
+  // Filled during render, not in an effect: the table must never be drawn with empty quantities first.
+  if (br && filled !== br.id) {
+    setFilled(br.id)
     setSt(br.lignes.map((l) => {
       const wac = Number(l.prix_wac) || 0
       const own = Number(l.prix_unitaire) || 0
       return { qty: Number(l.quantite_commandee), price: own > 0 ? own : wac > 0 ? wac : undefined, priceAuto: own <= 0 && wac > 0, lot: '', expiry: '' }
     }))
-  }, [br])
+  }
 
   if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
   if (error && !(error instanceof ApiError && error.status === 404)) return <QueryError error={error} onRetry={() => refetch()} />
@@ -63,7 +63,7 @@ export function BRDetailPage() {
           { id: 'qty', header: t('gr.received'), kind: 'number', align: 'right', width: 'w-32', ariaLabel: t('gr.received'), value: (r) => r.qty },
           { id: 'price', header: t('gr.price'), kind: 'number', align: 'right', width: 'w-36', ariaLabel: t('gr.price'), value: (r) => r.price },
           { id: 'lot', header: t('gr.lot'), kind: 'text', width: 'w-36', ariaLabel: t('gr.lot'), value: (r) => r.lot },
-          { id: 'expiry', header: t('gr.expiry'), kind: 'text', width: 'w-36', ariaLabel: t('gr.expiry'), placeholder: t('gr.expiryPlaceholder'), value: (r) => r.expiry },
+          { id: 'expiry', header: t('gr.expiry'), kind: 'date', width: 'w-40', ariaLabel: t('gr.expiry'), value: (r) => r.expiry },
         ] as GridCol<Row>[])
       : ([
           { id: 'recu', header: t('gr.received'), kind: 'readonly', align: 'right', width: 'w-32', value: (r) => r.quantite_recue },
@@ -75,7 +75,9 @@ export function BRDetailPage() {
     setErr(''); setMsg('')
     const chosen = rows.filter((r) => (r.qty ?? 0) > 0)
     if (chosen.length === 0) return setErr(t('gr.needQty'))
-    const badDate = chosen.find((r) => r.expiry.trim() && !DATE.test(r.expiry.trim()))
+    // A date that could not be read never reaches the rows: look at the fields themselves.
+    const unreadable = [...document.querySelectorAll<HTMLInputElement>('[data-cell$=":expiry"][aria-invalid="true"]')].map((el) => rows[Number(el.dataset.cell!.split(':')[0])])[0]
+    const badDate = unreadable ?? chosen.find((r) => r.expiry.trim() && !DATE.test(r.expiry.trim()))
     if (badDate) return setErr(t('gr.badExpiry', { name: badDate.description }))
     const noPrice = chosen.find((r) => !(r.price != null && r.price > 0))
     if (noPrice) return setErr(t('gr.needPrice', { name: noPrice.description }))
@@ -95,7 +97,10 @@ export function BRDetailPage() {
   return (
     <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/receipts', label: t('nav.i.receipts') }} title={`${t('doc.receipt')} ${br.numero}`} subtitle={br.fournisseur}
-        actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/br/${id}/pdf`, { title: `${t('doc.receipt')} ${br.numero}` }))}><FileDown size={16} aria-hidden />{t('gr.pdf')}</button>} />
+        actions={<>
+          {br.posted_to_stock && br.fournisseur_id != null && <Link to={`/purchasing/invoices/new?supplier=${br.fournisseur_id}`} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">{t('gr.invoice')}</Link>}
+          <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/br/${id}/pdf`, { title: `${t('doc.receipt')} ${br.numero}` }))}><FileDown size={16} aria-hidden />{t('gr.pdf')}</button>
+        </>} />
       <PurchaseFlow kind="br" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="br" value={br.statut} />

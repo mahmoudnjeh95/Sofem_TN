@@ -150,10 +150,16 @@ export function SalairesTab() {
       return val(s, id) ?? ''
     } })
   const ro = (id: string, header: string, render: (s: Salaire) => React.ReactNode, width = 'w-28'): GridCol<Salaire> => ({ id, header, kind: 'readonly', width, align: 'right', value: () => '', render })
+  const presence = useQuery({ queryKey: ['paie', 'presence', periode], queryFn: () => api<Record<string, { jours: number; heures: number; non_clos: number }>>('/api/paie/presence', { params: { periode } }), retry: false })
   const cols: GridCol<Salaire>[] = [
     { id: 'emp', header: t('pay.col.employee'), kind: 'readonly', width: 'w-44', value: (s) => s.employe_nom, render: (s) => <span className="truncate text-fg" title={`${s.matricule} · ${s.employe_nom}`}>{s.employe_nom}<span className="ms-1 text-xs text-muted">{s.matricule}</span></span> },
     { id: 'statut', header: t('pay.col.status'), kind: 'readonly', width: 'w-28', value: (s) => s.statut, render: (s) => <StatusBadge kind="pay" value={s.statut} /> },
     // the base salary is the contract: only a chief edits it here (the server refuses it for FINANCE)
+    ro('presence', t('pay.col.presence'), (s) => {
+      const p = presence.data?.[String(s.employe_id)]
+      if (!p) return <span className="text-muted">—</span>
+      return <span className="text-xs" title={t('pay.presenceHint')}>{t('pay.presence', { days: p.jours, hours: p.heures })}{p.non_clos > 0 && <span className="block text-warning">{t('pay.presenceOpen', { n: p.non_clos })}</span>}</span>
+    }),
     chief ? num('salaire_base', t('pay.col.base')) : ro('salaire_base', t('pay.col.base'), (s) => $(Number(s.salaire_base ?? 0))), num('hs_heures', t('pay.col.otHours')), num('heures_sup', t('pay.col.ot')), num('primes', t('pay.col.bonus')), num('indemnites', t('pay.col.allow')), num('absences', t('pay.col.absence')),
     ro('brut', t('pay.col.brut'), (s) => { const c = calc(s); return c.ok ? $(c.brut) : '—' }),
     ro('cnss', t('pay.col.cnss'), (s) => { const c = calc(s); return c.ok ? $(c.cnss_salarie) : '—' }),

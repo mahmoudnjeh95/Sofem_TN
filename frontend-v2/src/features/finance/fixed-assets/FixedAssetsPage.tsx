@@ -10,6 +10,7 @@ import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { api, getSession } from '../../../lib/api'
 import { fmtDate, money } from '../../../lib/format'
+import { DateInput } from '../../../components/DateInput'
 
 export type Immo = {
   id: number; code: string; designation: string; categorie: string; compte_comptable: string; compte_amortissement: string
@@ -139,8 +140,8 @@ function AssetForm({ cats, onDone, onCancel }: { cats: Cat[]; onDone: (code: str
         <Field label={t('fa.category')} htmlFor="fa-cat"><SmartSelect id="fa-cat" options={cats.map((c) => ({ value: c.code, label: t(`fa.cat.${c.code}`) }))} value={f.categorie} onChange={(v) => v !== null && set('categorie', String(v))} /></Field>
         <Field label={t('fa.account')} htmlFor="fa-compte"><input id="fa-compte" inputMode="numeric" placeholder={cat?.compte} value={f.compte} onChange={(e) => set('compte', e.target.value.replace(/\D/g, ''))} className={`${inputCls} num`} /></Field>
         <Field label={t('fa.rate')} htmlFor="fa-taux"><input id="fa-taux" inputMode="decimal" placeholder={cat ? `${cat.taux}` : ''} value={f.taux} onChange={(e) => set('taux', e.target.value)} className={`${inputCls} num`} /></Field>
-        <Field label={t('fa.acquired')} htmlFor="fa-acq"><input id="fa-acq" type="date" required value={f.date_acquisition} onChange={(e) => set('date_acquisition', e.target.value)} className={inputCls} /></Field>
-        <Field label={t('fa.inService')} htmlFor="fa-mes"><input id="fa-mes" type="date" value={f.date_mise_service} onChange={(e) => set('date_mise_service', e.target.value)} className={inputCls} /></Field>
+        <Field label={t('fa.acquired')} htmlFor="fa-acq"><DateInput id="fa-acq" required value={f.date_acquisition} onChange={(e) => set('date_acquisition', e.target.value)} className={inputCls} /></Field>
+        <Field label={t('fa.inService')} htmlFor="fa-mes"><DateInput id="fa-mes" value={f.date_mise_service} onChange={(e) => set('date_mise_service', e.target.value)} className={inputCls} /></Field>
         <Field label={t('fa.invoiceRef')} htmlFor="fa-ref"><input id="fa-ref" value={f.reference} onChange={(e) => set('reference', e.target.value)} className={inputCls} /></Field>
         <Field label={t('fa.valueHt')} htmlFor="fa-ht"><input id="fa-ht" required inputMode="decimal" value={f.ht} onChange={(e) => set('ht', e.target.value)} className={`${inputCls} num`} /></Field>
         <Field label={t('fa.vat')} htmlFor="fa-tva"><input id="fa-tva" inputMode="decimal" value={f.tva} onChange={(e) => set('tva', e.target.value)} className={`${inputCls} num`} /></Field>
@@ -207,7 +208,7 @@ function AssetDetail({ id, chief, onChanged }: { id: number; chief: boolean; onC
             <div className="space-y-3 rounded-xl border border-accent p-4">
               <p className="font-medium">{t(`fa.ask.${mode}`)}</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                {mode !== 'ANNULATION' && <Field label={t('fa.exitDate')} htmlFor="fa-ds"><input id="fa-ds" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>}
+                {mode !== 'ANNULATION' && <Field label={t('fa.exitDate')} htmlFor="fa-ds"><DateInput id="fa-ds" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>}
                 {mode === 'CESSION' && <Field label={t('fa.price')} htmlFor="fa-prix"><input id="fa-prix" inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} className={`${inputCls} num`} /></Field>}
                 <Field label={t('fa.reason')} htmlFor="fa-motif"><input id="fa-motif" value={motif} onChange={(e) => setMotif(e.target.value)} className={inputCls} /></Field>
               </div>

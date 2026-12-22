@@ -53,7 +53,7 @@ export function FADetailPage() {
         </dl>
       </section>
       <FAMatch id={id} fmt={fmt} />
-      {reste > 0.001 && f.statut !== 'ANNULEE' && <p className="mt-4 text-sm text-muted">{t('pinv.payHint')}</p>}
+      {reste > 0.001 && f.statut !== 'ANNULEE' && (f.fournisseur_id != null ? <p className="mt-4"><Link to={`/purchasing/payments?supplier=${f.fournisseur_id}`} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">{t('pinv.pay')}</Link></p> : <p className="mt-4 text-sm text-muted">{t('pinv.payHint')}</p>)}
       <FAHistory id={id} fmt={fmt} />
     </div>
   )

@@ -3,6 +3,7 @@ import { ChevronDown, KeyRound, LogOut, Menu, Moon, Search, ShieldCheck, Sun } f
 import { useState } from 'react'
 import { LogoutConfirm } from '../components/ConfirmLogout'
 import { InstallApp } from '../components/InstallApp'
+import { NotificationBell } from './NotificationBell'
 import { useT, setLang, LANGS, LANG_LABEL } from '../i18n'
 import { useTheme } from '../lib/themeContext'
 
@@ -26,7 +27,8 @@ export function Topbar({ userName, role, onOpenPalette, onLogout, onOpenNav, onC
         <span className="flex-1 truncate">{t('palette.placeholder')}</span>
         <kbd className="hidden rounded border border-line px-1.5 text-xs sm:inline">Ctrl K</kbd>
       </button>
-      <div className="ms-auto flex shrink-0 items-center">
+      <div className="ms-auto flex shrink-0 items-center gap-2">
+        <NotificationBell role={role} />
         <UserMenu userName={userName} role={role} onLogout={onLogout} onChangePassword={onChangePassword} onOpenMfa={onOpenMfa} />
       </div>
     </header>

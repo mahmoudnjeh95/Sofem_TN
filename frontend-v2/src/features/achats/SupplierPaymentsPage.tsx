@@ -13,6 +13,7 @@ import { money, fmtDate, fmtNum } from '../../lib/format'
 import { allocate } from '../creances/receivablesLogic'
 import { useCreatePaiement, useFAList, usePaiement, usePaiements, type FA, type Paiement } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
+import { useSearchParams } from 'react-router-dom'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const EFFETS = ['CHEQUE', 'TRAITE']
@@ -26,10 +27,13 @@ export function SupplierPaymentsPage() {
   const { data, isLoading, error, refetch } = usePaiements()
   const fas = useFAList()
   const create = useCreatePaiement()
-  const [mode, setMode] = useState<'new' | 'view' | null>(null)
+  const [mode, setMode] = useState<'new' | 'view' | null>(() => (Number(new URLSearchParams(window.location.search).get('supplier')) ? 'new' : null))
   const [viewId, setViewId] = useState<number | null>(null)
   const detail = usePaiement(mode === 'view' ? viewId : null)
-  const [supplier, setSupplier] = useState<number | null>(null)
+  // "Pay this invoice" arrives with the supplier chosen and the new payment open.
+  const [params] = useSearchParams()
+  const preset = Number(params.get('supplier')) || null
+  const [supplier, setSupplier] = useState<number | null>(preset)
   const [date, setDate] = useState(isoToday())
   const [lines, setLines] = useState<Line[]>([newLine()])
   const [locked, setLocked] = useState<Record<number, number>>({})
@@ -80,7 +84,7 @@ export function SupplierPaymentsPage() {
     { id: 'montant', header: t('spay.amount'), kind: 'number', align: 'right', width: 'w-32', ariaLabel: t('spay.amount'), value: (l) => l.montant },
     { id: 'reference', header: t('spay.reference'), kind: 'text', ariaLabel: t('spay.reference'), value: (l) => l.reference },
     { id: 'banque', header: t('spay.bank'), kind: 'text', width: 'w-36', ariaLabel: t('spay.bank'), value: (l) => l.banque },
-    { id: 'echeance', header: t('spay.dueDate'), kind: 'text', width: 'w-40', ariaLabel: t('spay.dueDate'), value: (l) => l.echeance },
+    { id: 'echeance', header: t('spay.dueDate'), kind: 'date', width: 'w-40', ariaLabel: t('spay.dueDate'), value: (l) => l.echeance },
   ]
   const allocCols: GridCol<FA>[] = [
     { id: 'numero', header: t('spay.invoice'), kind: 'readonly', value: (f) => f.numero, render: (f) => <span className="num font-medium text-fg">{f.fa_numero ?? f.numero}</span> },

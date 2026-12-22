@@ -906,6 +906,9 @@ def qa_fix_checks():
         check("validating it moves stock for the article only (1 movement), not for the service",
               r.status_code == 200 and db_one("select count(*) from mouvements_stock") == before_mv + 1
               and float(db_one("select stock_actuel from materiaux where id=%s", (pr_s,))) == 8.0, f"{r.status_code} {r.text[:160]}")
+        mine = c.get("/api/materiaux/mouvements", headers=H, params={"materiau_id": pr_s, "limit": 100}).json()
+        check("the material sheet history lists that item only",
+              len(mine) >= 1 and all(m["materiau_id"] == pr_s for m in mine), str(mine)[:160])
         r = c.post("/api/factures/from-bls", headers=H, json={"bl_ids": [blsv]})
         check("the invoice carries the service line", r.status_code == 201
               and db_one("select count(*) from facture_lignes where facture_id=%s and designation='Transport'", (r.json().get("id"),)) == 1, r.text[:160])
@@ -966,6 +969,110 @@ def qa_fix_checks():
             ra = c.get(url, headers=H)
             check(f"{label} PDF: refused to an operator (403), allowed to an admin", ro.status_code == 403 and ra.status_code == 200,
                   f"op={ro.status_code} admin={ra.status_code}")
+        # e-mailing a quote / invoice: told at once when mail is not set up, queued when it is
+        inv = r.json().get("id")
+        import os as _os
+        for label, url in (("quote", f"/api/devis/{dsv}/email"), ("invoice", f"/api/factures/{inv}/email")):
+            if label == "invoice" and db_one("select statut from factures where id=%s", (inv,)) in ("BROUILLON", "ANNULE", "ANNULEE"):
+                rd = c.post(url, headers=H, json={"to": "client@exemple.tn"})
+                check("an invoice that is not issued cannot be e-mailed", rd.status_code == 400, rd.text[:120])
+                continue
+            saved = {k: _os.environ.pop(k, None) for k in ("SMTP_USER", "SMTP_PASS")}
+            rn = c.post(url, headers=H, json={"to": "client@exemple.tn"})
+            _os.environ.update({"SMTP_USER": "u", "SMTP_PASS": "p"})
+            ry = c.post(url, headers=H, json={"to": "client@exemple.tn"})
+            cx = psycopg2.connect(uri); cx.autocommit = True
+            cx.cursor().execute("DELETE FROM jobs WHERE type='email'")   # nothing to really send from a test
+            cx.close()
+            ro = c.post(url, headers=HO, json={"to": "client@exemple.tn"})
+            for k, v in saved.items():
+                _os.environ.pop(k, None) if v is None else _os.environ.__setitem__(k, v)
+            check(f"{label} e-mail: refused without SMTP (400), queued with it, never for an operator",
+                  rn.status_code == 400 and ry.status_code == 200 and ry.json().get("queued") and ro.status_code == 403,
+                  f"{rn.status_code} {ry.status_code} {ry.text[:120]} {ro.status_code}")
+        # a recurring charge not yet generated this month shows as a notification, and goes once generated
+        from datetime import datetime as _dt
+        cat = db_one("select id from categories_charges where actif limit 1")
+        if cat:
+            rr = c.post("/api/charges/recurrentes", headers=H, json={"libelle": "Loyer test", "categorie_id": cat, "montant_ht": 100})
+            due = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "charges"]
+            c.post("/api/charges/recurrentes/generer", headers=H, json={"mois": _dt.now().strftime("%Y-%m")})
+            left = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "charges"]
+            check("recurring charges to generate are notified until generated", rr.status_code == 201 and len(due) == 1 and not left,
+                  f"{rr.status_code} {rr.text[:100]} {due} {left}")
+        # reports over a chosen period
+        for url in ("/api/rapports/production-mensuelle", "/api/rapports/operateurs"):
+            rp = c.get(url, headers=H, params={"du": "2000-01-01", "au": "2000-01-31"})
+            rb = c.get(url, headers=H, params={"du": "2000-02-01", "au": "2000-01-31"})
+            check(f"{url} accepts a period and refuses a reversed one", rp.status_code == 200 and rb.status_code == 400
+                  and all(not x.get("total_ops") for x in rp.json()), f"{rp.status_code} {rp.text[:100]} {rb.status_code}")
+        # a payment reminder by e-mail is sent and recorded in one call
+        cid = db_one("select id from clients order by id limit 1")
+        before = db_one("select count(*) from relances where client_id=%s", (cid,))
+        body = {"client_id": cid, "niveau": 2, "to": "client@exemple.tn", "subject": "Relance", "message": "Bonjour"}
+        saved = {k: _os.environ.get(k) for k in ("SMTP_USER", "SMTP_PASS")}
+        _os.environ.update({"SMTP_USER": "u", "SMTP_PASS": "p"})
+        re_ok = c.post("/api/creances/relance/email", headers=H, json=body)
+        re_bad = c.post("/api/creances/relance/email", headers=H, json={**body, "to": "nope"})
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("DELETE FROM jobs WHERE type='email'")
+        cx.close()
+        for k, v in saved.items():
+            _os.environ.pop(k, None) if v is None else _os.environ.__setitem__(k, v)
+        check("reminder e-mail is queued and recorded; a bad address records nothing",
+              re_ok.status_code == 201 and re_bad.status_code == 400
+              and db_one("select count(*) from relances where client_id=%s", (cid,)) == before + 1,
+              f"{re_ok.status_code} {re_ok.text[:120]} {re_bad.status_code}")
+        # attendance: the operator who never signed in is listed, and a forgotten end of shift can be fixed
+        uid = db_one("select id from users where username='oppdf'")
+        day = c.get("/api/shifts/attendance", headers=H, params={"target_date": "2000-01-03"}).json()
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO shifts (user_id, date, start_time) VALUES (%s, '2000-01-03', '2000-01-03 07:00+01')", (uid,))
+        cx.close()
+        sid = db_one("select id from shifts where user_id=%s and date='2000-01-03'", (uid,))
+        early = c.put(f"/api/shifts/{sid}/end", headers=H, json={"time": "06:00"})
+        fixed = c.put(f"/api/shifts/{sid}/end", headers=H, json={"time": "16:30"})
+        back = [x for x in c.get("/api/shifts/attendance", headers=H, params={"target_date": "2000-01-03"}).json() if x["user_id"] == uid]
+        check("attendance lists absentees; end of shift can be fixed, never before the start",
+              any(x["user_id"] == uid and x["id"] is None for x in day) and early.status_code == 400
+              and fixed.status_code == 200 and back and abs(float(back[0]["hours_worked"]) - 9.5) < 0.01,
+              f"{early.status_code} {fixed.status_code} {fixed.text[:100]} {back}")
+        # a fixed-term contract about to end is notified
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO employes (matricule, nom, salaire_base, type_contrat, date_fin_contrat) VALUES ('CDD-T','Cdd',1000,'CDD', CURRENT_DATE + 10)")
+        ct = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "contrats"]
+        cx.cursor().execute("DELETE FROM employes WHERE matricule='CDD-T'")
+        cx.close()
+        check("a contract ending within 30 days is notified", len(ct) == 1 and ct[0]["params"]["n"] >= 1, str(ct))
+        # rejected parts are stored on the operation, and can't exceed the order quantity
+        rq_pid = c.get("/api/produits", headers=H).json()
+        rq_pid = (rq_pid if isinstance(rq_pid, list) else rq_pid["items"])[0]["id"]
+        rof = c.post("/api/of", headers=H, json={"produit_id": rq_pid, "quantite": 5, "date_echeance": "2030-01-31",
+                     "operations": [{"operation_nom": "Tournage"}]}).json()["id"]
+        rop = c.get(f"/api/of/{rof}", headers=H).json()["operations"][0]["id"]
+        too_many = c.put(f"/api/of/{rof}/operations/{rop}", headers=H, json={"quantite_rebut": 6})
+        ok = c.put(f"/api/of/{rof}/operations/{rop}", headers=H, json={"quantite_rebut": 2})
+        kept = c.get(f"/api/of/{rof}", headers=H).json()["operations"][0].get("quantite_rebut")
+        check("rejected parts are saved and bounded by the order quantity",
+              too_many.status_code == 400 and ok.status_code == 200 and float(kept or 0) == 2,
+              f"{too_many.status_code} {ok.status_code} {ok.text[:100]} {kept}")
+        # operators read the sign-out delay and nothing else; payroll staff see attendance per employee
+        cx = psycopg2.connect(uri); cx.autocommit = True; cur = cx.cursor()
+        cur.execute("INSERT INTO operateurs (nom, prenom) VALUES ('Presence','Test') RETURNING id"); opid = cur.fetchone()[0]
+        cur.execute("INSERT INTO users (username,nom,prenom,role,actif,operateur_id,password_hash) VALUES ('presence.test','Presence','Test','OPERATOR',TRUE,%s,'x') RETURNING id", (opid,)); uid = cur.fetchone()[0]
+        cur.execute("INSERT INTO employes (matricule, nom, salaire_base, operateur_id) VALUES ('PRS-T','Presence',1000,%s) RETURNING id", (opid,)); eid = cur.fetchone()[0]
+        cur.execute("INSERT INTO shifts (user_id, date, start_time, end_time, last_ping) VALUES (%s,'2030-03-04','2030-03-04 08:00','2030-03-04 16:30','2030-03-04 16:30'), (%s,'2030-03-05','2030-03-05 08:00',NULL,'2030-03-05 09:00')", (uid, uid))
+        pr = c.get("/api/paie/presence?periode=2030-03", headers=H).json().get(str(eid))
+        cur.execute("DELETE FROM shifts WHERE user_id=%s", (uid,)); cur.execute("DELETE FROM employes WHERE id=%s", (eid,))
+        cur.execute("DELETE FROM users WHERE id=%s", (uid,)); cur.execute("DELETE FROM operateurs WHERE id=%s", (opid,)); cx.close()
+        check("payroll sees attendance per employee, unclosed shifts counted apart",
+              pr == {"jours": 2, "heures": 8.5, "non_clos": 1}, str(pr))
+        ss = c.get("/api/settings/session", headers=H)
+        check("the sign-out delay has its own minimal endpoint", ss.status_code == 200 and list(ss.json()) == ["session_timeout_min"], ss.text[:100])
+        # a slot with no work order (maintenance, delivery...) can be planned
+        rp = c.post("/api/planning", headers=H, json={"type": "MAINTENANCE", "titre": "Graissage", "priorite": "NORMALE",
+                    "statut": "PLANIFIE", "date_debut": "2030-01-02T08:00", "date_fin": "2030-01-02T12:00"})
+        check("a planning slot without a work order is accepted", rp.status_code == 201, f"{rp.status_code} {rp.text[:120]}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE

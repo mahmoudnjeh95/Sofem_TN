@@ -1,3 +1,5 @@
+import { fmtDate } from '../../lib/format'
+
 const r3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000
 
 export type AllocRow = { id: number; reste: number }
@@ -28,4 +30,30 @@ export function allocate(montant: number, rows: AllocRow[], locked: Record<numbe
 export function promiseState(date: string | null | undefined, today: string): 'none' | 'upcoming' | 'broken' {
   if (!date) return 'none'
   return date < today ? 'broken' : 'upcoming'
+}
+
+/** What can still be claimed or allocated: the balance minus cheques/bills already received and not yet cashed. */
+export const available = (f: { reste: number; en_attente?: number | null }) => Math.max(0, r3(Number(f.reste) - Number(f.en_attente ?? 0)))
+
+type Claimable = { numero: string; reste: number; en_attente?: number | null; jours_retard: number; date_echeance?: string | null }
+/** The ready-made reminder of a level. Only what is overdue is claimed; with nothing overdue yet (a courtesy call) every open invoice is listed. */
+export function reminderLetter(t: (key: string) => string, niveau: number, factures: Claimable[], fmt: (n: number) => string): { due: number; text: string } {
+  const owed = factures.filter((f) => available(f) > 0.001)
+  const late = owed.filter((f) => f.jours_retard > 0)
+  const listed = late.length ? late : owed
+  const due = r3(listed.reduce((a, f) => a + available(f), 0))
+  const text = [
+    t('receivables.mail.hello'), '', t(`receivables.mail.level${niveau}`), '',
+    ...listed.map((f) => `- ${f.numero} : ${fmt(available(f))}${f.date_echeance ? ` (${t('receivables.dueDate')} ${fmtDate(f.date_echeance)})` : ''}`),
+    '', `${t('receivables.totalDue')} : ${fmt(due)}`, '', t('receivables.mail.bye'),
+  ].join('\n')
+  return { due, text }
+}
+
+/** Who a batch reminder leaves out, and why (null = send). Level 4 (formal notice) is always sent one by one. */
+export function batchSkip(row: { niveau_relance: number; derniere_relance_date?: string | null; promesse_date?: string | null }, today: string): 'notLate' | 'formal' | 'today' | 'promise' | null {
+  if (row.niveau_relance < 1) return 'notLate'
+  if (row.niveau_relance >= 4) return 'formal'
+  if (String(row.derniere_relance_date ?? '').slice(0, 10) === today) return 'today'
+  return promiseState(row.promesse_date, today) === 'upcoming' ? 'promise' : null
 }

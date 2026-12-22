@@ -9,7 +9,7 @@ export function AutoBadge() {
 
 /** Label + control. A native input / select / textarea child is linked to its label automatically (id) and, with `error`
  *  or `hint`, to its message (aria-describedby / aria-invalid); custom controls keep using `htmlFor`. */
-export function Field({ label, htmlFor, children, className, error, hint }: { label: string; htmlFor?: string; children: ReactNode; className?: string; error?: string; hint?: string }) {
+export function Field({ label, htmlFor, children, className, error, hint, required }: { label: string; required?: boolean; htmlFor?: string; children: ReactNode; className?: string; error?: string; hint?: string }) {
   const uid = useId()
   const msgId = `${uid}-msg`
   const native = isValidElement(children) && typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)
@@ -21,11 +21,12 @@ export function Field({ label, htmlFor, children, className, error, hint }: { la
         id,
         ...(message ? { 'aria-describedby': [child.props['aria-describedby'], msgId].filter(Boolean).join(' ') } : {}),
         ...(error ? { 'aria-invalid': true } : {}),
+        ...(required ? { 'aria-required': true } : {}),
       })
     : children
   return (
     <div className={className}>
-      <label htmlFor={native || htmlFor ? id : undefined} className="mb-1 block text-sm font-medium text-muted">{label}</label>
+      <label htmlFor={native || htmlFor ? id : undefined} className={`mb-1 block text-sm font-medium text-muted ${required ? "after:text-danger after:content-['_*']" : ''}`}>{label}</label>
       {control}
       {message && <p id={msgId} role={error ? 'alert' : undefined} className={`mt-1 text-sm ${error ? 'text-danger' : 'text-muted'}`}>{message}</p>}
     </div>

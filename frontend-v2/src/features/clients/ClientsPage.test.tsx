@@ -79,7 +79,7 @@ test('editing prefills the form and sends a PUT with the changes', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ 'GET /api/clients': CLIENTS, 'GET /api/clients/5': DETAIL5, 'PUT /api/clients/5': { ok: true } })
   renderWithProviders(<ClientsPage />)
-  await u.click(await screen.findByText('Delta Mécanique'))
+  await u.click(await screen.findByRole('button', { name: 'Modifier Delta Mécanique' }))
   expect(await screen.findByLabelText('Nom')).toHaveValue('Delta Mécanique')
   expect(calls.some((c) => c.method === 'GET' && c.path === '/api/clients/5')).toBe(true)   // the form loads the full record
   expect(screen.getByLabelText('Notes')).toHaveValue('Paie à 30 jours fin de mois')        // a field the list no longer carries
@@ -94,7 +94,7 @@ test('deactivating asks for confirmation and surfaces the server message', async
   const u = userEvent.setup()
   const calls = mockApi({ 'GET /api/clients': CLIENTS, 'GET /api/clients/5': DETAIL5, 'DELETE /api/clients/5': () => fail(400, 'Client lié à 2 OFs actifs — impossible de désactiver') })
   renderWithProviders(<ClientsPage />)
-  await u.click(await screen.findByText('Delta Mécanique'))
+  await u.click(await screen.findByRole('button', { name: 'Modifier Delta Mécanique' }))
   await u.click(await screen.findByRole('button', { name: 'Désactiver' }))
   expect(screen.getByText('Désactiver ce client ? Il disparaîtra des listes.')).toBeInTheDocument()
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)

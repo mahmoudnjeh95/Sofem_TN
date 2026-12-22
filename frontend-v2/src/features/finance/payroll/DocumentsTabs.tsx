@@ -15,6 +15,7 @@ import {
   type Attestation, type OrdreVirement, type Rejet,
 } from './api'
 import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
+import { useSearchParams } from 'react-router-dom'
 
 const linkBtn = 'rounded px-2 py-1 text-sm text-accent hover:bg-accent-bg disabled:opacity-40'
 
@@ -149,7 +150,9 @@ export function AttestationsTab() {
   const emps = useEmployes()
   const { data, isLoading, error, refetch } = useAttestations()
   const [type, setType] = useState<string>('ATTESTATION_TRAVAIL')
-  const [emp, setEmp] = useState<number | null>(null)
+  // "Work certificate" on an employee sheet arrives here with the person chosen.
+  const [params] = useSearchParams()
+  const [emp, setEmp] = useState<number | null>(() => Number(params.get('employe')) || null)
   const [objet, setObjet] = useState('')
   const [contrat, setContrat] = useState(false)
   const [mode, setMode] = useState('MOYENNE')

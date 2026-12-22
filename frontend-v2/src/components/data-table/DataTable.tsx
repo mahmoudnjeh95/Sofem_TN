@@ -24,6 +24,8 @@ type Props<T> = {
   actions?: ReactNode
   /** What to say (and offer) when there are no rows at all: e.g. "No quotes yet" + a "New quote" button. */
   empty?: { text?: string; action?: ReactNode }
+  /** Filters already chosen on arrival (a link from the dashboard); the user clears them like any other. */
+  initialFacets?: Record<string, string>
   /** Server mode: `rows` is one page; paging, search, facets and sort are delegated to the API. Default: client mode. */
   serverPaging?: ServerPaging
 }
@@ -38,11 +40,11 @@ const load = (id: string): Saved => {
   }
 }
 
-export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, exportName, actions, empty, serverPaging: sp }: Props<T>) {
+export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, initialFacets, exportName, actions, empty, serverPaging: sp }: Props<T>) {
   const { t } = useT()
   const [saved, setSaved] = useState<Saved>(() => load(id))
   const [clientQuery, setClientQuery] = useState('')
-  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>({})
+  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>(() => initialFacets ?? {})
   const [clientPage, setPage] = useState(0)
   // Server mode: the box is typed into freely and the API is asked once typing pauses.
   const [text, setText] = useState(sp?.query ?? '')
@@ -59,6 +61,14 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
   const selected = sp ? (sp.facets ?? NO_FACETS) : clientSelected
   const sort = sp ? (sp.sort ?? null) : (saved.sort ?? null)
   const [chooser, setChooser] = useState(false)
+  // A click anywhere else closes the column list, like every other menu.
+  const chooserRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!chooser) return
+    const away = (e: PointerEvent) => { if (!chooserRef.current?.contains(e.target as Node)) setChooser(false) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [chooser])
   // Phones get one card per row instead of a table that scrolls sideways.
   const phone = usePhone()
 
@@ -129,7 +139,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
             <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => (sp ? sp.onFacet?.(f.id, v) : setSelected((s) => ({ ...s, [f.id]: v })))} clearable />
           </div>
         ))}
-        <div className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
+        <div ref={chooserRef} className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
           <button type="button" onClick={() => void exportCsv()} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} aria-hidden /></button>
           <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} aria-haspopup="true" aria-controls="table-columns-menu" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>
@@ -158,8 +168,8 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
               {visible.map((c) => {
                 const s = sort?.col === c.id ? sort.dir : null
                 return (
-                  <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-end' : ''}`}>
-                    {!sortable(c) ? c.header : (
+                  <th key={c.id} scope="col" aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined} className={`px-4 py-2.5 font-medium whitespace-nowrap ${c.numeric ? 'text-end' : ''} ${c.id === 'actions' ? 'sticky end-0 bg-surface' : ''}`}>
+                    {c.headerCell ? c.headerCell(slice) : !sortable(c) ? c.header : (
                       <button type="button" onClick={() => toggleSort(c)} className="inline-flex items-center gap-1 hover:text-fg">
                         {c.header}
                         {s === 'asc' && <ArrowUp size={13} aria-hidden />}
@@ -185,7 +195,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
                 <tr key={getRowId(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.target === e.currentTarget && e.key === 'Enter' && onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
                   className={`border-b border-line last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}>
                   {visible.map((c) => (
-                    <td key={c.id} className={`px-4 py-2.5 ${c.numeric ? 'num text-end whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
+                    <td key={c.id} className={`px-4 py-2.5 ${c.id === 'actions' ? 'sticky end-0 bg-surface' : ''} ${c.numeric ? 'num text-end whitespace-nowrap' : isMono(c) ? 'num whitespace-nowrap' : ''}`}>{renderCell(c, r)}</td>
                   ))}
                 </tr>
               ))
@@ -198,7 +208,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 text-sm text-muted">
         <span aria-live="polite">{loading ? t('common.loading') : t('table.count', { n: total })}</span>
         <div className="flex items-center gap-2">
-          <div className="w-24"><SmartSelect ariaLabel="25" options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => { const n = Number(v) || defaultSize; update({ pageSize: n }); sp?.onPageSize(n) }} /></div>
+          <div className="w-24"><SmartSelect ariaLabel={t('table.pageSize')} options={[25, 50, 100].map((n) => ({ value: n, label: String(n) }))} value={size} onChange={(v) => { const n = Number(v) || defaultSize; update({ pageSize: n }); sp?.onPageSize(n) }} /></div>
           <button type="button" aria-label={t('table.prev')} disabled={cur === 0} onClick={() => goPage(cur - 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronLeft size={16} aria-hidden className="rtl:rotate-180" /></button>
           <span>{t('table.page', { p: cur + 1, n: pages })}</span>
           <button type="button" aria-label={t('table.next')} disabled={cur >= pages - 1} onClick={() => goPage(cur + 1)} className="rounded p-1.5 enabled:hover:text-fg disabled:opacity-40"><ChevronRight size={16} aria-hidden className="rtl:rotate-180" /></button>
@@ -249,7 +259,9 @@ function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState 
 }) {
   if (loading) return <ul aria-busy="true" className="divide-y divide-line">{Array.from({ length: 4 }, (_, i) => <li key={i} className="p-4"><div className="skeleton h-12" /></li>)}</ul>
   if (rows.length === 0) return <div className="px-4 py-12">{emptyState}</div>
-  const [head, ...rest] = columns
+  // A tick-box column is not the card's title: it sits beside it.
+  const select = columns.find((c) => c.id === 'select')
+  const [head, ...rest] = columns.filter((c) => c !== select)
   const status = rest.find((c) => c.id === 'statut')
   const others = rest.filter((c) => c !== status)
   return (
@@ -260,7 +272,8 @@ function CardList<T>({ rows, columns, getRowId, onRowClick, loading, emptyState 
             onClick={onRowClick ? () => onRowClick(r) : undefined} onKeyDown={onRowClick ? (e) => e.target === e.currentTarget && e.key === 'Enter' && onRowClick(r) : undefined}
             className={`block px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}>
             <div className="flex items-start justify-between gap-3">
-              <span className={`min-w-0 font-semibold ${head && (isMono(head) || head.numeric) ? 'num' : ''}`}>{head && renderCell(head, r)}</span>
+              {select && <span className="shrink-0">{renderCell(select, r)}</span>}
+              <span className={`min-w-0 flex-1 font-semibold ${head && (isMono(head) || head.numeric) ? 'num' : ''}`}>{head && renderCell(head, r)}</span>
               {status && <span className="shrink-0">{renderCell(status, r)}</span>}
             </div>
             {others.length > 0 && (

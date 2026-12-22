@@ -11,6 +11,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api, getSession, openDocument } from '../../../lib/api'
 import { money, fmtDate } from '../../../lib/format'
+import { DateInput } from '../../../components/DateInput'
 
 type Line = { numero?: string | null; date_facture?: string | null; tiers?: string | null; montant_ht: number; montant_tva: number; montant_ttc: number; source?: string }
 type Depot = { periode: string; statut: string; date_depot: string; reference?: string | null; total_a_payer: number; credit_a_reporter: number; ecart_total: number; ecart_credit: number }
@@ -46,9 +47,11 @@ export function VatPage() {
   const lang = i18n.language?.startsWith('en') ? 'en' : 'fr'
   const role = getSession()?.role ?? ''
   const chief = ['ADMIN', 'MANAGER'].includes(role)
+  // The return is made for a finished month: open on the previous one.
   const [now] = useState(() => new Date())
-  const [year, setYear] = useState(now.getFullYear())
-  const [month, setMonth] = useState(now.getMonth() + 1)
+  const [last] = useState(() => new Date(now.getFullYear(), now.getMonth() - 1, 1))
+  const [year, setYear] = useState(last.getFullYear())
+  const [month, setMonth] = useState(last.getMonth() + 1)
   const [filing, setFiling] = useState(false)
   const [undoing, setUndoing] = useState(false)
   const [ref, setRef] = useState('')
@@ -129,7 +132,7 @@ export function VatPage() {
           <p className="text-sm text-muted">{t('vat.fileWarn')}</p>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t('vat.receipt')} htmlFor="vat-ref"><input id="vat-ref" value={ref} onChange={(e) => setRef(e.target.value)} className={inputCls} /></Field>
-            <Field label={t('vat.fileDate')} htmlFor="vat-date"><input id="vat-date" type="date" value={dateDepot} onChange={(e) => setDateDepot(e.target.value)} className={inputCls} /></Field>
+            <Field label={t('vat.fileDate')} htmlFor="vat-date"><DateInput id="vat-date" value={dateDepot} onChange={(e) => setDateDepot(e.target.value)} className={inputCls} /></Field>
             {d.credit_anterieur_source !== 'DECLARATION' && (
               <Field label={t('vat.previousCredit')} htmlFor="vat-credit"><input id="vat-credit" inputMode="decimal" placeholder="0,000" value={creditAnt} onChange={(e) => setCreditAnt(e.target.value)} className={`${inputCls} num`} /></Field>
             )}

@@ -34,6 +34,14 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
   const [err, setErr] = useState('')
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
 
+  const [recalled, setRecalled] = useState('')
+  /** A known supplier: category, label, VAT and stamp come from their last expense, without overwriting anything typed. */
+  const pickSupplier = (name: string) => {
+    const last = charges.filter((c) => name && c.fournisseur_nom === name && c.statut !== 'REJETEE').sort((a, b) => b.date_charge.localeCompare(a.date_charge) || b.id - a.id)[0]
+    const fill = !!last && f.categorie === null && !f.libelle.trim()
+    setRecalled(fill ? last.numero : '')
+    setF((s) => ({ ...s, fournisseur: name, ...(fill ? { categorie: last.categorie_id, libelle: last.libelle, tva: Number(last.taux_tva), timbre: Number(last.timbre) ? String(Number(last.timbre)) : '' } : {}) }))
+  }
   const categories = useMemo(() => (cats.data ?? []).filter((c) => c.actif || c.id === f.categorie).map((c) => ({ value: c.id, label: c.nom, hint: c.compte_comptable ?? undefined })), [cats.data, f.categorie])
   const suppliers = useMemo(() => optionsFrom(charges.map((c) => c.fournisseur_nom)), [charges])
   const ofs = useMemo(() => (ords.data ?? []).filter((o) => o.statut !== 'CANCELLED').map((o) => ({ value: o.id, label: o.numero, hint: o.produit_nom ?? undefined })), [ords.data])
@@ -92,7 +100,8 @@ export function ExpenseForm({ charges, seuil, canPay, canMachine, onDone }: Prop
         {errs.libelle && <p className="mt-1 text-sm text-danger">{errs.libelle}</p>}
       </Field>
       <Field label={t('exp.form.supplier')} htmlFor="exp-fourn">
-        <SmartSelect id="exp-fourn" options={suppliers} value={f.fournisseur || null} clearable onChange={(v) => set('fournisseur', v === null ? '' : String(v))} onCreate={(x) => set('fournisseur', x)} />
+        <SmartSelect id="exp-fourn" options={suppliers} value={f.fournisseur || null} clearable onChange={(v) => pickSupplier(v === null ? '' : String(v))} onCreate={(x) => set('fournisseur', x)} />
+        {recalled && <p role="status" className="mt-1 text-sm text-muted">{t('exp.form.recalled', { numero: recalled })}</p>}
       </Field>
       <Field label={t('exp.form.piece')} htmlFor="exp-piece">
         <input id="exp-piece" value={f.piece} onChange={(e) => set('piece', e.target.value)} className={inputCls} />

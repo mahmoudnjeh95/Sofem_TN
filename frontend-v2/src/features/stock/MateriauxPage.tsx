@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, ScanLine } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Drawer } from '../../components/Drawer'
@@ -14,11 +15,12 @@ import { money } from '../../lib/format'
 import { ScanCountDrawer } from './ScanCountDrawer'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, useMateriaux, type Materiau } from '../../lib/queries'
+import { MovementHistory } from './MovementHistory'
 
 const FORM_ID = 'mat-form'
 const UNITS = ['pcs', 'kg', 'm', 'm²', 'm³', 'L', 'boîte', 'rouleau']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
-const level = (m: Materiau) => (Number(m.stock_minimum) > 0 && Number(m.stock_actuel) < Number(m.stock_minimum) ? 'LOW' : 'OK')
+const level = (m: Materiau) => (Number(m.stock_actuel) < 0 ? 'NEG' : Number(m.stock_minimum) > 0 && Number(m.stock_actuel) < Number(m.stock_minimum) ? 'LOW' : 'OK')
 type F = { code: string; nom: string; unite: string; stock: string; min: string; fournisseur: string; prix: string; lot: boolean; serial: boolean; valuation: string; rp: string; rq: string }
 const empty = (): F => ({ code: '', nom: '', unite: '', stock: '', min: '', fournisseur: '', prix: '', lot: false, serial: false, valuation: 'WAC', rp: '', rq: '' })
 const fromMat = (m: Materiau & Record<string, unknown>): F => ({
@@ -44,7 +46,7 @@ export function MateriauxPage() {
   const [mvOk, setMvOk] = useState('')
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const current = data?.find((m) => m.id === currentId) ?? null
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['materiaux'] }); qc.invalidateQueries({ queryKey: ['inventory'] }) }
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['movements'] }); qc.invalidateQueries({ queryKey: ['materiaux'] }); qc.invalidateQueries({ queryKey: ['inventory'] }) }
   const save = useMutation({
     mutationFn: () => (currentId
       ? api(`/api/materiaux/${currentId}`, { method: 'PUT', body: { nom: f.nom.trim(), unite: f.unite, stock_minimum: n(f.min), fournisseur: f.fournisseur || null, prix_unitaire: n(f.prix), lot_enabled: f.lot, serial_enabled: f.serial, valuation_method: f.valuation, reorder_point: n(f.rp), reorder_qty: n(f.rq) } })
@@ -65,13 +67,21 @@ export function MateriauxPage() {
     { id: 'unite', header: t('mat.unit'), accessor: (m) => m.unite },
     { id: 'stock', header: t('mat.stock'), numeric: true, accessor: (m) => Number(m.stock_actuel) },
     { id: 'min', header: t('mat.min'), numeric: true, accessor: (m) => Number(m.stock_minimum) },
-    { id: 'niveau', header: t('mat.level'), accessor: (m) => level(m), cell: (m) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${level(m) === 'LOW' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{levelLabel(level(m))}</span> },
+    { id: 'niveau', header: t('mat.level'), accessor: (m) => level(m), cell: (m) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${level(m) !== 'OK' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{levelLabel(level(m))}</span> },
     { id: 'wac', header: t('mat.avgCost'), numeric: true, accessor: (m) => Number(m.prix_wac ?? m.prix_unitaire), cell: (m) => fmt(m.prix_wac ?? m.prix_unitaire) },
     { id: 'fournisseur', header: t('mat.supplier'), accessor: (m) => m.fournisseur },
   ]
   const reset = () => { setErrs({ nom: '', unite: '' }); setErr(''); setMvErr(''); setMvOk(''); setMv({ type: 'ENTREE', qty: '', motif: '', ref: '', lot: '', cost: '' }) }
   const openNew = () => { reset(); setCurrentId(null); setF(empty()); setOpen(true) }
   const openRow = (m: Materiau) => { reset(); setCurrentId(m.id); setF(fromMat(m as Materiau & Record<string, unknown>)); setOpen(true) }
+  // ?m=<id> (from search, the dashboard) opens that material once the list is in.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('m')
+  const [handled, setHandled] = useState<string | null>(null)
+  const linked = wanted && wanted !== handled ? data?.find((m) => String(m.id) === wanted) : undefined
+  if (linked) { setHandled(wanted); openRow(linked) }
+  if (!wanted && handled) setHandled(null)   // so the same link works again later
+  const onOpenChange = (o: boolean) => { setOpen(o); if (!o && wanted) setParams({}, { replace: true }) }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
@@ -105,7 +115,7 @@ export function MateriauxPage() {
           empty={{ text: t('empty.materials'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.materials')}</button> }}
           facets={[{ id: 'niveau', label: t('mat.filterLevel'), accessor: (m) => level(m), format: levelLabel }, { id: 'fournisseur', label: t('mat.filterSupplier'), accessor: (m) => m.fournisseur }]} />
       )}
-      <Drawer open={open} onOpenChange={setOpen} title={currentId ? (current?.nom ?? t('mat.edit')) : t('mat.new')} width="max-w-2xl"
+      <Drawer open={open} onOpenChange={onOpenChange} title={currentId ? (current?.nom ?? t('mat.edit')) : t('mat.new')} width="max-w-2xl"
         footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM_ID} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <div className="space-y-8">
@@ -139,6 +149,7 @@ export function MateriauxPage() {
                 {mvOk && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{mvOk}</p>}
                 {mvErr && <p role="alert" className="mt-3 rounded-md bg-danger-bg px-3 py-2 text-danger">{mvErr}</p>}
                 <button type="button" onClick={submitMove} disabled={move.isPending} className={`${btn} mt-4`}>{t('mat.moveSave')}</button>
+                {currentId && <MovementHistory materialId={currentId} unit={f.unite} />}
               </section>
             )}
           </div>

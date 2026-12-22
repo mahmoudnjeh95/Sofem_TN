@@ -36,6 +36,8 @@ NOTIF_AUDIENCE = {
     "nc":          {"SUPERVISOR", "QUALITY_MANAGER"},
     "maintenance": {"CHEF_ATELIER"},
     "atelier":     {"SUPERVISOR", "CHEF_ATELIER"},   # messages sent from the operator screen
+    "charges":     {"FINANCE"},                      # recurring charges not yet generated this month
+    "contrats":    {"FINANCE"},                      # fixed-term contracts ending within 30 days
 }
 
 
@@ -102,6 +104,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "stock", "level": "danger", "icon": "stock",
                 "doc_id": s['id'],
                 "title": f"Stock critique — {s['nom']}",
+                "params": {"name": s['nom'], "stock": f"{s['stock_actuel']} {s['unite']}", "min": f"{s['stock_minimum']} {s['unite']}"},
                 "detail": f"Stock: {s['stock_actuel']} {s['unite']} / Min: {s['stock_minimum']} {s['unite']}",
             })
     except _Skip:
@@ -124,6 +127,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "retard", "level": "danger", "icon": "retard",
                 "doc_id": r['id'],
                 "title": f"OF en retard — {r['numero']}",
+                "params": {"numero": r['numero'], "product": r['produit_nom'], "days": r['jours']},
                 "detail": f"{r['produit_nom']} · +{r['jours']} jour(s) de retard",
             })
     except Exception as e:
@@ -144,6 +148,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "soon", "level": "warning", "icon": "soon",
                 "doc_id": s['id'],
                 "title": f"OF echeance proche — {s['numero']}",
+                "params": {"numero": s['numero'], "product": s['produit_nom'], "days": s['jours']},
                 "detail": f"{s['produit_nom']} · Dans {s['jours']} jour(s)",
             })
     except Exception as e:
@@ -162,6 +167,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "urgent", "level": "danger", "icon": "urgent",
                 "doc_id": u['id'],
                 "title": f"OF URGENT — {u['numero']}",
+                "params": {"numero": u['numero'], "product": u['produit_nom'], "date": str(u['date_echeance'] or '')[:10]},
                 "detail": f"{u['produit_nom']} · Echeance {str(u['date_echeance'] or '')[:10]}",
             })
     except Exception as e:
@@ -174,6 +180,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "da", "level": "info", "icon": "da",
                 "title": f"{das['n']} demande(s) d'achat a approuver",
+                "params": {"n": das['n']},
                 "detail": "En attente dans Achats > Demandes",
             })
     except Exception as e:
@@ -191,6 +198,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "bc", "level": "warning", "icon": "bc",
                 "title": f"{bc_late['n']} bon(s) de commande en retard",
+                "params": {"n": bc_late['n']},
                 "detail": "Livraison depassee — verifier Achats > BCs",
             })
     except Exception as e:
@@ -203,6 +211,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "br", "level": "info", "icon": "br",
                 "title": f"{brs['n']} reception(s) a confirmer",
+                "params": {"n": brs['n']},
                 "detail": "En attente dans Achats > Receptions",
             })
     except Exception as e:
@@ -220,6 +229,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "nc", "level": level, "icon": "nc",
                 "title": f"{ncs['n']} non-conformite(s) ouverte(s)",
+                "params": {"n": ncs['n'], "critical": ncs.get('nc', 0)},
                 "detail": f"{ncs.get('nc',0)} critique(s) — Qualite > Non-Conformites",
             })
     except Exception as e:
@@ -236,10 +246,43 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "maintenance", "level": "info", "icon": "maint",
                 "title": f"{maint['n']} maintenance(s) cette semaine",
+                "params": {"n": maint['n']},
                 "detail": "Planifiees dans Maintenance",
             })
     except Exception as e:
         logger.error(f"maint notifs: {e}")
+
+    # Recurring charges due this month that nobody has generated yet (never generated behind the user's back)
+    try:
+        from routes.charges import est_due
+        mois = datetime.now().strftime("%Y-%m")
+        rows = q(db, """SELECT r.* FROM charges_recurrentes r WHERE r.actif AND NOT EXISTS
+                        (SELECT 1 FROM charges c WHERE c.recurrente_id = r.id AND c.periode = %s AND c.statut <> 'ANNULEE')""",
+                 (mois,)) or []
+        n = sum(1 for r in rows if est_due(r, mois))
+        if n:
+            notifs.append({
+                "type": "charges", "level": "warning", "icon": "charges",
+                "title": f"{n} charge(s) recurrente(s) a generer pour {mois}",
+                "params": {"n": n, "mois": mois},
+                "detail": "Finance > Depenses > Charges recurrentes",
+            })
+    except Exception as e:
+        logger.error(f"charges notifs: {e}")
+
+    # Fixed-term contracts ending within 30 days (or already past with the person still active)
+    try:
+        ct = q(db, """SELECT COUNT(*) n FROM employes
+                      WHERE actif AND type_contrat = 'CDD' AND date_fin_contrat <= CURRENT_DATE + 30""", fetch_one=True)
+        if ct and ct["n"]:
+            notifs.append({
+                "type": "contrats", "level": "warning", "icon": "contrats",
+                "title": f"{ct['n']} contrat(s) a duree determinee arrivent a terme",
+                "params": {"n": ct["n"]},
+                "detail": "Personnel > Employes",
+            })
+    except Exception as e:
+        logger.error(f"contrats notifs: {e}")
 
     # Shop-floor messages ("Signaler un problème" on the operator screen), last 3 days
     try:
@@ -259,6 +302,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "atelier", "level": "danger" if m.get("action_type") == "OPERATOR_ISSUE" else "warning",
                 "icon": "atelier", "doc_id": m["id"],
                 "title": f"{kind} de {m.get('user_nom') or 'un opérateur'}{where}",
+                "params": {"kind": m.get("action_type") or "OPERATOR_OTHER", "who": m.get("user_nom") or "", "where": where},
                 "detail": (m.get("changes_summary") or "")[:300],
             })
     except Exception as e:

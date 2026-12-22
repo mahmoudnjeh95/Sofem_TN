@@ -28,7 +28,7 @@ export const FACTURE_STATUTS = ['BROUILLON', 'ENVOYEE', 'EN_REGLEMENT', 'PARTIEL
 export const useFactures = () => useQuery({ queryKey: ['factures'], queryFn: () => api<Facture[]>('/api/factures') })
 /** One server-side page of invoices (search / status / sort / paging done by the API); `serverPaging` feeds DataTable. */
 const FACTURE_SORTABLE = ['numero', 'client', 'date', 'echeance', 'ttc', 'reste', 'statut']
-export const useFacturesPage = () => useServerList<Facture>('factures', '/api/factures', 'factures', { sortable: FACTURE_SORTABLE })
+export const useFacturesPage = (statut?: string | null) => useServerList<Facture>('factures', '/api/factures', 'factures', { sortable: FACTURE_SORTABLE, initialFacets: statut ? { statut } : undefined })
 export const useFacturesStats = () => useQuery({ queryKey: ['factures-stats'], queryFn: () => api<FactureStats>('/api/factures/stats'), retry: false })
 export type FactureEvent = { type: 'CREATION' | 'ENCAISSEMENT' | 'CHEQUE' | 'ESPECES' | 'AVOIR' | 'RETENUE' | 'ABANDON'; date?: string | null; numero?: string | null; montant?: number | null; statut?: string | null; detail?: string | null }
 export const useFactureHistorique = (id: number) =>

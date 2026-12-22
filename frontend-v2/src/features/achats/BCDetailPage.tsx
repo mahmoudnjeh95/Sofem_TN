@@ -10,6 +10,7 @@ import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useBC, useBCStatut, useCancelBC } from './achatsApi'
 import { fmtDate } from '../../lib/format'
+import { EmailDocument } from '../../components/EmailDocument'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -49,6 +50,10 @@ export function BCDetailPage() {
       </div>
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+      {canCancel && <EmailDocument path={`/api/achats/bc/${id}/email`} email={b.fournisseur_email}
+        sendLabel={b.statut === 'DRAFT' ? t('mail.sendMark') : undefined}
+        // Only once the message is accepted: a refused address leaves the order as a draft.
+        after={b.statut === 'DRAFT' ? () => statut.mutateAsync('ENVOYE') : undefined} />}
       <section aria-label={t('po.lines')} className="rounded-xl border border-line bg-surface p-5">
         <table className="stack-phone w-full text-start">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('po.description')}</th><th className={`${th} text-end`}>{t('po.qty')}</th><th className={th}>{t('po.unit')}</th></tr></thead>

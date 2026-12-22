@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Upload, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
@@ -6,21 +6,43 @@ import { Drawer } from '../../components/Drawer'
 import { Field, inputCls } from '../../components/Field'
 import { api } from '../../lib/api'
 import { addToRows, findMaterial, parseCountCsv, toMovements, type CountRow, type Mat } from './countLogic'
+import { useConfirm } from '../../components/confirmContext'
 
 type Mode = 'count' | 'receipt'
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+/** A count in progress survives a reload, a closed tab or an idle sign-out. */
+export const SCAN_KEY = 'sofem.scan.v1'
+function readSaved(): { mode: Mode; rows: CountRow[] } {
+  try {
+    const s = JSON.parse(localStorage.getItem(SCAN_KEY) ?? 'null')
+    if (s && Array.isArray(s.rows)) return { mode: s.mode === 'receipt' ? 'receipt' : 'count', rows: s.rows }
+  } catch { /* unreadable: start empty */ }
+  return { mode: 'count', rows: [] }
+}
 
 /** Count or receive stock by scanner (keyboard wedge: code + Enter) or by spreadsheet import. */
 export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; onOpenChange: (o: boolean) => void; mats: Mat[] }) {
   const { t } = useT()
+  const ask = useConfirm()
   const qc = useQueryClient()
-  const [mode, setMode] = useState<Mode>('count')
-  const [rows, setRows] = useState<CountRow[]>([])
+  const [saved] = useState(readSaved)
+  const [mode, setMode] = useState<Mode>(saved.mode)
+  const [counted, setRows] = useState<CountRow[]>(saved.rows)
+  useEffect(() => {
+    try {
+      if (counted.length) localStorage.setItem(SCAN_KEY, JSON.stringify({ mode, rows: counted }))
+      else localStorage.removeItem(SCAN_KEY)
+    } catch { /* storage full or blocked: the count still works */ }
+  }, [mode, counted])
+  // Compare with today's stock, not the stock at the time of the scan.
+  const rows = counted.map((r) => { const m = mats.find((x) => x.id === r.id); return m ? { ...r, system: Number(m.stock_actuel ?? 0) } : r })
   const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  // A long scan is easy to lose: ask before the list is emptied or the panel closed.
+  const keepGoing = async () => rows.length > 0 && !(await ask({ title: t('unsaved.title'), message: t('mat.scan.discardAsk', { n: rows.length }), confirmLabel: t('unsaved.discard'), cancelLabel: t('unsaved.stay'), tone: 'danger' }))
 
   function scan(e: React.FormEvent) {
     e.preventDefault()
@@ -40,7 +62,7 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
     if (!file) return
     const { rows: parsed, bad } = parseCountCsv(await file.text())
     let skipped = bad
-    let next = rows
+    let next = counted
     for (const p of parsed) {
       const m = findMaterial(mats, p.code)
       if (!m) { skipped++; continue }
@@ -68,14 +90,14 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
   const setQty = (id: number, v: string) => { const n = Number(v.replace(',', '.')); setRows((r) => r.map((x) => (x.id === id ? { ...x, qty: Number.isFinite(n) ? n : 0 } : x))) }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} title={t('mat.scan.title')} width="max-w-3xl"
-      footer={<><button type="button" onClick={() => onOpenChange(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
+    <Drawer open={open} dirty={rows.length > 0} onOpenChange={onOpenChange} title={t('mat.scan.title')} width="max-w-3xl"
+      footer={<><button type="button" onClick={async () => { if (!(await keepGoing())) { setRows([]); onOpenChange(false) } }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
         <button type="button" onClick={apply} disabled={busy || rows.length === 0} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('mat.scan.apply', { n: movements.length })}</button></>}>
       {open && (
         <div className="space-y-5">
           <div role="radiogroup" aria-label={t('mat.scan.mode')} className="grid gap-2 sm:grid-cols-2">
             {(['count', 'receipt'] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => { setMode(m); setRows([]); setInfo(''); setErr('') }}
+              <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={async () => { if (m === mode || await keepGoing()) return; setMode(m); setRows([]); setInfo(''); setErr('') }}
                 className={`min-h-12 rounded-lg border-2 px-3 font-semibold ${mode === m ? 'border-accent bg-accent-bg text-accent' : 'border-line text-muted hover:border-accent'}`}>{t(m === 'count' ? 'mat.scan.modeCount' : 'mat.scan.modeReceipt')}</button>
             ))}
           </div>

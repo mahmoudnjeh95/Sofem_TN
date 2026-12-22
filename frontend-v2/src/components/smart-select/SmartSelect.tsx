@@ -219,7 +219,7 @@ export function SmartSelect({ options, value, onChange, id, storageKey, ariaLabe
           placeholder={placeholder}
           value={open ? query : (selected?.label ?? '')}
           onChange={(e) => { setQuery(e.target.value); if (!open) setOpen(true) }}
-          onFocus={(e) => { if (cell) e.currentTarget.select(); else openList() }}
+          onFocus={(e) => { if (cell) e.currentTarget.select(); else if (!e.currentTarget.hasAttribute('data-quiet-focus')) openList() }}
           onClick={openList}
           onKeyDown={onKeyDown}
           className={`min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-placeholder disabled:text-disabled ${cell ? 'h-9 px-2' : 'px-3 py-2'}`}

@@ -1389,6 +1389,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/paie/presence": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/paie/rattrapage-perte-emploi": [
   "ADMIN",
   "FINANCE",
@@ -1606,6 +1611,16 @@
  ],
  "GET /api/settings/logo": [
   "ADMIN"
+ ],
+ "GET /api/settings/session": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
  ],
  "GET /api/shifts/attendance": [
   "ADMIN",
@@ -2195,6 +2210,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/creances/relance/email": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/csp-report": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2223,6 +2243,11 @@
   "MANAGER"
  ],
  "POST /api/devis/{devis_id}/convert": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "POST /api/devis/{devis_id}/email": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2346,6 +2371,11 @@
  ],
  "POST /api/factures/{facture_id}/abandon": [
   "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/factures/{facture_id}/email": [
+  "ADMIN",
+  "FINANCE",
   "MANAGER"
  ],
  "POST /api/fournisseurs": [
@@ -3078,6 +3108,11 @@
  ],
  "PUT /api/settings/{cle}": [
   "ADMIN"
+ ],
+ "PUT /api/shifts/{shift_id}/end": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
  ],
  "PUT /api/tresorerie/batches/{batch_id}": [
   "ADMIN",

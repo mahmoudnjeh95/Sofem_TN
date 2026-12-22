@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Eye } from 'lucide-react'
 import { useT } from '../../i18n'
 import { previewPdf } from '../../lib/pdfViewer'
@@ -17,6 +17,7 @@ import { headRules, lineRules, type Head, type Line } from './blRules'
 import { DateInput } from '../../components/DateInput'
 import { DraftBanner } from '../../components/DraftBanner'
 import { useDraft } from '../../lib/useDraft'
+import { api } from '../../lib/api'
 
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1, remise_pct: 0 }, touched: new Set(), auto: new Set() })
 const lineHt = (l: Line) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0) * (1 - (l.remise_pct ?? 0) / 100)
@@ -39,7 +40,16 @@ export function BLFormPage() {
   const [head, setHead] = useState<AutoState<Head>>({ values: { client_id: null, commande_id: null, date_livraison: isoToday(), destinataire: '', adresse: '', notes: '' }, touched: new Set(), auto: new Set() })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
+  const needCustomer = () => { setError(t('delivery.needCustomer')); document.getElementById('bl-client')?.focus() }
   const h = head.values
+  // "New delivery note" from a customer page: choose that customer once the list is there, with its address.
+  const [params] = useSearchParams()
+  const preset = editId ? null : Number(params.get('client')) || null
+  const [presetDone, setPresetDone] = useState(false)
+  if (preset && !presetDone && clients.some((c) => c.id === preset)) {
+    setPresetDone(true)
+    setHead((s) => reduceAuto(s, 'client_id', preset, true, headRules, { clients }))
+  }
   const draft = useDraft({ head: head.values, lines: lines.map((l) => l.values) }, { key: 'bl:new', store: !editId, ready: !editId || loaded, message: t('draft.leaveAsk') })
 
   useEffect(() => {
@@ -59,6 +69,35 @@ export function BLFormPage() {
   const setL = <K extends keyof Line>(i: number, k: K, v: Line[K]) =>
     setLines((ls) => ls.map((s, j) => (j === i ? reduceAuto(s, k, v, true, lineRules, { produits }) : s)))
 
+  const [orderNote, setOrderNote] = useState('')
+  const asked = useRef<number | null>(null)
+  /** Lines that came from an order leave with it; typed ones stay. */
+  const clearOrderLines = () => {
+    asked.current = null
+    setLines((ls) => { const kept = ls.filter((l) => !l.values.commande_ligne_id); return kept.length ? kept : [newLine()] })
+  }
+  /** Choosing an order fills what is still to deliver on it, at the order's prices. */
+  async function pickOrder(id: number | null) {
+    setH('commande_id', id); setOrderNote(''); clearOrderLines()
+    if (id == null) return
+    asked.current = id
+    try {
+      const rows = await api<{ id: number; produit_id: number | null; designation: string; reste: number; prix_unitaire_ht: number | null }[]>(`/api/bl/commande/${id}/restes`)
+      if (asked.current !== id) return   // another order was chosen meanwhile
+      // A made-to-order product (no stock article) leaves with its work order's delivery note.
+      const due = (Array.isArray(rows) ? rows : []).filter((r) => {
+        const p = produits.find((x) => x.id === r.produit_id)
+        return r.reste > 0 && !(p && !p.materiau_id && !p.est_service)
+      })
+      if (!due.length) return setOrderNote(t('delivery.orderNothing'))
+      const filled: AutoState<Line>[] = due.map((r) => ({
+        values: { produit_id: r.produit_id, designation: r.designation, unite: produits.find((x) => x.id === r.produit_id)?.unite ?? undefined, quantite: Number(r.reste), prix_unitaire_ht: Number(r.prix_unitaire_ht ?? 0), remise_pct: 0, service: r.produit_id == null, commande_ligne_id: r.id },
+        touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(),
+      }))
+      setLines((ls) => [...filled, ...ls.filter((l) => !l.values.commande_ligne_id && (l.values.produit_id != null || l.values.designation.trim() !== ''))])
+      setOrderNote(t('delivery.orderFilled', { n: filled.length }))
+    } catch (e) { setError((e as Error).message) }
+  }
   const clientOptions = useMemo<Option[]>(() => clients.map((c) => ({ value: c.id, label: c.nom, hint: c.ville ?? c.code ?? undefined, keywords: [c.code ?? ''] })), [clients])
   const orderOptions = useMemo<Option[]>(
     () => commandes.filter((c) => c.client_id === h.client_id && c.statut_global !== 'ANNULEE' && c.statut !== 'ANNULEE').map((c) => ({ value: c.id, label: c.numero, hint: c.date_commande })),
@@ -83,7 +122,7 @@ export function BLFormPage() {
   const [previewing, setPreviewing] = useState(false)
   async function preview() {
     setError('')
-    if (h.client_id == null) return setError(t('delivery.needCustomer'))
+    if (h.client_id == null) return needCustomer()
     if (valid.length === 0) return setError(t('delivery.needLine'))
     const body: BLStockPayload = {
       client_id: h.client_id, commande_id: h.commande_id, date_livraison: h.date_livraison || isoToday(),
@@ -106,7 +145,7 @@ export function BLFormPage() {
 
   async function save() {
     setError('')
-    if (h.client_id == null) return setError(t('delivery.needCustomer'))
+    if (h.client_id == null) return needCustomer()
     if (valid.length === 0) return setError(t('delivery.needLine'))
     const lignesBody = lignesOf()
     if (editId) {
@@ -147,13 +186,14 @@ export function BLFormPage() {
         <DraftBanner draft={draft} onRestore={(s) => { setHead(asTyped(s.head)); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('delivery.customer')} htmlFor="bl-client">
+            <Field required label={t('delivery.customer')} htmlFor="bl-client">
               <SmartSelect id="bl-client" options={clientOptions} loading={clientsQ.isLoading} value={h.client_id} clearable disabled={editId != null}
-                onChange={(v) => { setH('client_id', v === null ? null : Number(v)); setH('commande_id', null) }} />
+                onChange={(v) => { setH('client_id', v === null ? null : Number(v)); setH('commande_id', null); setOrderNote(''); clearOrderLines() }} />
             </Field>
             <Field label={t('delivery.order')} htmlFor="bl-commande">
               <SmartSelect id="bl-commande" options={orderOptions} value={h.commande_id} placeholder={t('delivery.orderNone')} clearable disabled={h.client_id == null || editId != null}
-                onChange={(v) => setH('commande_id', v === null ? null : Number(v))} />
+                onChange={(v) => void pickOrder(v === null ? null : Number(v))} />
+              {orderNote && <p role="status" className="mt-1 text-sm text-muted">{orderNote}</p>}
             </Field>
             <Field label={t('delivery.recipient')} htmlFor="bl-dest"><AutoInput id="bl-dest" value={h.destinataire} auto={head.auto.has('destinataire')} onChange={(e) => setH('destinataire', e.target.value)} /></Field>
             <Field label={t('delivery.date')} htmlFor="bl-date"><DateInput id="bl-date" value={h.date_livraison} onChange={(e) => setH('date_livraison', e.target.value)} className={inputCls} /></Field>

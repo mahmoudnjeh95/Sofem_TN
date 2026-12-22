@@ -47,7 +47,7 @@ def _run_br_migrations(conn):
 
 
 _BR_SELECT = """
-        SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero, bc.fournisseur
+        SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero, bc.fournisseur, bc.fournisseur_id
         FROM bons_reception br
         JOIN bons_commande bc ON br.bc_id = bc.id
 """

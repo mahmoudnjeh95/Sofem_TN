@@ -5,8 +5,10 @@ import { ChartCaption } from '../../../components/ChartCaption'
 import { axisX, axisY } from '../../../lib/chartScale'
 import { useT } from '../../../i18n'
 import { DataTable, type Col } from '../../../components/data-table'
+import { inputCls } from '../../../components/Field'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
+import { DateInput } from '../../../components/DateInput'
 import { api } from '../../../lib/api'
 
 type Row = Record<string, string | number | null>
@@ -22,10 +24,12 @@ const card = 'rounded-xl border border-line bg-surface p-4'
 export function ReportsPage() {
   const { t } = useT()
   const [sel, setSel] = useState<string | null>(null)
-  const [run, setRun] = useState<string | null>(null)
-  const def = REPORTS.find((r) => r.id === run)
-  const { data, isFetching, error, refetch } = useQuery({ queryKey: ['rapports', run], queryFn: () => api<Row[]>(def!.path), enabled: !!def })
-  const pick = (id: string) => { setSel(id); setRun(null) }
+  const [du, setDu] = useState('')
+  const [au, setAu] = useState('')
+  const def = REPORTS.find((r) => r.id === sel)
+  const dated = !!def && def.group !== 'stock'   // stock alerts are about now
+  const period = dated ? { du: du || undefined, au: au || undefined } : {}
+  const { data, isFetching, error, refetch } = useQuery({ queryKey: ['rapports', sel, period], queryFn: () => api<Row[]>(def!.path, { params: period }), enabled: !!def })
   const columns: Col<Row>[] = (def?.cols ?? []).map((c) => ({
     id: c.key, header: t(`rpt.col.${c.label}`), accessor: (r) => r[c.key] ?? '',
     cell: (r) => (r[c.key] == null ? '—' : `${r[c.key]}${c.suffix ?? ''}`),
@@ -42,7 +46,7 @@ export function ReportsPage() {
               <ul className="space-y-2">
                 {REPORTS.filter((r) => r.group === g).map((r) => (
                   <li key={r.id}>
-                    <button type="button" onClick={() => pick(r.id)} aria-pressed={sel === r.id}
+                    <button type="button" onClick={() => setSel(r.id)} aria-pressed={sel === r.id}
                       className={`w-full rounded-md border p-3 text-start hover:border-accent ${sel === r.id ? 'border-accent bg-accent-bg' : 'border-line'}`}>
                       <span className="block font-medium">{t(`rpt.r.${r.id}`)}</span>
                       <span className="block text-sm text-muted">{t(`rpt.r.${r.id}.desc`)}</span>
@@ -57,10 +61,14 @@ export function ReportsPage() {
           {!sel ? <p className={`${card} text-muted`}>{t('rpt.pick')}</p> : (
             <section className={card}>
               <h2 className="mb-1 font-semibold">{t(`rpt.r.${sel}`)}</h2>
-              <p className="mb-3 text-sm text-muted">{t('rpt.params')} : {t('rpt.noParams')}</p>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => (run === sel ? refetch() : setRun(sel))} disabled={isFetching}
-                  className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{run === sel ? t('rpt.refresh') : t('rpt.generate')}</button>
+                {dated && (['du', 'au'] as const).map((k) => (
+                  <label key={k} className="text-sm font-medium">{t(`rpt.${k}`)}
+                    <DateInput value={k === 'du' ? du : au} onChange={(e) => (k === 'du' ? setDu : setAu)(e.target.value)} className={`${inputCls} mt-1`} />
+                  </label>
+                ))}
+                <button type="button" onClick={() => refetch()} disabled={isFetching}
+                  className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('rpt.refresh')}</button>
                 <span className="text-sm text-muted">{t('rpt.formats')}</span>
               </div>
             </section>
@@ -87,7 +95,7 @@ export function ReportsPage() {
               )}
               {data && data.length === 0 && def.id === 'stock' ? <p className="text-success">{t('rpt.stockOk')}</p>
                 : data && data.length === 0 ? <p className="text-muted">{t('rpt.empty')}</p>
-                : <DataTable id={`rpt-${def.id}`} rows={data ?? []} columns={columns} getRowId={(r) => String(r[def.cols[0].key] ?? '') + String(r.id ?? '')} loading={isFetching && !data} exportName={`rapport_${def.id}`} />}
+                : <DataTable id={`rpt-${def.id}`} rows={data ?? []} columns={columns} getRowId={(r) => String(r.id ?? (data ?? []).indexOf(r))} loading={isFetching && !data} exportName={`rapport_${def.id}`} />}
             </section>
           ))}
         </div>

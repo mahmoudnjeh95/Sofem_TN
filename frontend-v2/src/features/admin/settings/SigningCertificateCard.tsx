@@ -5,6 +5,7 @@ import { useT } from '../../../i18n'
 import { Field, inputCls } from '../../../components/Field'
 import { api, apiForm } from '../../../lib/api'
 import { fmtDate } from '../../../lib/format'
+import { useConfirm } from '../../../components/confirmContext'
 
 // GET /api/efacture/certificat: never carries the file or the password.
 export type CertStatus = {
@@ -25,6 +26,7 @@ const DAY = 86_400_000
 /** Paramètres › E-Facture signature: import the .p12/.pfx that signs TEIF files (administrators). */
 export function SigningCertificateCard({ admin }: { admin: boolean }) {
   const { t } = useT()
+  const ask = useConfirm()
   const qc = useQueryClient()
   const { data, isLoading, error } = useQuery({ queryKey: ['efacture-certificat'], queryFn: () => api<CertStatus>('/api/efacture/certificat') })
   const [file, setFile] = useState<File | null>(null)
@@ -93,7 +95,7 @@ export function SigningCertificateCard({ admin }: { admin: boolean }) {
           {admin && !open && (
             <div className="flex flex-wrap gap-2 pt-1">
               <button type="button" onClick={() => { setOpen(true); setMsg(null); setRole(c.role_signataire ?? '') }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-surface-3"><Upload size={16} aria-hidden />{t('cert.replace')}</button>
-              <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm(t('cert.removeConfirm'))) remove.mutate() }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium text-danger hover:bg-danger-bg disabled:opacity-60"><Trash2 size={16} aria-hidden />{t('cert.remove')}</button>
+              <button type="button" disabled={remove.isPending} onClick={async () => { if (await ask({ message: t('cert.removeConfirm'), confirmLabel: t('cert.remove') })) remove.mutate() }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium text-danger hover:bg-danger-bg disabled:opacity-60"><Trash2 size={16} aria-hidden />{t('cert.remove')}</button>
             </div>
           )}
         </div>

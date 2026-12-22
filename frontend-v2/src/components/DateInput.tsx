@@ -41,7 +41,8 @@ export function DateInput({ value, onChange, className, min, max, disabled, requ
             if (iso !== (value ?? '')) emit(iso)
           }
         }}
-        onBlur={(e) => { commit(e.target.value); setDraft(null); rest.onBlur?.(e) }}
+        // A date that cannot be read stays on screen, marked, instead of silently going back to the old one.
+        onBlur={(e) => { commit(e.target.value); if (parseDateText(e.target.value) !== null) setDraft(null); rest.onBlur?.(e) }}
         className={`${className ?? inputCls} num pe-10 max-sm:pe-12 ${invalid ? 'border-danger' : ''}`}
       />
       <button type="button" tabIndex={-1} disabled={disabled} aria-hidden

@@ -9,29 +9,14 @@ import { api } from '../../../lib/api'
 import { mayCall } from '../../../auth/roles'
 import { fmtDate, money } from '../../../lib/format'
 import { nKey, useNotifRead } from './useNotifRead'
+import { notifLink, useNotifText, type Notifs } from './notifications'
 
 type Me = { id?: number; sub?: string; role: string; nom: string; prenom: string; operateur_id?: number | string | null; mfa_verified?: boolean; auth_method?: string }
-type Notif = { type: string; level: string; doc_id?: number; title: string; detail?: string }
-type Notifs = { total: number; items: Notif[]; refreshed_at?: string }
 type Kpis = { mes_ofs_actifs: number; ofs_termines: number; etapes_en_cours: number; performance: number }
 type Task = { id: number; numero: string; product: string; due_at?: string; priority?: string; progress: string; progress_pct: number; status: string }
 type Timeline = { urgent: Task[]; today: Task[]; this_week: Task[] }
 type OpAlert = { type: string; severity: string; message: string; task_numero?: string }
 type Approval = { id: number; document_type: string; document_numero?: string; action?: string; amount?: number; statut: string; requested_by?: number; requested_by_nom?: string; created_at?: string }
-
-function notifLink(n: Notif): string {
-  switch (n.type) {
-    case 'retard': case 'soon': case 'urgent': return n.doc_id ? `/production/work-orders/${n.doc_id}` : '/production/work-orders'
-    case 'stock': return '/stock/materials'
-    case 'da': return '/purchasing/requests'
-    case 'bc': return '/purchasing/orders'
-    case 'br': return '/purchasing/receipts'
-    case 'nc': return '/production/non-conformities'
-    case 'maintenance': return '/production/maintenance'
-    case 'atelier': return '/monitor'
-    default: return '/'
-  }
-}
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -63,6 +48,8 @@ export function MySpacePage() {
   const opAlerts = useQuery({ queryKey: ['me', 'alerts', opId], enabled: opOk, queryFn: () => api<{ alerts: OpAlert[] }>(`/api/dashboard/operator/${opId}/alerts`) })
   const { isRead, markRead } = useNotifRead(canNotify)
 
+  const notifText = useNotifText()
+
   const items = useMemo(() => notifs.data?.items ?? [], [notifs.data])
   const unread = useMemo(() => items.filter((n) => !isRead(nKey(n))), [items, isRead])
 
@@ -87,8 +74,6 @@ export function MySpacePage() {
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
                 <dt className="text-muted">{t('me.name')}</dt><dd className="font-medium">{`${me.data.prenom} ${me.data.nom}`.trim()}</dd>
                 <dt className="text-muted">{t('me.role')}</dt><dd>{roleLabel(me.data.role)}</dd>
-                <dt className="text-muted">{t('me.userId')}</dt><dd>{me.data.id ?? me.data.sub ?? '—'}</dd>
-                <dt className="text-muted">{t('me.operatorId')}</dt><dd>{opId ?? t('me.none')}</dd>
                 <dt className="text-muted">{t('me.auth')}</dt><dd>{me.data.auth_method === 'sso' ? t('me.auth.sso') : me.data.auth_method === 'pin' ? t('me.auth.pin') : t('me.auth.password')}</dd>
                 <dt className="text-muted">{t('me.mfa')}</dt><dd>{me.data.mfa_verified ? t('me.mfa.on') : t('me.mfa.off')}</dd>
               </dl>
@@ -112,15 +97,16 @@ export function MySpacePage() {
               <ul className="divide-y divide-line">
                 {items.map((n) => {
                   const k = nKey(n)
+                  const { title, detail } = notifText(n)
                   const seen = isRead(k)
                   return (
-                    <li key={k} className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-2 ${seen ? 'opacity-60' : ''}`}>
+                    <li key={k} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
                       <StatusBadge kind="me" value={n.level.toUpperCase()} />
                       <div className="min-w-0 flex-1 basis-48">
-                        <Link to={notifLink(n)} onClick={() => markRead([k])} className={linkCls}>{n.title}</Link>
-                        {n.detail && <p className="text-sm text-muted">{n.detail}</p>}
+                        <Link to={notifLink(n)} onClick={() => markRead([k])} className={seen ? 'text-accent hover:underline' : 'font-bold text-accent hover:underline'}>{title}</Link>
+                        {detail && <p className="text-sm text-muted">{detail}</p>}
                       </div>
-                      {!seen && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${n.title}`} onClick={() => markRead([k])} className="ms-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
+                      {!seen && <button type="button" aria-label={`${t('me.notifs.markRead')} — ${title}`} onClick={() => markRead([k])} className="ms-auto text-sm text-muted hover:text-fg">{t('me.notifs.markRead')}</button>}
                     </li>
                   )
                 })}

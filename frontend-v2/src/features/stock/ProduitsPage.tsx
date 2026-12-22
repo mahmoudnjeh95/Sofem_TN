@@ -46,7 +46,8 @@ export function ProduitsPage() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['produits'] }) }
   // ?edit=<id>: opened from an order whose new article was just added to the catalogue — open its sheet.
   // Opened once per link (closing the drawer does not reopen it).
-  const editParam = Number(useSearchParams()[0].get('edit')) || null
+  const [params] = useSearchParams()
+  const editParam = Number(params.get('edit')) || null
   const [linkOpened, setLinkOpened] = useState<number | null>(null)
   const linked = editParam && editParam !== linkOpened ? data?.find((x) => x.id === editParam) : undefined
   if (linked) {
@@ -114,6 +115,7 @@ export function ProduitsPage() {
       <PageHeader title={t('nav.i.products')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('prd.new')}</button>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="produits" rows={data ?? []} columns={columns} getRowId={(p) => p.id} loading={isLoading} onRowClick={openRow} exportName="produits"
+          initialFacets={params.has('incomplete') ? { a_completer: t('prd.toComplete') } : undefined}
           empty={{ text: t('empty.products'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.products')}</button> }}
           facets={[{ id: 'famille', label: t('prd.filterFamily'), accessor: (p) => p.famille },
             { id: 'a_completer', label: t('prd.filterToComplete'), accessor: (p) => (p.a_completer ? t('prd.toComplete') : t('prd.complete')) }]} />

@@ -129,7 +129,8 @@ def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_curre
 
 @router.get("/{bc_id}", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def get_bc(bc_id: int, db=Depends(get_db)):
-    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
+    bc = q(db, "SELECT bc.*, f.email fournisseur_email FROM bons_commande bc "
+               "LEFT JOIN fournisseurs f ON f.id = bc.fournisseur_id WHERE bc.id=%s", (bc_id,), fetch_one=True)
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     bc = serialize(bc)

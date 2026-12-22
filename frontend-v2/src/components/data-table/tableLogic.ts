@@ -3,6 +3,8 @@ import { norm } from '../smart-select/filterOptions'
 export type Col<T> = {
   id: string
   header: string
+  /** Replaces the header text on screen (e.g. a select-all box); receives the rows of the page shown. */
+  headerCell?: (pageRows: T[]) => import('react').ReactNode
   accessor: (row: T) => string | number | null | undefined
   /** Custom cell rendering; accessor is still used for sort/search/export. */
   cell?: (row: T) => React.ReactNode

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Copy, Plus, Send, ShoppingCart } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -15,7 +15,8 @@ import { BulkPrintButton } from './BulkPrintButton'
 export function DevisListPage() {
   const { t, i18n } = useT()
   const navigate = useNavigate()
-  const { data, isLoading, error, refetch, serverPaging } = useDevisPage()
+  const [params] = useSearchParams()
+  const { data, isLoading, error, refetch, serverPaging } = useDevisPage(params.get('statut'))
   const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
   const sel = useRowSelection<Devis>((d) => d.id, (d) => t('bulk.select', { numero: d.numero }), t('bulk.selectCol'), data)
   const convert = useConvertDevisRow()

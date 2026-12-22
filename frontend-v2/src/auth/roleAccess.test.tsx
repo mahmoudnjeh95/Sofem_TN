@@ -26,7 +26,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   ADMIN: EVERYTHING,
   MANAGER: EVERYTHING.filter((id) => !ADMIN_PAGES.includes(id)),
   SUPERVISOR: ['dashboard', 'mySpace', 'approvals', 'calendar', 'monitor', 'delivery', 'workOrders', 'quality', 'nonConformities',
-    'inventory', 'materials', 'expenses'],
+    'inventory', 'materials', 'expenses', 'attendance'],
   CHEF_ATELIER: ['dashboard', 'mySpace', 'calendar', 'monitor', 'delivery', 'workOrders', 'planning', 'machines', 'maintenance', 'mrp',
     'purchaseRequests', 'inventory', 'availability', 'materials', 'warehouses', 'expenses', 'operators'],
   WAREHOUSE_MANAGER: ['dashboard', 'mySpace', 'delivery', 'mrp', 'purchaseRequests', 'rfq', 'purchaseOrders', 'receipts',
@@ -65,6 +65,7 @@ const ONLY: Record<string, string[]> = {
   suppliers: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'], purchaseOrders: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'],
   products: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'], variants: ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'],
   studio: ['ADMIN', 'MANAGER', 'FINANCE'],
+  attendance: ['ADMIN', 'MANAGER', 'SUPERVISOR'],
   reports: ['ADMIN', 'MANAGER', 'QUALITY_MANAGER', 'FINANCE'], analytics: ['ADMIN', 'MANAGER', 'QUALITY_MANAGER', 'FINANCE'],
 }
 describe.each(Object.entries(ONLY))('sensitive page %s', (id, allowed) => {

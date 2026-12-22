@@ -90,7 +90,12 @@ export function ClientDetailPage() {
         title={client.nom}
         subtitle={client.actif === false ? t('customers.inactive') : undefined}
         back={back}
-        actions={<button type="button" onClick={() => { setError2(''); setOpen(true) }} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Pencil size={16} aria-hidden />{t('customers.edit')}</button>}
+        actions={<>
+          {client.actif !== false && ([['/sales/quotes/new', 'quotes.new'], ['/sales/orders/new', 'orders.new'], ['/sales/delivery/new', 'delivery.new']] as const).map(([to, label]) => (
+            <Link key={to} to={`${to}?client=${cid}`} className="rounded-md border border-line bg-surface px-4 py-2 font-medium hover:border-accent">{t(label)}</Link>
+          ))}
+          <button type="button" onClick={() => { setError2(''); setOpen(true) }} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Pencil size={16} aria-hidden />{t('customers.edit')}</button>
+        </>}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <section aria-label={t('customers.detail.identity')} className="rounded-lg border border-line bg-surface p-4">

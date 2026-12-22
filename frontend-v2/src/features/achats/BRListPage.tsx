@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { PageHeader } from '../../components/PageHeader'
@@ -24,7 +24,7 @@ export function BRListPage() {
     <div>
       <PageHeader title={t('nav.i.receipts')} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
-        <DataTable id="br" rows={data ?? []} columns={columns} getRowId={(b) => b.id} loading={isLoading} onRowClick={(b) => navigate(`/purchasing/receipts/${b.id}`)} exportName="bons-reception"
+        <DataTable empty={{ text: t('gr.emptyHint'), action: <Link to="/purchasing/orders" className="text-accent hover:underline">{t('nav.i.purchaseOrders')}</Link> }} id="br" rows={data ?? []} columns={columns} getRowId={(b) => b.id} loading={isLoading} onRowClick={(b) => navigate(`/purchasing/receipts/${b.id}`)} exportName="bons-reception"
           facets={[{ id: 'statut', label: t('gr.filterStatus'), accessor: (b) => b.statut, format: label }, { id: 'fournisseur', label: t('gr.supplier'), accessor: (b) => b.fournisseur }]} />
       )}
     </div>

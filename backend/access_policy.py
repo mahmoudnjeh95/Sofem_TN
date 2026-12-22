@@ -84,6 +84,7 @@ RULES: list[tuple[str, str, object]] = [
     (ANY, "/api/auth/mfa/*", AUTHENTICATED),           # the user's own status / enrol / confirm / disable / backup codes
     (WR,  "/api/auth/password/change", AUTHENTICATED),
     (ANY, "/api/auth/*", ADMIN_ONLY),                     # users, MFA, audit log, PIN checks
+    (R,   "/api/settings/session", AUTHENTICATED),          # inactivity sign-out delay only
     (R,   "/api/settings/flat", LOOKUPS),                 # company header for PDFs and forms
     (ANY, "/api/settings*", ADMIN_ONLY),
     (ANY, "/api/admin/*", ADMIN_ONLY),
@@ -104,6 +105,7 @@ RULES: list[tuple[str, str, object]] = [
     (WR,  "/api/shifts/start", EVERYONE),                 # own shift only
     (WR,  "/api/shifts/ping", EVERYONE),
     (WR,  "/api/shifts/end", EVERYONE),
+    (WR,  "/api/shifts/*/end", {M, S}),                   # fixing a forgotten end of shift
     (R,   "/api/shifts/today", EVERYONE),
     (R,   "/api/shifts/history", EVERYONE),
     (R,   "/api/shifts/*", PRODUCTION),                   # attendance, discipline KPIs

@@ -823,6 +823,25 @@ def configuration(db=Depends(get_db)):
             "items": items, "smig_manquants": smig}
 
 
+@router.get("/presence", dependencies=[Depends(require_roles_decorator(ROLES))])
+def presence_mois(periode: str, db=Depends(get_db)):
+    """Days and hours each employee was signed in on the shop floor that month, to check before entering
+    overtime and absences. Information only: nothing here changes a payslip."""
+    first, last = _periode(periode)
+    rows = _rows(q(db, """
+        SELECT e.id AS employe_id,
+               COUNT(DISTINCT s.date) AS jours,
+               COALESCE(SUM(EXTRACT(EPOCH FROM s.end_time - s.start_time)) FILTER (WHERE s.end_time IS NOT NULL), 0) / 3600 AS heures,
+               COUNT(*) FILTER (WHERE s.end_time IS NULL) AS non_clos
+        FROM employes e
+        JOIN users u ON u.operateur_id = e.operateur_id
+        JOIN shifts s ON s.user_id = u.id AND s.date BETWEEN %s AND %s
+        WHERE e.operateur_id IS NOT NULL
+        GROUP BY e.id""", (first, last)))
+    return {str(r["employe_id"]): {"jours": int(r["jours"]), "heures": round(float(r["heures"]), 1), "non_clos": int(r["non_clos"])}
+            for r in rows}
+
+
 @router.get("/salaires", dependencies=[Depends(require_roles_decorator(ROLES))])
 def list_salaires(periode: str, db=Depends(get_db)):
     from payroll import engine

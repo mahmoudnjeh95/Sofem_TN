@@ -71,3 +71,8 @@ test('three-way match: no panel when the endpoint refuses', async () => {
   await screen.findByRole('heading', { name: /FA-0050/ })
   expect(screen.queryByRole('region', { name: /Rapprochement/ })).toBeNull()
 })
+test('an unpaid invoice of a known supplier offers to pay it', async () => {
+  mockApi({ 'GET /api/achats/fa/50': { ...FA_DETAIL, fournisseur_id: 4 } })
+  mount()
+  expect(await screen.findByRole('link', { name: 'Payer cette facture' })).toHaveAttribute('href', '/purchasing/payments?supplier=4')
+})

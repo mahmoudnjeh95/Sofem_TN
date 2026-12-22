@@ -32,6 +32,7 @@ from auth import require_roles_decorator, get_current_user, get_pdf_user, requir
 from routes.settings import get_all_settings, company_ids
 from routes.facture import draw_header, draw_footer, montant_en_toutes_lettres_fr
 from safe import swallow, swallow_audit
+from services.doc_email import EmailRequest, send_document
 
 logger = logging.getLogger("sofem-devis")
 router = APIRouter(prefix="/api/devis", tags=["devis"])
@@ -821,6 +822,18 @@ from services.document_pdf import (  # noqa: E402,F401
 
 @router.get("/{devis_id}/pdf")
 def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), db=Depends(get_db)):
+    pdf, numero = _devis_pdf(devis_id, db)
+    return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})
+
+
+@router.post("/{devis_id}/email", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+def email_devis(devis_id: int, data: EmailRequest, db=Depends(get_db)):
+    pdf, numero = _devis_pdf(devis_id, db)
+    return send_document(db, data, "Devis", numero, pdf, get_all_settings(db).get("societe_nom"))
+
+
+def _devis_pdf(devis_id: int, db):
     d = q(db, """
         SELECT d.*, COALESCE(c.nom, d.client_nom) AS client_name,
                c.adresse, c.ville, c.telephone, c.matricule_fiscal
@@ -922,8 +935,7 @@ def get_devis_pdf(devis_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), d
     _draw_signature(c, W, y_cur, co)
     _footer()
     c.save(); buf.seek(0)
-    return StreamingResponse(io.BytesIO(buf.read()), media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{numero}.pdf"'})
+    return buf.read(), numero
 
 
 # ════════════════════════════════════════════════════════════════

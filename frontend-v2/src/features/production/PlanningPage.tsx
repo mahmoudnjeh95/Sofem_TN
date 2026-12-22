@@ -16,6 +16,7 @@ import { useOrdres } from '../../lib/queries'
 import { barLayout, groupLanes, parseStamp } from './ganttLogic'
 import { DateInput } from '../../components/DateInput'
 import { usePhone } from '../../lib/useMediaQuery'
+import { fmtDate } from '../../lib/format'
 
 type Slot = { id: number; type: string; titre?: string | null; priorite?: string; of_id?: number | null; of_numero?: string | null; produit_nom?: string | null; machine_id?: number | null; machine_nom?: string | null; operateur_id?: number | null; operateur_nom?: string | null; operateur_prenom?: string | null; date_debut: string; date_fin: string; statut: string; progression?: number | null; notes?: string | null }
 type Machine = { id: number; code: string; nom: string }
@@ -31,7 +32,21 @@ const local = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.
 const stamp = (s: string) => local(parseStamp(s))
 const empty = (): F => ({ type: 'PRODUCTION', titre: '', priorite: 'NORMALE', of: null, machine: null, op: null, start: '', end: '', statut: 'PLANIFIE', progress: '', notes: '' })
 const fromSlot = (s: Slot): F => ({ type: s.type, titre: s.titre ?? '', priorite: s.priorite ?? 'NORMALE', of: s.of_id ?? null, machine: s.machine_id ?? null, op: s.operateur_id ?? null, start: stamp(s.date_debut), end: stamp(s.date_fin), statut: s.statut, progress: s.progression == null ? '' : String(s.progression), notes: s.notes ?? '' })
-const label = (s: Slot) => s.titre || s.of_numero || s.type
+const nameOf = (s: Slot, typeName: string) => s.titre || s.of_numero || typeName
+
+/** Bars that overlap on screen go on separate rows, so none hides another. */
+function rowsOf(items: Slot[], from: string, days: number) {
+  const ends: number[] = []
+  const row = new Map<number, number>()
+  const bars = items.map((s) => ({ id: s.id, ...barLayout(s, from, days)! })).sort((a, b) => a.left - b.left)
+  for (const b of bars) {
+    let i = ends.findIndex((end) => end <= b.left + 1e-6)
+    if (i < 0) i = ends.length
+    ends[i] = b.left + b.width
+    row.set(b.id, i)
+  }
+  return { row, count: ends.length }
+}
 
 export function PlanningPage() {
   const { t } = useT()
@@ -57,6 +72,7 @@ export function PlanningPage() {
   const machineOptions = useMemo(() => machines.map((m) => ({ value: m.id, label: m.nom, hint: m.code, keywords: [m.code] })), [machines])
   const opOptions = useMemo(() => ops.map((o) => ({ value: o.id, label: `${o.prenom} ${o.nom}` })), [ops])
   const typeOptions = TYPES.map((v) => ({ value: v, label: t(`pl.type.${v}`) }))
+  const label = (x: Slot) => nameOf(x, t(`pl.type.${x.type}`, { defaultValue: x.type }))
   const prioOptions = PRIORITIES.map((v) => ({ value: v, label: t(`status.priorite.${v}`) }))
   const statusOptions = STATUSES.map((v) => ({ value: v, label: t(`status.plan.${v}`) }))
   const slots = useMemo(() => data ?? [], [data])
@@ -78,7 +94,17 @@ export function PlanningPage() {
     },
     onSuccess: refresh,
   })
-  const openNew = () => { setCur(null); setF(empty()); setTouched({ titre: false, end: false }); setErr(''); setOpen(true) }
+  const openNew = (prefill: Partial<F> = {}) => { setCur(null); setF({ ...empty(), ...prefill }); setTouched({ titre: false, end: !!prefill.end }); setErr(''); setOpen(true) }
+  // A click on a free spot of a machine row: that machine, that day, one 8-hour shift.
+  const planAt = (e: React.MouseEvent<HTMLDivElement>, machine: number | null) => {
+    if (e.target !== e.currentTarget) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const i = Math.min(days - 1, Math.max(0, Math.floor(((e.clientX - box.left) / (box.width || 1)) * days)))
+    const day = addDays(from, i)
+    openNew({ machine, start: `${day}T08:00`, end: `${day}T16:00` })
+  }
+  const planned = new Set(slots.filter((s) => s.statut !== 'ANNULE').map((s) => s.of_id))
+  const unplanned = data ? ofs.filter((o) => o.statut !== 'COMPLETED' && o.statut !== 'CANCELLED' && !planned.has(o.id)) : []
   const openRow = (s: Slot) => { setCur(s); setF(fromSlot(s)); setTouched({ titre: true, end: true }); setErr(''); setOpen(true) }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
@@ -98,11 +124,11 @@ export function PlanningPage() {
 
   const columns: Col<Slot>[] = [
     { id: 'type', header: t('pl.type'), accessor: (s) => s.type, cell: (s) => t(`pl.type.${s.type}`, { defaultValue: s.type }) },
-    { id: 'titre', header: t('pl.title'), accessor: label, cell: (s) => <span className="font-medium">{label(s)}</span> },
+    { id: 'titre', header: t('pl.title'), accessor: (s) => label(s), cell: (s) => <span className="font-medium">{label(s)}</span> },
     { id: 'machine', header: t('pl.machine'), accessor: (s) => s.machine_nom },
     { id: 'op', header: t('pl.operator'), accessor: (s) => [s.operateur_prenom, s.operateur_nom].filter(Boolean).join(' ') },
-    { id: 'start', header: t('pl.start'), accessor: (s) => s.date_debut, cell: (s) => stamp(s.date_debut).replace('T', ' ') },
-    { id: 'end', header: t('pl.end'), accessor: (s) => s.date_fin, cell: (s) => stamp(s.date_fin).replace('T', ' ') },
+    { id: 'start', header: t('pl.start'), accessor: (s) => s.date_debut, cell: (s) => fmtDate(s.date_debut, true) },
+    { id: 'end', header: t('pl.end'), accessor: (s) => s.date_fin, cell: (s) => fmtDate(s.date_fin, true) },
     { id: 'prio', header: t('pl.priority'), accessor: (s) => s.priorite, cell: (s) => <StatusBadge kind="priorite" value={s.priorite} /> },
     { id: 'statut', header: t('pl.status'), accessor: (s) => s.statut, cell: (s) => <StatusBadge kind="plan" value={s.statut} /> },
     { id: 'prog', header: t('pl.progress'), numeric: true, accessor: (s) => Number(s.progression ?? 0) },
@@ -113,7 +139,7 @@ export function PlanningPage() {
     <div className="space-y-6">
       <PageHeader title={t('nav.i.planning')} actions={<div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label={t('pl.viewLabel')} className="inline-flex rounded-md border border-line p-0.5">{toggle('timeline', t('pl.viewTimeline'))}{toggle('list', t('pl.viewList'))}</div>
-        <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md whitespace-nowrap bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pl.new')}</button>
+        <button type="button" onClick={() => openNew()} className="inline-flex items-center gap-2 rounded-md whitespace-nowrap bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pl.new')}</button>
       </div>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : view === 'list' ? (
         <DataTable id="planning" rows={slots} columns={columns} getRowId={(s) => s.id} loading={isLoading} onRowClick={openRow} exportName="planning"
@@ -132,12 +158,12 @@ export function PlanningPage() {
               {lanes.map((lane) => (
                 <div key={lane.name ?? '_none'} className="flex border-b border-line">
                   <div className="w-40 shrink-0 py-2 pe-2 font-medium">{lane.name ?? t('pl.noMachine')}</div>
-                  <div className="relative min-h-[3.25rem] flex-1">
-                    {lane.items.map((s, i) => {
+                  <div className="relative flex-1 cursor-copy" title={t('pl.clickToPlan')} onClick={(e) => planAt(e, machines.find((m) => m.nom === lane.name)?.id ?? null)} style={{ minHeight: `${Math.max(2, rowsOf(lane.items, from, days).count) * 1.6 + 0.35}rem` }}>
+                    {lane.items.map((s) => {
                       const b = barLayout(s, from, days)!
                       return (
                         <button key={s.id} type="button" onClick={() => openRow(s)} title={`${label(s)}${b.clippedStart ? ` — ${t('pl.clippedStart')}` : ''}${b.clippedEnd ? ` — ${t('pl.clippedEnd')}` : ''}`} aria-label={label(s)}
-                          style={{ left: `${b.left}%`, width: `${b.width}%`, top: `${(i % 2) * 1.6 + 0.25}rem` }}
+                          style={{ left: `${b.left}%`, width: `${b.width}%`, top: `${rowsOf(lane.items, from, days).row.get(s.id)! * 1.6 + 0.25}rem` }}
                           className={`absolute h-6 overflow-hidden whitespace-nowrap rounded border-s-4 px-1.5 text-start text-xs font-medium ${BAR_TONE[s.type] ?? BAR_TONE.AUTRE} ${b.clippedStart ? 'rounded-s-none' : ''} ${b.clippedEnd ? 'rounded-e-none' : ''}`}>{label(s)}</button>
                       )
                     })}
@@ -146,6 +172,17 @@ export function PlanningPage() {
               ))}
             </div></div>
           )}
+        </section>
+      )}
+      {unplanned.length > 0 && !error && (
+        <section aria-label={t('pl.unplanned')} className="rounded-xl border border-line bg-surface p-4">
+          <h2 className="mb-2 font-semibold">{t('pl.unplanned')} <span className="num text-sm font-normal text-muted">({unplanned.length})</span></h2>
+          <ul className="flex flex-wrap gap-2">
+            {unplanned.slice(0, 30).map((o) => {
+              const name = o.produit_nom ? `${o.numero} · ${o.produit_nom}` : o.numero
+              return <li key={o.id}><button type="button" onClick={() => openNew({ of: o.id, titre: name })} aria-label={t('pl.planOf', { numero: o.numero })} className="rounded-md border border-line px-3 py-1.5 text-sm hover:border-accent">{name}</button></li>
+            })}
+          </ul>
         </section>
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? label(cur) : t('pl.new')} width="max-w-2xl"
@@ -185,7 +222,7 @@ function Remove({ slot, onDone }: { slot: Slot; onDone: () => void }) {
       {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('pl.delete')}</button> : (
         <div className="space-y-3">
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('pl.deleteConfirm')}</button>
+          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('pl.deleteConfirm')}</button></div>
         </div>
       )}
     </section>

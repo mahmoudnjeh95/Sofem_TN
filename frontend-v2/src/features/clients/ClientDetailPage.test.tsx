@@ -58,3 +58,10 @@ test('palette customer hits open the detail page; the nested route follows the c
   expect(hits.find((h) => h.kind === 'client')?.path).toBe('/sales/customers/5')
   expect(canOpen('/sales/customers/5', 'CHEF_ATELIER')).toBe(canOpen('/sales/customers', 'CHEF_ATELIER'))
 })
+
+test('a quote, an order or a delivery note can be started for this customer', async () => {
+  mockApi({ 'GET /api/clients/5': { id: 5, code: 'CLI-005', nom: 'Delta', actif: true }, 'GET /api/clients': [] })
+  ui()
+  expect(await screen.findByRole('link', { name: 'Nouveau devis' })).toHaveAttribute('href', '/sales/quotes/new?client=5')
+  expect(screen.getByRole('link', { name: 'Nouvelle commande' })).toHaveAttribute('href', '/sales/orders/new?client=5')
+})

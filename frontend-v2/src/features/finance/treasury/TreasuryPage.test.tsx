@@ -36,6 +36,9 @@ const dlg = () => within(screen.getByRole('dialog'))
 beforeEach(() => { localStorage.clear(); setRole('ADMIN') })
 afterEach(() => vi.unstubAllGlobals())
 
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+afterEach(() => vi.restoreAllMocks())
+
 test('shows KPIs from the cash-flow summary and the flows table', async () => {
   const calls = mockApi(base)
   page()

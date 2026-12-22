@@ -180,3 +180,21 @@ test('a payment promise (date, amount, note) is recorded from the customer drawe
   const post = calls.find((c) => c.method === 'POST' && c.path === '/api/creances/promesse')!
   expect(post.body).toEqual({ client_id: 5, date_promesse: '2027-01-15', montant: 250, note: 'Après encaissement client' })
 })
+
+test('ticked customers get their reminder by e-mail after confirmation; formal notices are left out', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN')
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const calls = mockApi({ ...base, 'GET /api/creances/client/5': { ...CLIENT_DETAIL, client: { ...CLIENT_DETAIL.client, email: 'compta@delta.tn' } }, 'POST /api/creances/relance/email': { id: 1 } })
+  const u = userEvent.setup()
+  renderWithProviders(<ReceivablesPage />)
+  await screen.findByText('Delta Mécanique')
+  await u.click(screen.getByRole('checkbox', { name: 'Tout sélectionner' }))
+  await u.click(screen.getByRole('button', { name: 'Envoyer les relances (2)' }))
+  expect(await screen.findByText('1 relance envoyée et notée.')).toBeInTheDocument()
+  expect(screen.getByText(/Tunisie Câbles : mise en demeure/)).toBeInTheDocument()
+  expect(ask.mock.calls[0][0]).toContain('Delta Mécanique (Niveau 1)')
+  const sent = calls.filter((c) => c.method === 'POST')
+  expect(sent).toHaveLength(1)
+  expect(sent[0].body).toMatchObject({ client_id: 5, niveau: 1, to: 'compta@delta.tn' })
+  ask.mockRestore()
+})

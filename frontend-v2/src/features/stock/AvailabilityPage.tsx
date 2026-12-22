@@ -12,8 +12,8 @@ import { useMateriaux } from '../../lib/queries'
 
 type Row = { id: number; code: string; nom: string; unite: string; stock_minimum: number; on_hand: number; reserved: number; incoming: number; available: number; projected: number }
 type Check = { can_promise_now: boolean; can_promise_projected: boolean; shortfall: number }
-const situation = (r: Row) => (Number(r.projected) < 0 ? 'OUT' : Number(r.available) < 0 ? 'SHORT' : 'OK')
-const TONE: Record<string, string> = { OK: 'bg-success-bg text-success', SHORT: 'bg-warning-bg text-warning', OUT: 'bg-danger-bg text-danger' }
+const situation = (r: Row) => (Number(r.projected) < 0 ? 'OUT' : Number(r.available) < 0 ? 'SHORT' : Number(r.stock_minimum) > 0 && Number(r.available) < Number(r.stock_minimum) ? 'LOW' : 'OK')
+const TONE: Record<string, string> = { OK: 'bg-success-bg text-success', SHORT: 'bg-warning-bg text-warning', LOW: 'bg-warning-bg text-warning', OUT: 'bg-danger-bg text-danger' }
 
 export function AvailabilityPage() {
   const { t } = useT()
@@ -26,7 +26,7 @@ export function AvailabilityPage() {
   const [res, setRes] = useState<Check | null>(null)
   const [err, setErr] = useState('')
   const rows = useMemo(() => (data ?? []).filter((r) => !sit || situation(r) === sit), [data, sit])
-  const sitOptions = ['OK', 'SHORT', 'OUT'].map((v) => ({ value: v, label: t(`atp.status.${v}`) }))
+  const sitOptions = ['OK', 'LOW', 'SHORT', 'OUT'].map((v) => ({ value: v, label: t(`atp.status.${v}`) }))
   const matOptions = mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom }))
   const columns: Col<Row>[] = [
     { id: 'code', header: t('mat.code'), accessor: (r) => r.code },

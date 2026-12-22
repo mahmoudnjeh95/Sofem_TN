@@ -13,6 +13,11 @@ import { useMemo } from 'react'
 import { useMateriaux } from '../../lib/queries'
 import { toCsv } from './countLogic'
 import { mergeReorder, reorderSuggestions, type MrpRow } from './reorderLogic'
+import { useConfirm } from '../../components/confirmContext'
+import { getSession } from '../../lib/api'
+import { visibleGroups } from '../../app/nav'
+import { useCreateDABulk } from '../achats/achatsApi'
+import { Link } from 'react-router-dom'
 
 type Dash = {
   scope_label?: string
@@ -36,6 +41,22 @@ export function InventoryPage() {
     const suppliers = Object.fromEntries((mats.data ?? []).map((m) => [m.id, m.fournisseur ?? '']))
     return mergeReorder(reorderSuggestions(mats.data ?? []), mrp.data?.rows ?? [], suppliers)
   }, [mats.data, mrp.data])
+  // Ticked by default: untick what should wait.
+  const [skip, setSkip] = useState<number[]>([])
+  const chosen = reorder.filter((r) => !skip.includes(r.id) && r.suggested > 0)
+  const canRequest = visibleGroups(getSession()?.role ?? '').some((g) => g.items.some((e) => (e.tabs ?? [e as { id: string }]).some((i) => i.id === 'purchaseRequests')))
+  const createDA = useCreateDABulk()
+  const ask = useConfirm()
+  const [asked, setAsked] = useState<{ ok: boolean; text: string } | null>(null)
+  async function request() {
+    if (!(await ask({ title: t('inv.reorder.request', { n: chosen.length }), message: t('inv.reorder.ask', { n: chosen.length }), confirmLabel: t('inv.reorder.request', { n: chosen.length }), tone: 'primary' }))) return
+    setAsked(null)
+    try {
+      const r = await createDA.mutateAsync(chosen.map((c) => ({ materiau_id: c.id, quantite: c.suggested })))
+      setSkip(reorder.map((x) => x.id))
+      setAsked({ ok: true, text: t('inv.reorder.requested', { n: r.created }) })
+    } catch (e) { setAsked({ ok: false, text: (e as Error).message }) }
+  }
   function exportReorder() {
     const csv = toCsv([[t('mat.code'), t('inv.item'), t('inv.stock'), t('inv.reorder.threshold'), t('inv.reorder.suggested'), t('mat.supplier'), t('inv.reorder.source')], ...reorder.map((r) => [r.code, r.nom, r.stock, r.threshold, r.suggested, r.supplier, t(`inv.reorder.source.${r.source}`)])])
     const href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
@@ -96,11 +117,15 @@ export function InventoryPage() {
             <section className={card} aria-label={t('inv.reorder.title')}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold">{t('inv.reorder.title')}</h2>
-                {reorder.length > 0 && <button type="button" onClick={exportReorder} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('inv.reorder.export')}</button>}
+                <div className="flex flex-wrap gap-2">
+                  {canRequest && chosen.length > 0 && <button type="button" disabled={createDA.isPending} onClick={() => void request()} className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('inv.reorder.request', { n: chosen.length })}</button>}
+                  {reorder.length > 0 && <button type="button" onClick={exportReorder} className="rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:border-accent">{t('inv.reorder.export')}</button>}
+                </div>
               </div>
+              {asked && <p role="status" className={`mb-3 rounded-md px-3 py-2 ${asked.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{asked.text} {asked.ok && <Link to="/purchasing/requests" className="font-semibold underline">{t('nav.i.purchaseRequests')}</Link>}</p>}
               {reorder.length === 0 ? <p className="text-muted">{t('inv.reorder.none')}</p> : (
                 <table className="stack-phone w-full"><thead><tr className="text-start text-sm text-muted"><th className="py-1 font-medium">{t('inv.item')}</th><th className="py-1 text-end font-medium">{t('inv.stock')}</th><th className="py-1 text-end font-medium">{t('inv.reorder.threshold')}</th><th className="py-1 text-end font-medium">{t('inv.reorder.suggested')}</th><th className="py-1 font-medium">{t('mat.supplier')}</th><th className="py-1 font-medium">{t('inv.reorder.source')}</th></tr></thead>
-                  <tbody>{reorder.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1.5">{r.nom}</td><td className="num py-1.5 text-end">{num(r.stock)} {r.unite}</td><td className="num py-1.5 text-end">{num(r.threshold)}</td><td className="num py-1.5 text-end font-semibold">{num(r.suggested)} {r.unite}</td><td className="py-1.5">{r.supplier}</td><td className="py-1.5 text-sm text-muted">{t(`inv.reorder.source.${r.source}`)}</td></tr>)}</tbody></table>
+                  <tbody>{reorder.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1.5">{canRequest ? <label className="flex items-center gap-2"><input type="checkbox" checked={!skip.includes(r.id)} onChange={(e) => setSkip((s) => (e.target.checked ? s.filter((x) => x !== r.id) : [...s, r.id]))} />{r.nom}</label> : r.nom}</td><td className="num py-1.5 text-end">{num(r.stock)} {r.unite}</td><td className="num py-1.5 text-end">{num(r.threshold)}</td><td className="num py-1.5 text-end font-semibold">{num(r.suggested)} {r.unite}</td><td className="py-1.5">{r.supplier}</td><td className="py-1.5 text-sm text-muted">{t(`inv.reorder.source.${r.source}`)}</td></tr>)}</tbody></table>
               )}
             </section>
           )}

@@ -72,7 +72,12 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const update = useUpdateDevis(editId ?? 0, loadedVersion)
   const [conflict, setConflict] = useState(false)
   const qc = useQueryClient()
-  const [head, setHead] = useState(() => initialHead(mode))
+  const [head, setHead] = useState(() => {
+    // "New quote / order" from a customer page: that customer is already chosen.
+    const init = initialHead(mode)
+    const client = Number(searchParams.get('client')) || null
+    return client && !sourceId ? { ...init, values: { ...init.values, client_id: client } } : init
+  })
   const [lines, setLines] = useState<AutoState<Line>[]>(() => [newLine()])
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -234,7 +239,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
     }
   }
   function buildOrderBody(): CommandePayload | null {
-    if (h.client_id == null) { setError(t('orders.needClient')); return null }
+    if (h.client_id == null) { setError(t('orders.needClient')); document.getElementById('q-client')?.focus(); return null }
     if (!checkLines()) return null
     return { client_id: h.client_id, date_commande: h.date_devis || isoToday(), date_livraison_prevue: h.date_validite || null, notes: h.notes, lignes: bodyLines() }
   }
@@ -304,7 +309,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         <DraftBanner draft={draft} onRestore={(s) => { setHead(asTyped(s.head)); setLines(s.lines.map(asTyped)) }} />
         <section className="rounded-xl border border-line bg-surface p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('quotes.customer')} htmlFor="q-client" className="sm:col-span-2">
+            <Field required={isOrder} label={t('quotes.customer')} htmlFor="q-client" className="sm:col-span-2">
               <SmartSelect
                 id="q-client" options={clientOptions} loading={clientsQ.isLoading} placeholder={t('quotes.customerPlaceholder')} clearable
                 value={h.client_id ?? (h.client_nom ? PROSPECT : null)}
