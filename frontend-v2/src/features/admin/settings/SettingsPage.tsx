@@ -48,6 +48,7 @@ export function SettingsPage() {
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['settings'], queryFn: () => api<Grouped>('/api/settings') })
   const [edits, setEdits] = useState<Record<string, Value>>({})
   const [saved, setSaved] = useState(false)
+  const [find, setFind] = useState('')
   const [err, setErr] = useState('')
 
   const sections = useMemo<Section[]>(() => {
@@ -126,6 +127,10 @@ export function SettingsPage() {
     }
   }
 
+  // Search ignores case and accents; a section title match shows the whole section.
+  const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const needle = plain(find.trim())
+  const matches = (s: Section) => !needle || plain(s.title).includes(needle) || s.items.some((i) => plain(`${i.label} ${i.description ?? ''} ${i.cle}`).includes(needle))
   const readOnly = !admin
   const canSave = admin && dirty.length > 0 && !mut.isPending
 
@@ -204,11 +209,14 @@ export function SettingsPage() {
         <form id={FORM} onSubmit={submit} noValidate className="space-y-6">
           {saved && <p role="status" className="rounded-md bg-success-bg px-4 py-3 text-success">{t('set.saved')}</p>}
           {err && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
+          <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('set.search')} aria-label={t('set.search')} className={`${inputCls} max-w-md`} />
+          {needle && !sections.some(matches) && <p className="text-muted">{t('set.searchNone')}</p>}
           {sections.map((s) => (
-            <section key={s.id} className="rounded-xl border border-line bg-surface p-5">
+            // Hidden, not removed: what was typed stays in the form.
+            <section key={s.id} hidden={!matches(s)} className="rounded-xl border border-line bg-surface p-5">
               <h2 className="text-lg font-semibold">{s.title}</h2>
               {s.desc && <p className="mb-4 text-sm text-muted">{s.desc}</p>}
-              <div className="grid gap-4 sm:grid-cols-2">{s.items.map(renderField)}</div>
+              <div className="grid gap-4 sm:grid-cols-2">{(needle && !plain(s.title).includes(needle) ? s.items.filter((i) => plain(`${i.label} ${i.description ?? ''} ${i.cle}`).includes(needle)) : s.items).map(renderField)}</div>
               {s.id === 'pdf' && <DocumentLookCard admin={admin} pending={Object.fromEntries(s.items.map((i) => [i.cle, current(i)]))} />}
             </section>
           ))}
