@@ -86,7 +86,7 @@ test('the to-do list sends each pending item to its page, and says when nothing 
   mockApi({ ...base, 'GET /api/approvals/pending-count': { count: 2 }, 'GET /api/factures/stats': { en_retard: 3, brouillon: 0 } })
   setup('ADMIN')
   const todo = await screen.findByRole('region', { name: 'À faire' })
-  expect(await within(todo).findByRole('link', { name: /Factures en retard de paiement/ })).toHaveAttribute('href', '/sales/receivables')
+  expect(await within(todo).findByRole('link', { name: /Factures en retard de paiement/ })).toHaveAttribute('href', '/sales/receivables?late=1')
   expect(within(todo).getByRole('link', { name: /Demandes en attente/ })).toHaveAttribute('href', '/approvals')
   expect(within(todo).queryByText(/brouillon/)).toBeNull()
 })

@@ -6,14 +6,11 @@ Findings come from reading the code; the app was not run.
 
 ## Status (branch `claude/exciting-thompson-6l011a`)
 
-The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2); 10.5 (rejected parts) is now complete. These are built only in part:
+The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2); 2.1, 5.4, 7.2 and 10.5 are now complete. These are built only in part:
 
 | # | Built | Not built |
 |---|---|---|
-| 2.1 | Late work orders, draft invoices, sent quotes, top debtors and low-stock lines open filtered or on the record | A filter for the other dashboard lines |
-| 4.3 | Search box, chosen operators on top, specialty shown; assignments are kept | Ordering by matching specialty, marking busy operators |
-| 5.4 | Approve several requests; one request for quotes with all lines | Grouping by supplier |
-| 7.2 | Ready letter per level, sent by e-mail and recorded | Printing the letter; batch reminders and filters on the list |
+| 4.3 | Search box, chosen operators on top, matching specialty first; assignments are kept | Marking busy operators |
 | 7.4 | A reminder when the month's charges are not generated | Automatic generation (left to a person on purpose) |
 | 8.1 | After adding an operator: create the login and a pre-filled employee record | A single assistant for all three |
 | 8.2 | Attendance by day, absentees, fixing a forgotten end of shift | Feeding the totals into payroll; the chef d'atelier has no access (server rule) |

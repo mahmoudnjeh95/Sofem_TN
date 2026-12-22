@@ -38,6 +38,14 @@ export function RFQFormPage() {
   const [notes, setNotes] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [filter, setFilter] = useState('')
+  // Requests handed over: tick the suppliers already linked to their items, once the lists are there.
+  const [linked, setLinked] = useState(false)
+  if (!linked && requested.length && materiaux.length && fournisseurs.length) {
+    setLinked(true)
+    const names = new Set(requested.map((r) => materiaux.find((m) => m.id === r.materiau_id)?.fournisseur))
+    const ids = fournisseurs.filter((f) => names.has(f.nom)).map((f) => f.id)
+    if (ids.length) setPicked((s) => [...new Set([...s, ...ids])])
+  }
   const [lines, setLines] = useState<AutoState<Line>[]>(() => requested.length
     ? requested.map((r) => ({ values: { materiau_id: r.materiau_id, description: r.description, quantite: r.quantite, unite: r.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }))
     : [newLine()])

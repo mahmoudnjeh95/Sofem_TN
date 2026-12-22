@@ -6,14 +6,17 @@ type Person = { id: number; nom: string; prenom: string; specialite?: string | n
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 /** Checkboxes for a crew: a search box once the list is long, and whoever is already chosen stays on top. */
-export function OperatorPicker({ people, value, onChange }: { people: Person[]; value: number[]; onChange: (ids: number[]) => void }) {
+export function OperatorPicker({ people, value, onChange, task }: { people: Person[]; value: number[]; onChange: (ids: number[]) => void; task?: string }) {
   const { t } = useT()
   const [find, setFind] = useState('')
   const [first] = useState(() => new Set(value))   // order fixed at opening, so a box does not jump away when ticked
   const q = norm(find.trim())
+  // "Soudure TIG" suits a "Soudage" welder: compare the first letters of each word.
+  const stems = norm(task ?? '').split(/\W+/).filter((w) => w.length > 3).map((w) => w.slice(0, 4))
+  const suits = (p: Person) => norm(p.specialite ?? '').split(/\W+/).some((w) => stems.includes(w.slice(0, 4)))
   const shown = people
     .filter((p) => !q || norm(`${p.prenom} ${p.nom} ${p.specialite ?? ''}`).includes(q) || value.includes(p.id))
-    .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)))
+    .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || Number(suits(b)) - Number(suits(a)))
   return (
     <div className="space-y-2">
       {people.length > 8 && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label={t('wo.op.findOperator')} placeholder={t('wo.op.findOperator')} className={`${inputCls} max-w-xs`} />}

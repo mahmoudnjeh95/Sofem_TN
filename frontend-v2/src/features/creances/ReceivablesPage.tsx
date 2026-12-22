@@ -63,7 +63,9 @@ export function ReceivablesPage() {
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />
       ) : (
-        <DataTable id="creances" rows={data?.clients ?? []} columns={columns} getRowId={(r) => r.client_id} loading={isLoading} onRowClick={setRow} exportName="creances" />
+        <DataTable id="creances" rows={data?.clients ?? []} columns={columns} getRowId={(r) => r.client_id} loading={isLoading} onRowClick={setRow} exportName="creances"
+          initialFacets={params.has('late') ? { late: t('receivables.lateOnes') } : undefined}
+          facets={[{ id: 'late', label: t('receivables.filterLate'), accessor: (r) => t(r.niveau_relance > 0 ? 'receivables.lateOnes' : 'receivables.onTime') }]} />
       )}
       <ClientCreancesDrawer row={open} onClose={close} />
     </div>

@@ -294,7 +294,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
       {assign && (
         <div role="group" aria-label={`${t('wo.op.assign')} ${assign.op.operation_nom}`} className="mt-4 space-y-2 rounded-md border border-line p-3">
           <p className="font-medium">{assign.op.operation_nom}</p>
-          <OperatorPicker key={assign.op.id} people={ops} value={assign.ids} onChange={(ids) => setAssign({ ...assign, ids })} />
+          <OperatorPicker key={assign.op.id} task={assign.op.operation_nom} people={ops} value={assign.ids} onChange={(ids) => setAssign({ ...assign, ids })} />
           <div className="flex gap-2">
             <button type="button" onClick={() => run(async () => { await assignMut.mutateAsync({ op: assign.op.id, ids: assign.ids }); setAssign(null) })} className={btn}>{t('wo.op.assignSave')}</button>
             <button type="button" onClick={() => setAssign(null)} className={btn}>{t('common.cancel')}</button>
@@ -308,7 +308,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
             <Field label={t('wo.op.name')} htmlFor="no-name"><SmartSelect id="no-name" options={typeOptions} value={nf.name || null} loading={typesLoading} onChange={(v) => setNf((s) => ({ ...s, name: v === null ? '' : String(v) }))} onCreate={(x) => setNf((s) => ({ ...s, name: x }))} /></Field>
             <Field label={t('wo.op.machine')} htmlFor="no-machine"><SmartSelect id="no-machine" options={machineOptions} value={nf.machine} clearable loading={machinesLoading} onChange={(v) => setNf((s) => ({ ...s, machine: v === null ? null : Number(v) }))} /></Field>
           </div>
-          <div className="mt-3"><OperatorPicker people={ops} value={nf.ids} onChange={(ids) => setNf((s) => ({ ...s, ids }))} /></div>
+          <div className="mt-3"><OperatorPicker task={nf.name} people={ops} value={nf.ids} onChange={(ids) => setNf((s) => ({ ...s, ids }))} /></div>
           {nfErr && <p role="alert" className="mt-3 text-danger">{nfErr}</p>}
           <button type="button" onClick={submitAdd} disabled={add.isPending} className={`${btn} mt-3`}>{t('wo.op.addSave')}</button>
         </section>

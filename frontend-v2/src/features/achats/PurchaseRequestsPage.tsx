@@ -75,10 +75,12 @@ export function PurchaseRequestsPage() {
     setBulkNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details: r.errors.map((e) => t('bulk.rowRefused', { numero: numero(e.id), error: e.message })).join(' · ') }) } : { ok: true, text: t('pr.bulk.done', { n: r.ok }) })
   }
 
+  const supplierOf = (d: DA) => materiaux.find((m) => m.id === d.materiau_id)?.fournisseur ?? ''
   const columns: Col<DA>[] = [
     sel.column,
     { id: 'numero', header: t('pr.number'), accessor: (d) => d.da_numero ?? d.numero, cell: (d) => <span className="num font-medium">{d.da_numero ?? d.numero}</span> },
     { id: 'desc', header: t('pr.description'), accessor: (d) => d.materiau_nom ?? d.description },
+    { id: 'supplier', header: t('pr.supplier'), accessor: supplierOf },
     { id: 'qty', header: t('pr.qty'), numeric: true, accessor: (d) => Number(d.quantite), cell: (d) => `${d.quantite} ${d.unite ?? ''}` },
     { id: 'urg', header: t('pr.urgency'), accessor: (d) => d.urgence, cell: (d) => <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${d.urgence === 'URGENT' ? 'bg-danger-bg text-danger' : 'bg-surface-3 text-muted'}`}>{urgencyLabel(d.urgence)}</span> },
     { id: 'dem', header: t('pr.requester'), accessor: (d) => d.demandeur_nom },
@@ -161,7 +163,7 @@ export function PurchaseRequestsPage() {
       )}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="da" empty={{ text: t('empty.purchaseRequests'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.purchaseRequests')}</button> }} rows={data ?? []} columns={columns} getRowId={(d) => d.id} loading={isLoading} onRowClick={openRow} exportName="demandes-achat"
-          facets={[{ id: 'statut', label: t('pr.filterStatus'), accessor: (d) => d.statut, format: statusLabel }, { id: 'urgence', label: t('pr.filterUrgency'), accessor: (d) => d.urgence, format: urgencyLabel }]} />
+          facets={[{ id: 'supplier', label: t('pr.filterSupplier'), accessor: supplierOf }, { id: 'statut', label: t('pr.filterStatus'), accessor: (d) => d.statut, format: statusLabel }, { id: 'urgence', label: t('pr.filterUrgency'), accessor: (d) => d.urgence, format: urgencyLabel }]} />
       )}
       <Drawer open={mode != null} onOpenChange={(o) => { if (!o) setMode(null) }} title={mode === 'new' ? t('pr.new') : `${t('pr.detail')} ${current?.da_numero ?? current?.numero ?? ''}`} width="max-w-2xl"
         footer={mode === 'new' ? <><button type="button" onClick={() => setMode(null)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={create.isPending} className={primary}>{t('pr.save')}</button></> : undefined}>
