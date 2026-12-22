@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Ban, Check, FileText, Printer, Wallet } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,7 +14,7 @@ import { previewPdf } from '../../../lib/pdfViewer'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
 import { LANGS, MODES, accountOptions, isChief, useComptes, type Salaire, type SalairesResp } from './api'
-import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
+import { alertCls, btn, btnPrimary, CancelPanel, Panel } from './Panels'
 import { computeSlip, toM, type SlipInput, type SlipParams } from './payrollMath'
 import { DateInput } from '../../../components/DateInput'
 
@@ -211,7 +212,7 @@ export function SalairesTab() {
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <>
           {data && data.employes_sans_fiche.length > 0 && <p className="mb-3 text-sm text-muted">{t('pay.missing', { names: data.employes_sans_fiche.map((e) => e.nom.trim()).join(', ') })}</p>}
-          {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+          <Flash text={note} className="mb-3" />
           {err && !act && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
           {act?.kind === 'validate' && (
             <Panel title={t('pay.validate')}>

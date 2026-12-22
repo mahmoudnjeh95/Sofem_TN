@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
@@ -69,7 +70,7 @@ export function FixedAssetsPage() {
             className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === k ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{t(`fa.tab.${k}`)}</button>
         ))}
       </div>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {tab === 'list' && (list.error ? <QueryError error={list.error} onRetry={() => list.refetch()} /> : (
         <>
           {tot && (

@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -73,7 +74,7 @@ export function OperationTypesPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.operationTypes')} subtitle={t('opt.subtitle')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('opt.new')}</button>} />
-      {notice && <p role="status" className="mb-4 rounded-md bg-success-bg px-3 py-2 text-success">{notice}</p>}
+      <Flash text={notice} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="operation-types" rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="operation-types"
           facets={[{ id: 'statut', label: t('opt.filterStatus'), accessor: (o) => statusOf(o), format: statusLabel }]} />

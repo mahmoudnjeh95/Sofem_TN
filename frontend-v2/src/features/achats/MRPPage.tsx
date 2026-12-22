@@ -1,5 +1,5 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { LineGrid, type GridCol } from '../../components/line-grid'
 import { PageHeader } from '../../components/PageHeader'
@@ -78,7 +78,7 @@ export function MRPPage() {
       <PageHeader title={t('nav.i.mrp')} subtitle={data ? t('mrp.summary', { n: data.nb_suggestions, total: data.total_materials }) : undefined}
         actions={<><label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />{t('mrp.showAll')}</label><button type="button" onClick={() => refetch()} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('mrp.rerun')}</button></>} />
       {/* outside the list: once the requests exist, the suggestions (and maybe the whole list) go away */}
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg} {canOpen('/purchasing/requests', role) && <Link to="/purchasing/requests" className="font-semibold underline">{t('mrp.viewRequests')}</Link>}</p>}
+      <Flash text={msg} link={msg && canOpen('/purchasing/requests', role) ? { to: '/purchasing/requests', label: t('mrp.viewRequests') } : null} />
       {skipped > 0 && <p className="mb-4 text-sm text-warning">{t('mrp.skipped', { n: skipped })}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading ? <p className="text-muted">{t('common.loading')}</p> : rows.length === 0 ? <p className="mt-8 text-center text-muted">{t('mrp.empty')}</p> : (
         <section className="rounded-xl border border-line bg-surface p-5">

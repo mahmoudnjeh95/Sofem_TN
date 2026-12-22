@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Copy, FileDown } from 'lucide-react'
@@ -106,7 +107,7 @@ export function FactureDetailPage() {
           <DateInput className="rounded-md border border-line bg-bg px-2 py-1" value={issueDate || String(f.date_facture).slice(0, 10)} onChange={(e) => setIssueDate(e.target.value)} />
           </label>
       </ConfirmDialog>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       <section aria-label={t('invoices.lines')} className="rounded-xl border border-line bg-surface p-5">

@@ -1,3 +1,4 @@
+import { Flash } from './Flash'
 import { useState } from 'react'
 import { Mail } from 'lucide-react'
 import { useT } from '../i18n'
@@ -34,7 +35,7 @@ export function EmailDocument({ path, email, after, sendLabel }: { path: string;
           <button type="button" className={btn} onClick={() => setTo(null)}>{t('common.cancel')}</button>
         </form>
       )}
-      {sent && <p role="status" className="rounded-md bg-success-bg px-4 py-3 text-success">{t('mail.queued', { to: sent })}</p>}
+      <Flash text={sent ? t('mail.queued', { to: sent }) : ''} className="" />
       {err && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
     </div>
   )

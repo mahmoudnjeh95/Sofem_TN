@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
@@ -48,7 +49,7 @@ export function BCDetailPage() {
         {b.date_livraison_prevue && <span>{t('po.expected')} : <span className="num text-fg">{fmtDate(b.date_livraison_prevue)}</span></span>}
         {b.da_numero && <span>{t('po.fromRequest')} : <span className="num text-fg">{b.da_numero}</span></span>}
       </div>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       {canCancel && <EmailDocument path={`/api/achats/bc/${id}/email`} email={b.fournisseur_email}
         sendLabel={b.statut === 'DRAFT' ? t('mail.sendMark') : undefined}

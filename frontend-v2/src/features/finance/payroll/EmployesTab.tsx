@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { fmtDate } from '../../../lib/format'
 import { addDays, isoToday } from '../../../lib/dates'
 import { useEffect, useMemo, useState } from 'react'
@@ -12,7 +13,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { api } from '../../../lib/api'
 import { money } from '../../../lib/format'
 import { MODES, SITUATIONS, TYPES_CONTRAT, TYPES_PIECE, bankOfRib, isChief, useBanques, useEmployes, type Employe, type Enfant } from './api'
-import { alertCls, btn, btnPrimary, okCls } from './Panels'
+import { alertCls, btn, btnPrimary } from './Panels'
 import { DateInput } from '../../../components/DateInput'
 import { Link, useSearchParams } from 'react-router-dom'
 
@@ -155,7 +156,7 @@ export function EmployesTab() {
   if (error) return <QueryError error={error} onRetry={() => refetch()} />
   return (
     <div>
-      {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      <Flash text={note} className="mb-3" />
       {warn && <p role="status" className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{warn}</p>}
       {err && !open && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
       <DataTable id="pay-employes" empty={{ text: t('empty.employees'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.employees')}</button> }} rows={data ?? []} columns={columns} getRowId={(e) => e.id} loading={isLoading} onRowClick={openRow} exportName="employes" actions={actions}

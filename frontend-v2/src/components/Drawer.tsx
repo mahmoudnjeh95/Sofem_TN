@@ -61,6 +61,7 @@ export function Drawer({ open, onOpenChange, title, children, footer, width = 'm
             // data-quiet-focus: a list field takes the focus without unfolding over the fields below it.
             if (first) { e.preventDefault(); first.setAttribute('data-quiet-focus', ''); first.focus(); first.removeAttribute('data-quiet-focus') }
           }}
+          onInteractOutside={(e) => { if ((e.target as HTMLElement | null)?.closest?.('[data-toast]')) e.preventDefault() }}
           onFocusCapture={remember}
           onInputCapture={markDirty}
           onChangeCapture={markDirty}

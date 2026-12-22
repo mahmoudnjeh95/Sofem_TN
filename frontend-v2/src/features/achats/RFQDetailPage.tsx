@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
@@ -124,7 +125,7 @@ export function RFQDetailPage() {
         <StatusBadge kind="rfq" value={dp.statut} />
         {dp.date_limite && <span>{t('rfq.deadline')} : <span className="num text-fg">{fmtDate(dp.date_limite)}</span></span>}
       </div>
-      {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} />
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
       {!open && <p className="mb-4 text-muted">{t('rfq.closed')}</p>}
 

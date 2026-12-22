@@ -1,3 +1,4 @@
+import { SavedToast } from '../components/SavedToast'
 import { Suspense, useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -67,6 +68,7 @@ export function Shell({ role, userName, username, onLogout }: { role: string; us
         </Dialog.Portal>
       </Dialog.Root>
       <div className="flex min-w-0 flex-1 flex-col">
+        <SavedToast />
         <Topbar userName={userName} role={role} onLogout={onLogout} onOpenPalette={() => setPalette(true)} onOpenNav={() => setMobileNav(true)} onChangePassword={onLogout ? () => setPwOpen(true) : undefined} onOpenMfa={onLogout ? () => setMfaOpen(true) : undefined} />
         <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto p-6">
           <WorkspaceTabs role={role} />

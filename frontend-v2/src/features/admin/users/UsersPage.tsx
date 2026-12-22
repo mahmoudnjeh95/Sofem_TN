@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState, type FormEvent } from 'react'
 import { Plus, Wand2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -125,7 +126,7 @@ export function UsersPage() {
           <p className="mt-1">{weak.data!.users.map((u) => `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() || u.username).join(', ')}</p>
         </div>
       )}
-      {notice && <p role="status" className="mb-4 rounded-md bg-success-bg px-3 py-2 text-success">{notice}</p>}
+      <Flash text={notice} />
       {users.error ? <QueryError error={users.error} onRetry={() => users.refetch()} /> : (
         <DataTable id="admin-users" empty={{ text: t('empty.users'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.users')}</button> }} rows={users.data ?? []} columns={columns} getRowId={(u) => u.id} loading={users.isLoading} onRowClick={openRow} exportName="utilisateurs"
           facets={[

@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useT } from '../../../i18n'
@@ -40,7 +41,7 @@ export function RetenuesPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.withholdings')} actions={canWrite ? <button type="button" onClick={() => { setMsg(''); setCreating(true) }} className={addBtn}><Plus size={16} aria-hidden />{t('vadj.ret.new')}</button> : undefined} />
-      {msg && <p role="status" className="mb-3 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
+      <Flash text={msg} className="mb-3" />
       {!error && data && <CertSummary rows={data} />}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="vadj-retenues" rows={data ?? []} columns={columns} getRowId={(r) => r.id} loading={isLoading} onRowClick={setCur} exportName="retenues"

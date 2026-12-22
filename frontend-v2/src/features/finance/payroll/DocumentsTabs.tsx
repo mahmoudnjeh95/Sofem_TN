@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
@@ -14,7 +15,7 @@ import {
   TYPES_ATTESTATION, accountOptions, isChief, useAttestations, useComptes, useEmployes, useOrdres,
   type Attestation, type OrdreVirement, type Rejet,
 } from './api'
-import { alertCls, btn, btnPrimary, CancelPanel, okCls, Panel } from './Panels'
+import { alertCls, btn, btnPrimary, CancelPanel, Panel } from './Panels'
 import { useSearchParams } from 'react-router-dom'
 
 const linkBtn = 'rounded px-2 py-1 text-sm text-accent hover:bg-accent-bg disabled:opacity-40'
@@ -119,7 +120,7 @@ export function VirementsTab() {
         </div>
         <button type="button" onClick={create} disabled={busy || !periode || !dateExec} className={btnPrimary}>{t('pay.ov.create')}</button>
       </Panel>
-      {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      <Flash text={note} className="mb-3" />
       {err && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
       {alertes.length > 0 && <ul className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{alertes.map((a) => <li key={a}>{a}</li>)}</ul>}
       {rejets.length > 0 && (
@@ -209,7 +210,7 @@ export function AttestationsTab() {
         {type === 'CERTIFICAT_TRAVAIL' && <p className="text-sm text-muted">{t('pay.att.certHint')}</p>}
         <button type="button" onClick={issue} disabled={busy} className={btnPrimary}>{t('pay.att.issue')}</button>
       </Panel>
-      {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      <Flash text={note} className="mb-3" />
       {err && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
       {cancel && <CancelPanel title={t('pay.att.cancelTitle', { numero: cancel.numero })} onClose={() => setCancel(null)}
         onConfirm={async (motif) => { await api(`/api/paie/attestations/${cancel.id}/annuler`, { method: 'POST', body: { motif } }); setCancel(null); await refresh() }} />}

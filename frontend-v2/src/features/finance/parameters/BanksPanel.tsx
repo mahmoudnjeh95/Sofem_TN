@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
@@ -7,7 +8,7 @@ import { Drawer } from '../../../components/Drawer'
 import { Field, inputCls } from '../../../components/Field'
 import { QueryError } from '../../../components/QueryState'
 import { useBanques, type Banque } from '../payroll/api'
-import { alertCls, btn, btnPrimary, okCls } from '../payroll/Panels'
+import { alertCls, btn, btnPrimary } from '../payroll/Panels'
 
 const badge = 'inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning'
 type Form = { code: string; nom: string; bic: string; code_rib: string; format_virement: string; actif: boolean; a_confirmer: boolean }
@@ -29,7 +30,7 @@ export function BanksPanel({ canEdit }: { canEdit: boolean }) {
         <p className="text-sm text-muted">{t('fp.bank.hint')}</p>
         {canEdit && <button type="button" className={`${btnPrimary} inline-flex items-center gap-2`} onClick={() => setEdit('new')}><Plus size={16} aria-hidden />{t('fp.bank.new')}</button>}
       </div>
-      {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      <Flash text={note} className="mb-3" />
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-left text-muted">

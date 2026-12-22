@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useEffect, useRef, useState } from 'react'
 import { Upload, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -111,7 +112,7 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
             <Upload size={16} aria-hidden />{t('mat.scan.csv')}
             <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={onFile} className="sr-only" data-testid="scan-csv" />
           </label>
-          {info && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{info}</p>}
+          <Flash text={info} className="" />
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
           {rows.length === 0 ? <p className="text-muted">{t('mat.scan.empty')}</p> : (
             <table className="w-full"><thead><tr className="text-start text-sm text-muted">

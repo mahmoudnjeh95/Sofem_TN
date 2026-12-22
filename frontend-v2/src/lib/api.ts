@@ -2,6 +2,7 @@
 // login in either UI works in both.
 
 import { reportTruncated } from './truncation'
+import { reportFailed, reportSaved } from './saved'
 
 export type Session = { token: string; role: string; nom: string; prenom: string; operateur_id: string | number | null; username?: string }
 
@@ -193,19 +194,23 @@ export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): P
     res = await fetch(url, { method, headers, body: payload, signal: opts.signal })
   } catch (e) {
     if (entry) giveKey(sig, entry, false)
+    if (!opts.signal?.aborted) reportFailed(method, url, (e as Error).message)
     throw e
   }
   if (entry) giveKey(sig, entry, ![502, 503, 504].includes(res.status))
   if (!res.ok) {
     if (res.status === 401 && !opts.noAuthRedirect) expire()
-    throw await toError(res)
+    const error = await toError(res)
+    reportFailed(method, url, error.message)
+    throw error
   }
   const raw = res.headers?.get?.('X-Total-Count')
   const total = raw != null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null
   // The server cut this list at its default size: tell the user, never show a partial list as the whole one.
   if (res.headers?.get?.('X-Truncated') === 'true') reportTruncated({ path: url.split('?')[0], total })
-  if (res.status === 204) return { data: undefined as T, total, headers: res.headers }
-  return { data: (await res.json().catch(() => undefined)) as T, total, headers: res.headers }
+  const data = (res.status === 204 ? undefined : await res.json().catch(() => undefined)) as T
+  reportSaved(method, url, res.status, data, opts.body)
+  return { data, total, headers: res.headers }
 }
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
@@ -217,9 +222,13 @@ export async function apiForm<T = unknown>(path: string, form: FormData, method 
   const res = await fetch(path, { method, headers: authHeaders(method), body: form })
   if (!res.ok) {
     if (res.status === 401) expire()
-    throw await toError(res)
+    const error = await toError(res)
+    reportFailed(method, path, error.message)
+    throw error
   }
-  return (await res.json().catch(() => undefined)) as T
+  const data = (await res.json().catch(() => undefined)) as T
+  reportSaved(method, path, res.status, data)
+  return data
 }
 
 type LoginResponse = Omit<Session, 'token'> & { token?: string; operateur_id: number | null }

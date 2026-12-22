@@ -1,3 +1,4 @@
+import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { X } from 'lucide-react'
@@ -230,7 +231,7 @@ function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { 
           ]}
           onAdd={() => setF((s) => ({ ...s, bom: [...s.bom, { materiau_id: null, qty: '', per: null, manual: true }] }))} onRemove={(i) => setF((s) => ({ ...s, bom: s.bom.filter((_, j) => j !== i) }))}
           onCell={(i, c, v) => setF((s) => ({ ...s, bom: s.bom.map((r, j) => (j !== i ? r : c === 'materiau_id' ? { ...r, materiau_id: v == null || v === '' ? null : Number(v), manual: true } : { ...r, qty: String(v ?? ''), manual: true })) }))} />
-        {matMsg && <p role="status" className="mt-3 rounded-md bg-success-bg px-3 py-2 text-success">{matMsg}</p>}
+        <Flash text={matMsg} className="mt-3" />
       </section>
       <section aria-label={t('wf.subcontract')} className={`${card} grid gap-4 sm:grid-cols-3`}>
         <Field label={t('wf.subName')} htmlFor="of-sub"><input id="of-sub" value={f.subName} onChange={(e) => set('subName', e.target.value)} className={inputCls} /></Field>

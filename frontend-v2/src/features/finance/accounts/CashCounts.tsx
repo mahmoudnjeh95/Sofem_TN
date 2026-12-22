@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
@@ -85,7 +86,7 @@ export function CashCounts({ compte }: { compte: Compte }) {
           {counted === null ? '' : gap ? t('acct.cc.gap', { amount: tnd(ecart, lang) }) : t('acct.cc.noGap')}
         </p>
         {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-        {done && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{done}</p>}
+        <Flash text={done} className="" />
         <button type="submit" disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('acct.cc.submit')}</button>
       </form>
 

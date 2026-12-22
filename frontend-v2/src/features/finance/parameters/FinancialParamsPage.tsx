@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,7 +12,7 @@ import { DateInput } from '../../../components/DateInput'
 import { Field, inputCls } from '../../../components/Field'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
-import { alertCls, btn, btnPrimary, okCls } from '../payroll/Panels'
+import { alertCls, btn, btnPrimary } from '../payroll/Panels'
 import { ConfigChecklist } from '../payroll/ConfigChecklist'
 import { useComptes } from '../payroll/api'
 import { BanksPanel } from './BanksPanel'
@@ -94,7 +95,7 @@ export function FinancialParamsPage() {
         </details>
       )}
       <ConfigChecklist />
-      {note && <p role="status" className={`${okCls} mb-3`}>{note}</p>}
+      <Flash text={note} className="mb-3" />
       {list.error ? <QueryError error={list.error} onRetry={() => list.refetch()} /> : (
         <>
           <div role="tablist" className="mb-4 flex flex-wrap gap-x-1 border-b border-line">

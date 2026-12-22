@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { RotateCw, XCircle } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -87,7 +88,7 @@ export function JobsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('jobs.title')} subtitle={t('jobs.subtitle')} />
-      {notice && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{notice}</p>}
+      <Flash text={notice} className="" />
       {error && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{error}</p>}
 
       <section aria-label={t('jobs.services.title')} className="rounded-xl border border-line bg-surface-2 p-4">

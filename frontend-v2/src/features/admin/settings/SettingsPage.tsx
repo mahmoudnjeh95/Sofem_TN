@@ -1,3 +1,4 @@
+import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -207,7 +208,7 @@ export function SettingsPage() {
       {readOnly && <p className="mb-4 rounded-md bg-info-bg px-4 py-3 text-info">{t('set.readOnly')}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading ? <p className="text-muted">{t('common.loading')}</p> : (
         <form id={FORM} onSubmit={submit} noValidate className="space-y-6">
-          {saved && <p role="status" className="rounded-md bg-success-bg px-4 py-3 text-success">{t('set.saved')}</p>}
+          <Flash text={saved ? t('set.saved') : ''} className="" />
           {err && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
           <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('set.search')} aria-label={t('set.search')} className={`${inputCls} max-w-md`} />
           {needle && !sections.some(matches) && <p className="text-muted">{t('set.searchNone')}</p>}
