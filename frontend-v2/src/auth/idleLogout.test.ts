@@ -21,3 +21,16 @@ test('0 minutes means never', () => {
   vi.advanceTimersByTime(24 * 60 * 60_000)
   expect(onIdle).not.toHaveBeenCalled()
 })
+
+test('warns one minute before, and activity takes the warning back', () => {
+  vi.useFakeTimers()
+  const onIdle = vi.fn(), onWarn = vi.fn()
+  const stop = watchIdle(10, onIdle, onWarn)
+  vi.advanceTimersByTime(9 * 60_000)
+  expect(onWarn).toHaveBeenLastCalledWith(true)
+  window.dispatchEvent(new Event('keydown'))
+  expect(onWarn).toHaveBeenLastCalledWith(false)
+  expect(onIdle).not.toHaveBeenCalled()
+  stop()
+  vi.useRealTimers()
+})

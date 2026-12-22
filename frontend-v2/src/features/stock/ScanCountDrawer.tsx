@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Upload, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../i18n'
@@ -10,21 +10,39 @@ import { useConfirm } from '../../components/confirmContext'
 
 type Mode = 'count' | 'receipt'
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+/** A count in progress survives a reload, a closed tab or an idle sign-out. */
+export const SCAN_KEY = 'sofem.scan.v1'
+function readSaved(): { mode: Mode; rows: CountRow[] } {
+  try {
+    const s = JSON.parse(localStorage.getItem(SCAN_KEY) ?? 'null')
+    if (s && Array.isArray(s.rows)) return { mode: s.mode === 'receipt' ? 'receipt' : 'count', rows: s.rows }
+  } catch { /* unreadable: start empty */ }
+  return { mode: 'count', rows: [] }
+}
 
 /** Count or receive stock by scanner (keyboard wedge: code + Enter) or by spreadsheet import. */
 export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; onOpenChange: (o: boolean) => void; mats: Mat[] }) {
   const { t } = useT()
   const ask = useConfirm()
-  // A long scan is easy to lose: ask before the list is emptied or the panel closed.
-  const keepGoing = async () => rows.length > 0 && !(await ask({ title: t('unsaved.title'), message: t('mat.scan.discardAsk', { n: rows.length }), confirmLabel: t('unsaved.discard'), cancelLabel: t('unsaved.stay'), tone: 'danger' }))
   const qc = useQueryClient()
-  const [mode, setMode] = useState<Mode>('count')
-  const [rows, setRows] = useState<CountRow[]>([])
+  const [saved] = useState(readSaved)
+  const [mode, setMode] = useState<Mode>(saved.mode)
+  const [counted, setRows] = useState<CountRow[]>(saved.rows)
+  useEffect(() => {
+    try {
+      if (counted.length) localStorage.setItem(SCAN_KEY, JSON.stringify({ mode, rows: counted }))
+      else localStorage.removeItem(SCAN_KEY)
+    } catch { /* storage full or blocked: the count still works */ }
+  }, [mode, counted])
+  // Compare with today's stock, not the stock at the time of the scan.
+  const rows = counted.map((r) => { const m = mats.find((x) => x.id === r.id); return m ? { ...r, system: Number(m.stock_actuel ?? 0) } : r })
   const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  // A long scan is easy to lose: ask before the list is emptied or the panel closed.
+  const keepGoing = async () => rows.length > 0 && !(await ask({ title: t('unsaved.title'), message: t('mat.scan.discardAsk', { n: rows.length }), confirmLabel: t('unsaved.discard'), cancelLabel: t('unsaved.stay'), tone: 'danger' }))
 
   function scan(e: React.FormEvent) {
     e.preventDefault()
@@ -44,7 +62,7 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
     if (!file) return
     const { rows: parsed, bad } = parseCountCsv(await file.text())
     let skipped = bad
-    let next = rows
+    let next = counted
     for (const p of parsed) {
       const m = findMaterial(mats, p.code)
       if (!m) { skipped++; continue }

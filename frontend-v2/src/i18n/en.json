@@ -3271,6 +3271,8 @@
   "nav.closeMenu": "Close menu",
   "nav.mainMenu": "Main menu",
   "nav.skip": "Skip to content",
+  "session.stay": "Stay signed in",
+  "session.idleSoon": "You will be signed out in one minute for inactivity.",
   "nav.home": "Home",
   "nav.badge.approvals": "{{n}} pending",
   "nav.badge.overdueInvoices": "{{n}} overdue invoice(s)",

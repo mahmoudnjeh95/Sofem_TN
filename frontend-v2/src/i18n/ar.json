@@ -3271,6 +3271,8 @@
   "nav.closeMenu": "إغلاق القائمة",
   "nav.mainMenu": "القائمة الرئيسية",
   "nav.skip": "الانتقال إلى المحتوى",
+  "session.stay": "البقاء متصلاً",
+  "session.idleSoon": "سيتم تسجيل خروجك بعد دقيقة بسبب عدم النشاط.",
   "nav.home": "الرئيسية",
   "nav.badge.approvals": "في الانتظار: {{n}}",
   "nav.badge.overdueInvoices": "فواتير متأخرة: {{n}}",
