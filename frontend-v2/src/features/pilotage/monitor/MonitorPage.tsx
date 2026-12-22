@@ -11,6 +11,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { fmtDate } from '../../../lib/format'
+import { useConfirm } from '../../../components/confirmContext'
 
 type Op = { id: number; of_id?: number; ordre?: number; operation_nom?: string; statut?: string; debut?: string | null; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string | null }
 type OF = { id: number; numero: string; statut: string; produit_nom?: string; quantite?: number; client_nom?: string | null; date_echeance?: string | null; created_at?: string; operations?: Op[] }
@@ -35,6 +36,7 @@ const pct = (o: OF) => {
 export function MonitorPage() {
   const { t } = useT()
   const qc = useQueryClient()
+  const ask = useConfirm()
   const [filter, setFilter] = useState<Filter>('running')
   const [err, setErr] = useState('')
   const [now, setNow] = useState(() => Date.now())
@@ -55,6 +57,12 @@ export function MonitorPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['monitor-ofs'] }),
     onError: (e) => setErr(e instanceof Error && e.message ? e.message : t('mon.advanceError')),
   })
+
+  // Finishing cannot be undone from this screen: ask first.
+  async function step(ofId: number, numero: string, op: Op, next: string) {
+    if (next === 'COMPLETED' && !(await ask({ title: t('mon.finish'), message: t('mon.finishAsk', { nom: op.operation_nom ?? '', numero }), confirmLabel: t('mon.finish'), tone: 'primary' }))) return
+    advance.mutate({ ofId, op, next })
+  }
 
   const running = useMemo(() => ofs.filter((o) => o.statut === 'IN_PROGRESS'), [ofs])
   const done = ofs.filter((o) => o.statut === 'COMPLETED')
@@ -192,8 +200,8 @@ export function MonitorPage() {
                                       <StatusBadge kind="ofop" value={op.statut ?? 'PENDING'} />
                                       {op.operation_nom}
                                       {next && (
-                                        <button type="button" disabled={advance.isPending} aria-label={t(next === 'IN_PROGRESS' ? 'mon.start' : 'mon.complete', { nom: op.operation_nom ?? '' })} onClick={() => advance.mutate({ ofId: o.id, op, next })} className="rounded p-0.5 text-accent hover:bg-accent-bg disabled:text-disabled">
-                                          {next === 'IN_PROGRESS' ? <Play size={12} aria-hidden /> : <CheckCircle2 size={12} aria-hidden />}
+                                        <button type="button" disabled={advance.isPending} aria-label={t(next === 'IN_PROGRESS' ? 'mon.start' : 'mon.complete', { nom: op.operation_nom ?? '' })} onClick={() => step(o.id, o.numero, op, next)} className="inline-flex min-h-10 items-center gap-1 rounded-md border border-line px-2 font-medium text-accent hover:border-accent hover:bg-accent-bg disabled:text-disabled">
+                                          {next === 'IN_PROGRESS' ? <Play size={14} aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}{t(next === 'IN_PROGRESS' ? 'mon.go' : 'mon.finish')}
                                         </button>
                                       )}
                                     </span>

@@ -57,7 +57,8 @@ export function OperatorsPage() {
   const openRow = (o: Op) => { setCur(o); setF(fromOp(o)); setErr(''); setReqErr(''); setOpen(true) }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    if (!f.prenom.trim() || !f.nom.trim() || !f.specialite) return setReqErr(t('opr.namesRequired'))
+    const missing = !f.prenom.trim() ? 'o-prenom' : !f.nom.trim() ? 'o-nom' : !f.specialite ? 'o-spec' : null
+    if (missing) { setReqErr(t('opr.namesRequired')); return document.getElementById(missing)?.focus() }
     setReqErr('')
     try { await save.mutateAsync(); setOpen(false) } catch (x) { setErr((x as Error).message) }
   }
@@ -86,9 +87,9 @@ export function OperatorsPage() {
         {open && (
           <div className="space-y-8">
             <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-              <Field label={t('opr.firstName')} htmlFor="o-prenom"><input id="o-prenom" value={f.prenom} onChange={(e) => set('prenom', e.target.value)} className={inputCls} autoFocus /></Field>
-              <Field label={t('opr.lastName')} htmlFor="o-nom"><input id="o-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} /></Field>
-              <Field label={t('opr.specialty')} htmlFor="o-spec"><SmartSelect id="o-spec" options={specialties} value={f.specialite || null} onChange={(v) => set('specialite', v === null ? '' : String(v))} onCreate={(x) => set('specialite', x)} /></Field>
+              <Field required label={t('opr.firstName')} htmlFor="o-prenom"><input id="o-prenom" aria-invalid={!!reqErr && !f.prenom.trim()} value={f.prenom} onChange={(e) => set('prenom', e.target.value)} className={inputCls} autoFocus /></Field>
+              <Field required label={t('opr.lastName')} htmlFor="o-nom"><input id="o-nom" aria-invalid={!!reqErr && !f.nom.trim()} value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} /></Field>
+              <Field required label={t('opr.specialty')} htmlFor="o-spec"><SmartSelect id="o-spec" options={specialties} value={f.specialite || null} onChange={(v) => set('specialite', v === null ? '' : String(v))} onCreate={(x) => set('specialite', x)} /></Field>
               <Field label={t('opr.role')} htmlFor="o-role"><SmartSelect id="o-role" options={roleOptions} value={f.role} onChange={(v) => set('role', v === null ? 'OPERATEUR' : String(v))} /></Field>
               <Field label={t('opr.phone')} htmlFor="o-tel"><input id="o-tel" value={f.tel} onChange={(e) => set('tel', e.target.value)} className={inputCls} /></Field>
               <Field label={t('opr.email')} htmlFor="o-email"><input id="o-email" type="email" value={f.email} onChange={(e) => set('email', e.target.value)} className={inputCls} /></Field>
@@ -139,7 +140,7 @@ function Account({ op, onDone }: { op: Op; onDone: () => void }) {
   return (
     <section className="border-t border-line pt-5">
       <h3 className="mb-2 font-semibold">{t('opr.account')}</h3>
-      {op.user_id ? <p>{t('opr.accountHas', { role: op.user_role ?? '' })}</p> : (
+      {op.user_id ? <p>{t('opr.accountHas', { role: t(`opr.urole.${op.user_role}`, { defaultValue: op.user_role ?? '' }) })}</p> : (
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             {isAdmin && <Field label={t('opr.accountPin')} htmlFor="o-pin"><input id="o-pin" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" aria-describedby="o-pin-hint" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} className={inputCls} /><p id="o-pin-hint" className="mt-1 text-sm text-muted">{t('opr.accountPinHint')}</p></Field>}
@@ -167,7 +168,10 @@ function Deactivate({ op, onDone }: { op: Op; onDone: () => void }) {
         <div className="space-y-3">
           <p className="font-medium">{t('opr.deactivateConfirm')}</p>
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('opr.deactivateOk')}</button>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
+            <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('opr.deactivateOk')}</button>
+          </div>
         </div>
       )}
     </section>

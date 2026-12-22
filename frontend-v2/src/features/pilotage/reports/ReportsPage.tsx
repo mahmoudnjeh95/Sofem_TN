@@ -57,7 +57,6 @@ export function ReportsPage() {
           {!sel ? <p className={`${card} text-muted`}>{t('rpt.pick')}</p> : (
             <section className={card}>
               <h2 className="mb-1 font-semibold">{t(`rpt.r.${sel}`)}</h2>
-              <p className="mb-3 text-sm text-muted">{t('rpt.params')} : {t('rpt.noParams')}</p>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => (run === sel ? refetch() : setRun(sel))} disabled={isFetching}
                   className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{run === sel ? t('rpt.refresh') : t('rpt.generate')}</button>

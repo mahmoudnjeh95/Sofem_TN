@@ -57,7 +57,7 @@ export function AnalyticsPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.analytics')} subtitle={t('ana.subtitle')} />
-      <div role="tablist" aria-label={t('ana.tabs')} className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label={t('ana.tabs')} className="mb-5 flex flex-wrap gap-x-1 border-b border-line">
         {tabs.map((x, i) => {
           const on = x.id === current.id
           return (

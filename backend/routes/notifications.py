@@ -102,6 +102,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "stock", "level": "danger", "icon": "stock",
                 "doc_id": s['id'],
                 "title": f"Stock critique — {s['nom']}",
+                "params": {"name": s['nom'], "stock": f"{s['stock_actuel']} {s['unite']}", "min": f"{s['stock_minimum']} {s['unite']}"},
                 "detail": f"Stock: {s['stock_actuel']} {s['unite']} / Min: {s['stock_minimum']} {s['unite']}",
             })
     except _Skip:
@@ -124,6 +125,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "retard", "level": "danger", "icon": "retard",
                 "doc_id": r['id'],
                 "title": f"OF en retard — {r['numero']}",
+                "params": {"numero": r['numero'], "product": r['produit_nom'], "days": r['jours']},
                 "detail": f"{r['produit_nom']} · +{r['jours']} jour(s) de retard",
             })
     except Exception as e:
@@ -144,6 +146,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "soon", "level": "warning", "icon": "soon",
                 "doc_id": s['id'],
                 "title": f"OF echeance proche — {s['numero']}",
+                "params": {"numero": s['numero'], "product": s['produit_nom'], "days": s['jours']},
                 "detail": f"{s['produit_nom']} · Dans {s['jours']} jour(s)",
             })
     except Exception as e:
@@ -162,6 +165,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "urgent", "level": "danger", "icon": "urgent",
                 "doc_id": u['id'],
                 "title": f"OF URGENT — {u['numero']}",
+                "params": {"numero": u['numero'], "product": u['produit_nom'], "date": str(u['date_echeance'] or '')[:10]},
                 "detail": f"{u['produit_nom']} · Echeance {str(u['date_echeance'] or '')[:10]}",
             })
     except Exception as e:
@@ -174,6 +178,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "da", "level": "info", "icon": "da",
                 "title": f"{das['n']} demande(s) d'achat a approuver",
+                "params": {"n": das['n']},
                 "detail": "En attente dans Achats > Demandes",
             })
     except Exception as e:
@@ -191,6 +196,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "bc", "level": "warning", "icon": "bc",
                 "title": f"{bc_late['n']} bon(s) de commande en retard",
+                "params": {"n": bc_late['n']},
                 "detail": "Livraison depassee — verifier Achats > BCs",
             })
     except Exception as e:
@@ -203,6 +209,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "br", "level": "info", "icon": "br",
                 "title": f"{brs['n']} reception(s) a confirmer",
+                "params": {"n": brs['n']},
                 "detail": "En attente dans Achats > Receptions",
             })
     except Exception as e:
@@ -220,6 +227,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "nc", "level": level, "icon": "nc",
                 "title": f"{ncs['n']} non-conformite(s) ouverte(s)",
+                "params": {"n": ncs['n'], "critical": ncs.get('nc', 0)},
                 "detail": f"{ncs.get('nc',0)} critique(s) — Qualite > Non-Conformites",
             })
     except Exception as e:
@@ -236,6 +244,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             notifs.append({
                 "type": "maintenance", "level": "info", "icon": "maint",
                 "title": f"{maint['n']} maintenance(s) cette semaine",
+                "params": {"n": maint['n']},
                 "detail": "Planifiees dans Maintenance",
             })
     except Exception as e:
@@ -259,6 +268,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
                 "type": "atelier", "level": "danger" if m.get("action_type") == "OPERATOR_ISSUE" else "warning",
                 "icon": "atelier", "doc_id": m["id"],
                 "title": f"{kind} de {m.get('user_nom') or 'un opérateur'}{where}",
+                "params": {"kind": m.get("action_type") or "OPERATOR_OTHER", "who": m.get("user_nom") or "", "where": where},
                 "detail": (m.get("changes_summary") or "")[:300],
             })
     except Exception as e:

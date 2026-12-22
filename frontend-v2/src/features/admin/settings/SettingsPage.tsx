@@ -13,6 +13,7 @@ import { SigningCertificateCard } from './SigningCertificateCard'
 import { TtnConnectionCard } from './TtnConnectionCard'
 import { DocumentLookCard } from './DocumentLookCard'
 import { ColumnsPicker } from './ColumnsPicker'
+import { useUnsavedGuard } from '../../../lib/useDraft'
 
 // Row of GET /api/settings: rows grouped by `groupe`; `valeur_parsed` is the typed value.
 type Raw = { cle: string; valeur?: string | null; valeur_parsed?: unknown; type?: string; label?: string | null; description?: string | null; deplace?: string | null }
@@ -78,6 +79,7 @@ export function SettingsPage() {
 
   const items = useMemo(() => sections.flatMap((s) => s.items), [sections])
   const dirty = items.filter((i) => i.cle in edits && !sameValue(i.kind, edits[i.cle], i.base))
+  useUnsavedGuard(dirty.length > 0, t('unsaved.text'))
   const current = (i: Item): Value => (i.cle in edits ? edits[i.cle] : i.base)
 
   const mut = useMutation({
@@ -196,13 +198,6 @@ export function SettingsPage() {
       <PageHeader
         title={t('set.title')}
         subtitle={t('set.subtitle')}
-        actions={admin && (
-          <>
-            {dirty.length > 0 && <span className="self-center text-sm text-muted">{t('set.dirty')}</span>}
-            <button type="button" onClick={cancel} disabled={dirty.length === 0 || mut.isPending} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3 disabled:opacity-60">{t('common.cancel')}</button>
-            <button type="submit" form={FORM} disabled={!canSave} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{mut.isPending ? t('common.saving') : t('common.save')}</button>
-          </>
-        )}
       />
       {readOnly && <p className="mb-4 rounded-md bg-info-bg px-4 py-3 text-info">{t('set.readOnly')}</p>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading ? <p className="text-muted">{t('common.loading')}</p> : (
@@ -220,6 +215,14 @@ export function SettingsPage() {
         </form>
       )}
       <div className="mt-6 space-y-6"><SigningCertificateCard admin={admin} /><TtnConnectionCard admin={admin} /></div>
+      {/* At the bottom and always in reach: the page is long. */}
+      {admin && (
+        <div className="sticky bottom-0 z-30 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-line bg-surface py-3">
+          {dirty.length > 0 && <span className="me-auto text-sm text-muted">{t('set.dirty')}</span>}
+          <button type="button" onClick={cancel} disabled={dirty.length === 0 || mut.isPending} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3 disabled:opacity-60">{t('common.cancel')}</button>
+          <button type="submit" form={FORM} disabled={!canSave} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{mut.isPending ? t('common.saving') : t('common.save')}</button>
+        </div>
+      )}
     </div>
   )
 }

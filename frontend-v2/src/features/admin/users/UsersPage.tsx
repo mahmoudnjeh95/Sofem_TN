@@ -255,7 +255,7 @@ function MfaSection({ user }: { user: User }) {
       ) : (
         <div className="space-y-3">
           <p className="font-medium">{t('usr.mfaDisableConfirm')}</p>
-          <button type="button" onClick={() => run(() => disable.mutateAsync())} disabled={disable.isPending} className={btnOkDanger}>{t('usr.mfaDisableOk')}</button>
+          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={() => run(() => disable.mutateAsync())} disabled={disable.isPending} className={btnOkDanger}>{t('usr.mfaDisableOk')}</button></div>
         </div>
       )}
       {err && <p role="alert" className={`mt-3 ${alertCls}`}>{err}</p>}
@@ -276,7 +276,7 @@ function DeleteSection({ user, onDone }: { user: User; onDone: (message?: string
         <div className="space-y-3">
           <p className="font-medium">{t('usr.deleteConfirm')}</p>
           {err && <p role="alert" className={alertCls}>{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className={btnOkDanger}>{t('usr.deleteOk')}</button>
+          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className={btnOkDanger}>{t('usr.deleteOk')}</button></div>
         </div>
       )}
     </section>

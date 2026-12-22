@@ -11,6 +11,8 @@ import { Field, inputCls } from '../../../components/Field'
 import { ColumnsPicker } from '../settings/ColumnsPicker'
 import { LayoutDesigner } from './LayoutDesigner'
 import { layoutError, type Layout } from './layout'
+import { useConfirm } from '../../../components/confirmContext'
+import { useUnsavedGuard } from '../../../lib/useDraft'
 
 /** Look overrides a template may carry (empty = the value of Paramètres › Personnalisation). */
 const TEXT_KEYS = ['facture_titre', 'facture_signature_libelle', 'facture_rib', 'pdf_pied_custom'] as const
@@ -37,6 +39,17 @@ export function InvoiceTemplatesPage() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [pristine, setPristine] = useState('null')
+  const ask = useConfirm()
+  const dirty = draft !== null && JSON.stringify(draft) !== pristine
+  useUnsavedGuard(dirty, t('unsaved.text'))
+  const load = (d: Draft | null) => { setDraft(d); setPristine(JSON.stringify(d)) }
+  // Another template replaces the one on screen, hand-made layout included: ask when something changed.
+  async function open(d: Draft) {
+    if (dirty && !(await ask({ title: t('unsaved.title'), message: t('unsaved.text'), confirmLabel: t('unsaved.discard'), cancelLabel: t('unsaved.stay'), tone: 'danger' }))) return
+    setMsg(null)
+    load(d)
+  }
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['modeles-document'] })
   const save = useMutation({
@@ -44,12 +57,12 @@ export function InvoiceTemplatesPage() {
       const body = { nom: d.nom.trim(), par_defaut: d.par_defaut, parametres: d.parametres, mise_en_page: d.mise_en_page }
       return d.id ? api<ModeleDocument>(`/api/modeles-document/${d.id}`, { method: 'PUT', body }) : api<ModeleDocument>('/api/modeles-document', { body })
     },
-    onSuccess: async (m) => { await refresh(); setDraft(toDraft(m)); setMsg({ ok: true, text: t('tpl.saved') }) },
+    onSuccess: async (m) => { await refresh(); load(toDraft(m)); setMsg({ ok: true, text: t('tpl.saved') }) },
     onError: (e) => setMsg({ ok: false, text: (e as Error).message }),
   })
   const del = useMutation({
     mutationFn: (id: number) => api(`/api/modeles-document/${id}`, { method: 'DELETE' }),
-    onSuccess: async () => { await refresh(); setDraft(null); setMsg({ ok: true, text: t('tpl.deleted') }) },
+    onSuccess: async () => { await refresh(); load(null); setMsg({ ok: true, text: t('tpl.deleted') }) },
     onError: (e) => setMsg({ ok: false, text: (e as Error).message }),
   })
 
@@ -88,13 +101,13 @@ export function InvoiceTemplatesPage() {
   return (
     <div>
       <PageHeader title={t('tpl.title')} subtitle={t('tpl.subtitle')}
-        actions={<button type="button" className={primary} onClick={() => { setMsg(null); setDraft({ nom: '', par_defaut: false, parametres: {}, mise_en_page: null }) }}><Plus size={16} aria-hidden />{t('tpl.new')}</button>} />
+        actions={<button type="button" className={primary} onClick={() => void open({ nom: '', par_defaut: false, parametres: {}, mise_en_page: null })}><Plus size={16} aria-hidden />{t('tpl.new')}</button>} />
       {list.error ? <QueryError error={list.error} onRetry={() => list.refetch()} /> : (
         <div className="grid gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
           <nav aria-label={t('tpl.list')} className="space-y-2">
             {(list.data ?? []).length === 0 && <p className="text-sm text-muted">{t('tpl.none')}</p>}
             {(list.data ?? []).map((m) => (
-              <button key={m.id} type="button" onClick={() => { setMsg(null); setDraft(toDraft(m)) }}
+              <button key={m.id} type="button" onClick={() => { if (draft?.id !== m.id) void open(toDraft(m)) }}
                 className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-start hover:border-accent ${draft?.id === m.id ? 'border-accent bg-accent-bg' : 'border-line bg-surface'}`}>
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{m.nom}</span>

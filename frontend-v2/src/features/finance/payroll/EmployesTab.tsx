@@ -89,7 +89,9 @@ export function EmployesTab() {
     if (f.piece === 'CIN' && f.numero.trim() && !/^\d{8}$/.test(f.numero.replace(/\s/g, ''))) errs.numero = t('pay.emp.cinInvalid')
     if (f.kids.some((k) => !k.prenom.trim())) errs.kids = t('pay.emp.kidNameRequired')
     setFe(errs)
-    if (Object.keys(errs).length) return
+    // Show where it went wrong: the form is long, the field may be off screen.
+    const first = errs.nom ? 'pe-nom' : errs.numero ? 'pe-cin' : errs.base ? 'pe-base' : errs.kids ? `pe-k${f.kids.findIndex((k) => !k.prenom.trim())}-p` : null
+    if (first) return document.getElementById(first)?.focus()
     setNote(''); setWarn('')
     try { const r = await save.mutateAsync(); setOpen(false); if (r?.warnings?.length) setWarn(r.warnings.join(' · ')) } catch (x) { setErr((x as Error).message) }
   }
@@ -139,7 +141,7 @@ export function EmployesTab() {
           <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
             <Field label={t('pay.emp.matricule')} htmlFor="pe-mat"><input id="pe-mat" value={f.matricule} onChange={(e) => set('matricule', e.target.value)} className={inputCls} placeholder={t('pay.emp.matriculeHint')} /></Field>
             <Field label={t('pay.emp.poste')} htmlFor="pe-poste"><input id="pe-poste" value={f.poste} onChange={(e) => set('poste', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pay.emp.nom')} htmlFor="pe-nom"><input id="pe-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} autoFocus />{fe.nom && <p className="mt-1 text-sm text-danger">{fe.nom}</p>}</Field>
+            <Field required label={t('pay.emp.nom')} htmlFor="pe-nom"><input id="pe-nom" value={f.nom} onChange={(e) => set('nom', e.target.value)} className={inputCls} autoFocus />{fe.nom && <p className="mt-1 text-sm text-danger">{fe.nom}</p>}</Field>
             <Field label={t('pay.emp.prenom')} htmlFor="pe-prenom"><input id="pe-prenom" value={f.prenom} onChange={(e) => set('prenom', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.operateur')} htmlFor="pe-op" className="sm:col-span-2"><SmartSelect id="pe-op" options={opOptions} value={f.operateur} clearable loading={ops.isLoading} onChange={(v) => set('operateur', v === null ? null : Number(v))} /></Field>
             <h3 className="font-semibold sm:col-span-2">{t('pay.emp.sec.identity')}</h3>
@@ -155,7 +157,7 @@ export function EmployesTab() {
             <h3 className="font-semibold sm:col-span-2">{t('pay.emp.sec.job')}</h3>
             <Field label={t('pay.emp.cnss')} htmlFor="pe-cnss"><input id="pe-cnss" value={f.cnss} onChange={(e) => set('cnss', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.hired')} htmlFor="pe-hired"><DateInput id="pe-hired" value={f.hired} onChange={(e) => set('hired', e.target.value)} className={inputCls} /></Field>
-            <Field label={t('pay.emp.base')} htmlFor="pe-base"><input id="pe-base" inputMode="decimal" value={f.base} onChange={(e) => set('base', e.target.value)} className={inputCls} />{fe.base && <p className="mt-1 text-sm text-danger">{fe.base}</p>}</Field>
+            <Field required label={t('pay.emp.base')} htmlFor="pe-base"><input id="pe-base" inputMode="decimal" value={f.base} onChange={(e) => set('base', e.target.value)} className={inputCls} />{fe.base && <p className="mt-1 text-sm text-danger">{fe.base}</p>}</Field>
             <Field label={t('pay.mode')} htmlFor="pe-mode"><SmartSelect id="pe-mode" options={modeOptions} value={f.mode} onChange={(v) => set('mode', v === null ? 'VIREMENT' : String(v))} /></Field>
             <Field label={t('pay.emp.categorie')} htmlFor="pe-cat"><input id="pe-cat" value={f.categorie} onChange={(e) => set('categorie', e.target.value)} className={inputCls} /></Field>
             <Field label={t('pay.emp.echelon')} htmlFor="pe-ech"><input id="pe-ech" value={f.echelon} onChange={(e) => set('echelon', e.target.value)} className={inputCls} /></Field>

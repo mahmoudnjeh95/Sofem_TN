@@ -18,6 +18,9 @@ const MACHINES = [
 ]
 const base = { 'GET /api/of': OFS, 'GET /api/machines': MACHINES }
 
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+afterEach(() => vi.restoreAllMocks())
+
 test('shows machines, running OFs, operators and alerts', async () => {
   mockApi(base)
   renderWithProviders(<MonitorPage />)
@@ -59,4 +62,14 @@ test('shows an error panel when loading fails', async () => {
   mockApi({ 'GET /api/of': () => fail(403, 'no'), 'GET /api/machines': MACHINES })
   renderWithProviders(<MonitorPage />)
   expect(await screen.findByRole('alert')).toBeInTheDocument()
+})
+
+test('finishing an operation asks first; refusing changes nothing', async () => {
+  const u = userEvent.setup()
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const calls = mockApi({ 'GET /api/of': [{ id: 1, numero: 'OF-1', statut: 'IN_PROGRESS', operations: [{ id: 2, operation_nom: 'Tournage', statut: 'IN_PROGRESS' }] }], 'GET /api/machines': [] })
+  renderWithProviders(<MonitorPage />)
+  await u.click(await screen.findByRole('button', { name: 'Terminer Tournage' }))
+  expect(ask).toHaveBeenCalled()
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })

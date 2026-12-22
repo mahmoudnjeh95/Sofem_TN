@@ -233,7 +233,7 @@ export function DashboardPage() {
                 {lowMats.map((m) => (
                   <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
                     <Link to="/stock/inventory" className="min-w-0 flex-1 truncate hover:text-accent">{m.nom}</Link>
-                    <span className="num shrink-0 text-sm text-danger">{t('home.stock.level', { actuel: num(m.stock_actuel), min: num(m.stock_minimum), unite: m.unite ?? '' })}</span>
+                    <bdi dir="ltr" className="num shrink-0 text-sm text-danger">{t('home.stock.level', { actuel: num(m.stock_actuel), min: num(m.stock_minimum), unite: m.unite ?? '' })}</bdi>
                   </li>
                 ))}
               </ul>
