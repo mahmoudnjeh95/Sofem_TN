@@ -542,6 +542,8 @@
   "receivables.notes": "Notes",
   "receivables.saveReminder": "Enregistrer la relance",
   "receivables.reminderSaved": "Relance enregistrée",
+  "toast.saved": "Enregistré",
+  "toast.deleted": "Supprimé",
   "receivables.mail.bye": "Avec nos remerciements.",
   "pay.presenceHint": "Connexions à l’écran atelier. Information seulement : les heures supplémentaires et les absences restent à saisir.",
   "pay.presenceOpen": "{{n}} poste(s) non clos",

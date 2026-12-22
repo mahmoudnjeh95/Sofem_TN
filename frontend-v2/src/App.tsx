@@ -1,3 +1,4 @@
+import { SavedToast } from './components/SavedToast'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ConfirmProvider } from './components/ConfirmProvider'
@@ -228,6 +229,7 @@ export default function App() {
       <PdfViewerHost />
       <ConfirmProvider>
       <RouterProvider router={router} />
+      <SavedToast />
       </ConfirmProvider>
       </AuthProvider>
       </QueryClientProvider>

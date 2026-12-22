@@ -6,7 +6,6 @@ Every finding below was compared with the code, and every page was opened in a b
 
 | Finding | State |
 | --- | --- |
-| One shared success message for every action | Open. Each page still shows its own banner. |
 | One confirmation dialog everywhere | Partly. Some panels (order, user, supplier) confirm inside the panel, with Cancel. |
 | Reject a purchase request asks for no reason | Partly. It now asks to confirm; no reason is stored. |
 | Wide tables | Partly. Receivables at 1366 px, and financial parameters and cheque layouts on a phone, scroll sideways inside their own box. |

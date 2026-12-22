@@ -2,6 +2,7 @@
 // login in either UI works in both.
 
 import { reportTruncated } from './truncation'
+import { reportSaved } from './saved'
 
 export type Session = { token: string; role: string; nom: string; prenom: string; operateur_id: string | number | null; username?: string }
 
@@ -204,8 +205,9 @@ export async function apiWithMeta<T = unknown>(path: string, opts: Opts = {}): P
   const total = raw != null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null
   // The server cut this list at its default size: tell the user, never show a partial list as the whole one.
   if (res.headers?.get?.('X-Truncated') === 'true') reportTruncated({ path: url.split('?')[0], total })
-  if (res.status === 204) return { data: undefined as T, total, headers: res.headers }
-  return { data: (await res.json().catch(() => undefined)) as T, total, headers: res.headers }
+  const data = (res.status === 204 ? undefined : await res.json().catch(() => undefined)) as T
+  reportSaved(method, url, data)
+  return { data, total, headers: res.headers }
 }
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
@@ -219,7 +221,9 @@ export async function apiForm<T = unknown>(path: string, form: FormData, method 
     if (res.status === 401) expire()
     throw await toError(res)
   }
-  return (await res.json().catch(() => undefined)) as T
+  const data = (await res.json().catch(() => undefined)) as T
+  reportSaved(method, path, data)
+  return data
 }
 
 type LoginResponse = Omit<Session, 'token'> & { token?: string; operateur_id: number | null }

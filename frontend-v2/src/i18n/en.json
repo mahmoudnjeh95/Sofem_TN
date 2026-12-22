@@ -542,6 +542,8 @@
   "receivables.notes": "Notes",
   "receivables.saveReminder": "Save reminder",
   "receivables.reminderSaved": "Reminder saved",
+  "toast.saved": "Saved",
+  "toast.deleted": "Deleted",
   "receivables.mail.bye": "Thank you.",
   "pay.presenceHint": "Shop-floor sign-ins. Information only: overtime and absences are still entered by hand.",
   "pay.presenceOpen": "{{n}} shift(s) not ended",
