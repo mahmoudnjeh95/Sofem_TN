@@ -103,6 +103,34 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
   )
 }
 
+/** What the operator would otherwise walk to the office for: drawing number, instructions and materials. */
+function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const q = useQuery({ queryKey: ['opd', 'of', ofId], enabled: open, queryFn: () => api<{ plan_numero?: string | null; atelier?: string | null; notes?: string | null; bom?: { materiau_id: number; materiau_nom?: string; quantite_requise?: number | string; unite?: string }[] }>(`/api/of/${ofId}`) })
+  const d = q.data
+  return (
+    <div className="mt-3">
+      <button type="button" aria-expanded={open} aria-label={t('opd.detailsOf', { name })} onClick={() => setOpen(!open)} className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold hover:border-accent">{t('opd.details')}</button>
+      {open && (
+        <div className="mt-2 space-y-2 rounded-xl bg-surface-2 p-4">
+          {q.isLoading && <p className="text-muted">{t('common.loading')}</p>}
+          {q.error && <p role="alert" className="text-danger">{(q.error as Error).message}</p>}
+          {d && (
+            <>
+              {d.plan_numero && <p><span className="text-muted">{t('wf.plan')} : </span><strong className="font-mono">{d.plan_numero}</strong></p>}
+              {d.atelier && <p><span className="text-muted">{t('wo.workshop')} : </span>{d.atelier}</p>}
+              {d.notes && <p className="whitespace-pre-line">{d.notes}</p>}
+              {!!d.bom?.length && <ul className="list-disc ps-5">{d.bom.map((b) => <li key={b.materiau_id}>{b.materiau_nom} — <span className="num">{b.quantite_requise} {b.unite}</span></li>)}</ul>}
+              {!d.plan_numero && !d.atelier && !d.notes && !d.bom?.length && <p className="text-muted">{t('opd.noDetails')}</p>}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume, onReport }: {
   op: Op; canAct: boolean; pause?: Pause; busy: boolean
   onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }) => void; onPause: () => void; onResume: () => void; onReport: () => void
@@ -154,6 +182,7 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume,
           </div>
         )}
       </div>
+      <OrderDetails ofId={op.ofId} name={op.nom} />
       {confirming && (
         <div className="mt-4 space-y-3 rounded-xl bg-surface-2 p-4">
           <p className="text-lg font-semibold">{t('opd.finishTitle', { name: op.nom })}</p>
