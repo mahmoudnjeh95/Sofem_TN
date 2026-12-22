@@ -32,7 +32,7 @@ const local = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.
 const stamp = (s: string) => local(parseStamp(s))
 const empty = (): F => ({ type: 'PRODUCTION', titre: '', priorite: 'NORMALE', of: null, machine: null, op: null, start: '', end: '', statut: 'PLANIFIE', progress: '', notes: '' })
 const fromSlot = (s: Slot): F => ({ type: s.type, titre: s.titre ?? '', priorite: s.priorite ?? 'NORMALE', of: s.of_id ?? null, machine: s.machine_id ?? null, op: s.operateur_id ?? null, start: stamp(s.date_debut), end: stamp(s.date_fin), statut: s.statut, progress: s.progression == null ? '' : String(s.progression), notes: s.notes ?? '' })
-const label = (s: Slot) => s.titre || s.of_numero || s.type
+const nameOf = (s: Slot, typeName: string) => s.titre || s.of_numero || typeName
 
 /** Bars that overlap on screen go on separate rows, so none hides another. */
 function rowsOf(items: Slot[], from: string, days: number) {
@@ -72,6 +72,7 @@ export function PlanningPage() {
   const machineOptions = useMemo(() => machines.map((m) => ({ value: m.id, label: m.nom, hint: m.code, keywords: [m.code] })), [machines])
   const opOptions = useMemo(() => ops.map((o) => ({ value: o.id, label: `${o.prenom} ${o.nom}` })), [ops])
   const typeOptions = TYPES.map((v) => ({ value: v, label: t(`pl.type.${v}`) }))
+  const label = (x: Slot) => nameOf(x, t(`pl.type.${x.type}`, { defaultValue: x.type }))
   const prioOptions = PRIORITIES.map((v) => ({ value: v, label: t(`status.priorite.${v}`) }))
   const statusOptions = STATUSES.map((v) => ({ value: v, label: t(`status.plan.${v}`) }))
   const slots = useMemo(() => data ?? [], [data])
@@ -123,7 +124,7 @@ export function PlanningPage() {
 
   const columns: Col<Slot>[] = [
     { id: 'type', header: t('pl.type'), accessor: (s) => s.type, cell: (s) => t(`pl.type.${s.type}`, { defaultValue: s.type }) },
-    { id: 'titre', header: t('pl.title'), accessor: label, cell: (s) => <span className="font-medium">{label(s)}</span> },
+    { id: 'titre', header: t('pl.title'), accessor: (s) => label(s), cell: (s) => <span className="font-medium">{label(s)}</span> },
     { id: 'machine', header: t('pl.machine'), accessor: (s) => s.machine_nom },
     { id: 'op', header: t('pl.operator'), accessor: (s) => [s.operateur_prenom, s.operateur_nom].filter(Boolean).join(' ') },
     { id: 'start', header: t('pl.start'), accessor: (s) => s.date_debut, cell: (s) => fmtDate(s.date_debut, true) },
