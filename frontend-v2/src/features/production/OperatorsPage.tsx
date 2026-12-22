@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
 import { Drawer } from '../../components/Drawer'
@@ -34,6 +35,7 @@ export function OperatorsPage() {
   const [f, setF] = useState<F>(empty())
   const [err, setErr] = useState('')
   const [reqErr, setReqErr] = useState('')
+  const [added, setAdded] = useState<Op | null>(null)   // the newcomer, for the two follow-up steps
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const detail = useQuery({ queryKey: ['operateurs', cur?.id], queryFn: () => api<Op>(`/api/operateurs/${cur!.id}`), enabled: open && !!cur })
   const refresh = () => qc.invalidateQueries({ queryKey: ['operateurs'] })
@@ -49,7 +51,7 @@ export function OperatorsPage() {
       const body: Record<string, unknown> = { prenom: f.prenom.trim(), nom: f.nom.trim(), specialite: f.specialite, role: f.role, type_taux: f.type, taux_horaire: f.type === 'PIECE' ? 0 : parseNumber(f.hourly) ?? 0, taux_piece: f.type === 'HORAIRE' ? 0 : parseNumber(f.piece) ?? 0, statut: f.statut }
       if (f.tel.trim()) body.telephone = f.tel.trim()
       if (f.email.trim()) body.email = f.email.trim()
-      return api(cur ? `/api/operateurs/${cur.id}` : '/api/operateurs', { method: cur ? 'PUT' : 'POST', body })
+      return api<{ id?: number }>(cur ? `/api/operateurs/${cur.id}` : '/api/operateurs', { method: cur ? 'PUT' : 'POST', body })
     },
     onSuccess: refresh,
   })
@@ -60,7 +62,11 @@ export function OperatorsPage() {
     const missing = !f.prenom.trim() ? 'o-prenom' : !f.nom.trim() ? 'o-nom' : !f.specialite ? 'o-spec' : null
     if (missing) { setReqErr(t('opr.namesRequired')); return document.getElementById(missing)?.focus() }
     setReqErr('')
-    try { await save.mutateAsync(); setOpen(false) } catch (x) { setErr((x as Error).message) }
+    try {
+      const r = await save.mutateAsync()
+      setOpen(false)
+      setAdded(!cur && r?.id ? { id: r.id, prenom: f.prenom.trim(), nom: f.nom.trim(), specialite: f.specialite, role: f.role, statut: f.statut } as Op : null)
+    } catch (x) { setErr((x as Error).message) }
   }
   const rateText = (o: Op) => {
     const h = `${num(Number(o.taux_horaire ?? 0))} ${t('opr.perHour')}`, p = `${num(Number(o.taux_piece ?? 0))} ${t('opr.perPiece')}`
@@ -78,6 +84,14 @@ export function OperatorsPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.operators')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('opr.new')}</button>} />
+      {added && ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase()) && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent bg-surface p-4">
+          <p className="flex-1 font-medium">{t('opr.added', { name: `${added.prenom} ${added.nom}` })}</p>
+          <button type="button" onClick={() => { openRow(added); setAdded(null) }} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('opr.addLogin')}</button>
+          <Link to={`/people/employees?operateur=${added.id}`} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('opr.addEmployee')}</Link>
+          <button type="button" onClick={() => setAdded(null)} className="rounded-md px-3 py-2 text-muted hover:text-fg">{t('common.close')}</button>
+        </div>
+      )}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="operateurs" empty={{ text: t('empty.operators'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.operators')}</button> }} rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="operateurs"
           facets={[{ id: 'role', label: t('opr.filterRole'), accessor: (o) => o.role ?? 'OPERATEUR', format: (v) => t(`opr.role.${v}`, { defaultValue: String(v) }) }, { id: 'statut', label: t('opr.filterStatus'), accessor: (o) => status(o), format: (v) => t(`status.operateur.${v}`, { defaultValue: String(v) }) }]} />

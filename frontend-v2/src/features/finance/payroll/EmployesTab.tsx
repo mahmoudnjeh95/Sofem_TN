@@ -1,6 +1,6 @@
 import { fmtDate } from '../../../lib/format'
 import { addDays, isoToday } from '../../../lib/dates'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Users } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
@@ -14,7 +14,7 @@ import { money } from '../../../lib/format'
 import { MODES, SITUATIONS, TYPES_CONTRAT, TYPES_PIECE, bankOfRib, isChief, useBanques, useEmployes, type Employe, type Enfant } from './api'
 import { alertCls, btn, btnPrimary, okCls } from './Panels'
 import { DateInput } from '../../../components/DateInput'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 type Op = { id: number; nom: string; prenom?: string | null }
 const REGIMES = ['48', '40', 'PARTIEL'] as const
@@ -98,6 +98,22 @@ export function EmployesTab() {
     setNote(''); setWarn('')
     try { const r = await save.mutateAsync(); setOpen(false); if (r?.warnings?.length) setWarn(r.warnings.join(' · ')) } catch (x) { setErr((x as Error).message) }
   }
+  // ?operateur=<id> (from the Operators page): a new record for that person, name already filled in.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('operateur')
+  const [handled, setHandled] = useState<string | null>(null)
+  const op = wanted && chief && data ? ops.data?.find((o) => String(o.id) === wanted) : undefined
+  if (op && handled !== wanted) {   // adjusted while rendering: once per link, as soon as both lists are in
+    const known = data!.find((e) => e.operateur_id === op.id)
+    setHandled(wanted)
+    setCur(known ?? null)
+    setF(known ? from(known) : { ...empty(), nom: op.nom, prenom: op.prenom ?? '', operateur: op.id })
+    setErr(''); setFe({}); setOpen(true)
+  }
+  // Once opened, the address is cleaned so that going back or reloading does not open it again.
+  useEffect(() => {
+    if (handled) setParams((p) => { p.delete('operateur'); return p }, { replace: true })
+  }, [handled, setParams])
   async function onImport() {
     setErr(''); setNote('')
     try { const r = await importOps.mutateAsync(); setNote(t('pay.emp.imported', { n: r.crees })) } catch (x) { setErr((x as Error).message) }
