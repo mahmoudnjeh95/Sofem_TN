@@ -14,6 +14,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { isoToday } from '../../lib/dates'
 import { useAnnulerBL, useBL, useLivrerOF, useStockDisponible, useValiderBL, type BLDetail, type BLLigne, type LigneLivree, type StockDisponible } from './blApi'
 import { DateInput } from '../../components/DateInput'
+import { EmailDocument } from '../../components/EmailDocument'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -83,6 +84,7 @@ export function BLDetailPage() {
           </>
         }
       />
+      {b.statut !== 'ANNULE' && ['ADMIN', 'MANAGER', 'FINANCE'].includes((getSession()?.role ?? '').toUpperCase()) && <EmailDocument path={`/api/bl/${id}/email`} email={b.client_email} />}
       <DocFlow kind="bl" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="bl" value={b.statut} />

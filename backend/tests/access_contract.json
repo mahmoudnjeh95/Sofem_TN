@@ -2227,6 +2227,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/devis/{devis_id}/email": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/documents/pdf-bulk": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2346,6 +2351,11 @@
  ],
  "POST /api/factures/{facture_id}/abandon": [
   "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/factures/{facture_id}/email": [
+  "ADMIN",
+  "FINANCE",
   "MANAGER"
  ],
  "POST /api/fournisseurs": [

@@ -18,6 +18,9 @@ import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
 import { usePhone } from '../../lib/useMediaQuery'
 import { DateInput } from '../../components/DateInput'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { EmailDocument } from '../../components/EmailDocument'
+import { getSession } from '../../lib/api'
+import { useClients } from '../../lib/queries'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -28,6 +31,7 @@ export function FactureDetailPage() {
   const id = Number(useParams().id)
   const navigate = useNavigate()
   const { data: f, isLoading, error, refetch } = useFacture(id)
+  const customers = useClients()
   const statut = useFactureStatut(id)
   const qc = useQueryClient()
   const del = useDeleteFacture(id)
@@ -75,6 +79,9 @@ export function FactureDetailPage() {
           </>
         }
       />
+      {!['BROUILLON', 'ANNULE', 'ANNULEE'].includes(f.statut) && ['ADMIN', 'MANAGER', 'FINANCE'].includes((getSession()?.role ?? '').toUpperCase()) && (
+        <EmailDocument path={`/api/factures/${id}/email`} email={customers.data?.find((c) => c.id === f.client_id)?.email} />
+      )}
       <DocFlow kind="facture" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="facture" value={f.statut} />

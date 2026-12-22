@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { FileDown, Mail } from 'lucide-react'
+import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
 import { PageHeader } from '../../components/PageHeader'
 import { PurchaseFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
 import { StatusBadge } from '../../components/StatusBadge'
-import { api, ApiError } from '../../lib/api'
-import { inputCls } from '../../components/Field'
+import { ApiError } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { useBC, useBCStatut, useCancelBC } from './achatsApi'
 import { fmtDate } from '../../lib/format'
+import { EmailDocument } from '../../components/EmailDocument'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
@@ -26,8 +26,6 @@ export function BCDetailPage() {
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
-  const [to, setTo] = useState<string | null>(null)   // null: the e-mail panel is closed
-  const [sending, setSending] = useState(false)
   const run = async (fn: () => Promise<unknown>) => { setErr(''); setMsg(''); try { await fn(); return true } catch (e) { setErr((e as Error).message); return false } }
 
   if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
@@ -36,25 +34,11 @@ export function BCDetailPage() {
   if (error || !b) return <QueryError error={error} onRetry={() => refetch()} />
 
   const canCancel = b.statut === 'DRAFT' || b.statut === 'ENVOYE'
-  async function send() {
-    if (sending) return
-    setSending(true)
-    const address = (to ?? '').trim()
-    const ok = await run(async () => {
-      await api(`/api/achats/bc/${id}/email`, { method: 'POST', body: { to: address } })
-      setTo(null)
-      // Only once the message is accepted: a refused address leaves the order as a draft.
-      if (b!.statut === 'DRAFT') await statut.mutateAsync('ENVOYE')
-    })
-    if (ok) setMsg(t('po.emailQueued', { to: address }))
-    setSending(false)
-  }
   return (
     <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/orders', label: t('nav.i.purchaseOrders') }} title={`${t('doc.po')} ${b.numero}`} subtitle={b.fournisseur}
         actions={<>
           {b.statut === 'DRAFT' && <button type="button" className={primary} onClick={async () => { if (await run(() => statut.mutateAsync('ENVOYE'))) setMsg(t('po.sent')) }}>{t('po.send')}</button>}
-          {canCancel && <button type="button" className={btn} onClick={() => { setMsg(''); setErr(''); setTo(b.fournisseur_email ?? '') }}><Mail size={16} aria-hidden />{t('po.email')}</button>}
           <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/bc/${id}/pdf`, { title: `${t('doc.po')} ${b.numero}` }))}><FileDown size={16} aria-hidden />{t('po.pdf')}</button>
         </>} />
       <PurchaseFlow kind="bc" id={id} />
@@ -66,13 +50,10 @@ export function BCDetailPage() {
       </div>
       {msg && <p role="status" className="mb-4 rounded-md bg-success-bg px-4 py-3 text-success">{msg}</p>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
-      {to !== null && (
-        <form onSubmit={(e) => { e.preventDefault(); void send() }} className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-accent bg-surface p-5">
-          <label className="min-w-64 flex-1 text-sm font-medium">{t('po.emailTo')}<input type="email" required autoFocus value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} mt-1`} /></label>
-          <button type="submit" disabled={sending || !to.trim()} className={`${primary} disabled:opacity-60`}>{t(b.statut === 'DRAFT' ? 'po.emailSendMark' : 'po.emailSend')}</button>
-          <button type="button" className={btn} onClick={() => setTo(null)}>{t('common.cancel')}</button>
-        </form>
-      )}
+      {canCancel && <EmailDocument path={`/api/achats/bc/${id}/email`} email={b.fournisseur_email}
+        sendLabel={b.statut === 'DRAFT' ? t('mail.sendMark') : undefined}
+        // Only once the message is accepted: a refused address leaves the order as a draft.
+        after={b.statut === 'DRAFT' ? () => statut.mutateAsync('ENVOYE') : undefined} />}
       <section aria-label={t('po.lines')} className="rounded-xl border border-line bg-surface p-5">
         <table className="stack-phone w-full text-start">
           <thead><tr className="text-sm text-muted"><th className={th}>{t('po.description')}</th><th className={`${th} text-end`}>{t('po.qty')}</th><th className={th}>{t('po.unit')}</th></tr></thead>

@@ -969,6 +969,27 @@ def qa_fix_checks():
             ra = c.get(url, headers=H)
             check(f"{label} PDF: refused to an operator (403), allowed to an admin", ro.status_code == 403 and ra.status_code == 200,
                   f"op={ro.status_code} admin={ra.status_code}")
+        # e-mailing a quote / invoice: told at once when mail is not set up, queued when it is
+        inv = r.json().get("id")
+        import os as _os
+        for label, url in (("quote", f"/api/devis/{dsv}/email"), ("invoice", f"/api/factures/{inv}/email")):
+            if label == "invoice" and db_one("select statut from factures where id=%s", (inv,)) in ("BROUILLON", "ANNULE", "ANNULEE"):
+                rd = c.post(url, headers=H, json={"to": "client@exemple.tn"})
+                check("an invoice that is not issued cannot be e-mailed", rd.status_code == 400, rd.text[:120])
+                continue
+            saved = {k: _os.environ.pop(k, None) for k in ("SMTP_USER", "SMTP_PASS")}
+            rn = c.post(url, headers=H, json={"to": "client@exemple.tn"})
+            _os.environ.update({"SMTP_USER": "u", "SMTP_PASS": "p"})
+            ry = c.post(url, headers=H, json={"to": "client@exemple.tn"})
+            cx = psycopg2.connect(uri); cx.autocommit = True
+            cx.cursor().execute("DELETE FROM jobs WHERE type='email'")   # nothing to really send from a test
+            cx.close()
+            ro = c.post(url, headers=HO, json={"to": "client@exemple.tn"})
+            for k, v in saved.items():
+                _os.environ.pop(k, None) if v is None else _os.environ.__setitem__(k, v)
+            check(f"{label} e-mail: refused without SMTP (400), queued with it, never for an operator",
+                  rn.status_code == 400 and ry.status_code == 200 and ry.json().get("queued") and ro.status_code == 403,
+                  f"{rn.status_code} {ry.status_code} {ry.text[:120]} {ro.status_code}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE

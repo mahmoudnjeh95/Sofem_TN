@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import exe, get_db, invoice_numero, log_activity, preview_rollback, q, serialize, temp_numero
 from routes.settings import get_all_settings
+from services.doc_email import EmailRequest, send_document
 from routes.ventes_stock import D, company_rates, line_amounts, r3, tx, _rows, _user_nom
 
 logger = logging.getLogger("sofem-factures-bl")
@@ -558,6 +559,21 @@ def facture_detail(db, facture_id: int):
 def facture_pdf(facture_id: int, duplicata: bool = False, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
     """``?duplicata=1`` reprints an ISSUED invoice marked "DUPLICATA": same number, date and amounts,
     read-only (no new invoice, no new number, nothing billed again)."""
+    buf, fname = _facture_pdf(db, facture_id, duplicata)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="{fname}"'})
+
+
+@router.post("/{facture_id}/email", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def facture_email(facture_id: int, data: EmailRequest, db=Depends(get_db)):
+    f = facture_detail(db, facture_id)
+    if f.get("statut") in ("BROUILLON", "ANNULE", "ANNULEE"):
+        raise HTTPException(400, "Seule une facture émise peut être envoyée.")
+    buf, _ = _facture_pdf(db, facture_id, False)
+    return send_document(db, data, "Facture", f["numero"], buf.getvalue(), get_all_settings(db).get("societe_nom"))
+
+
+def _facture_pdf(db, facture_id: int, duplicata: bool):
     from routes.devis import _load_cfg
     from pdf_branding import apply_template
     f = facture_detail(db, facture_id)
@@ -575,8 +591,7 @@ def facture_pdf(facture_id: int, duplicata: bool = False, user=Depends(require_p
             f["_ref"] = f"Commande : {f['commande_numero']}"
     buf = render_facture_pdf(f, cfg, s)
     fname = f'{f["numero"]}-duplicata.pdf' if duplicata else f'{f["numero"]}.pdf'
-    return StreamingResponse(buf, media_type="application/pdf",
-                             headers={"Content-Disposition": f'inline; filename="{fname}"'})
+    return buf, fname
 
 
 def _header_only_lines(db, f):
