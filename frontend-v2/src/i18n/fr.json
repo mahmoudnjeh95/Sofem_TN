@@ -1476,6 +1476,7 @@
   "wo.op.status": "Statut",
   "wo.op.duration": "Durée réelle (min)",
   "wo.op.editTime": "Modifier la durée",
+  "wo.op.rejected": "Pièces rebutées : {{n}}",
   "wo.op.editTimeNamed": "Modifier la durée de {{name}}",
   "wo.op.timeNamed": "Durée réelle de {{name}} (min)",
   "wo.op.timeInvalid": "La durée doit être un nombre entier de minutes (0 ou plus).",

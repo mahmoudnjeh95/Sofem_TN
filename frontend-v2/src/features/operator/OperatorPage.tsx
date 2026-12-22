@@ -133,7 +133,7 @@ function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
 
 function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume, onReport }: {
   op: Op; canAct: boolean; pause?: Pause; busy: boolean
-  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }, rejected: number) => void; onPause: () => void; onResume: () => void; onReport: () => void
+  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; quantite_rebut?: number; notes?: string }, rejected: number) => void; onPause: () => void; onResume: () => void; onReport: () => void
 }) {
   const { t } = useT()
   const [confirming, setConfirming] = useState(false)
@@ -152,8 +152,7 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume,
     const rejected = bad.trim() === '' ? 0 : Number(bad.replace(',', '.'))
     if (!Number.isFinite(rejected) || rejected < 0 || (op.quantite != null && rejected > Number(op.quantite))) return setErr(t('opd.rejectedInvalid'))
     // Kept with the operation, in French like the other shop-floor records.
-    const text = [rejected > 0 ? `Pièces rebutées : ${rejected}` : '', notes.trim()].filter(Boolean).join(' — ')
-    onFinish({ statut: 'COMPLETED', duree_reelle: Math.round(n), ...(text ? { notes: text } : {}) }, rejected)
+    onFinish({ statut: 'COMPLETED', duree_reelle: Math.round(n), ...(rejected > 0 ? { quantite_rebut: rejected } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}) }, rejected)
   }
   const tone = op.priorite === 'URGENTE' || op.priorite === 'URGENT' ? 'border-danger' : op.priorite === 'HAUTE' ? 'border-warning' : 'border-line'
   return (

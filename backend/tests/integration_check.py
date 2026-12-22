@@ -1044,6 +1044,18 @@ def qa_fix_checks():
         cx.cursor().execute("DELETE FROM employes WHERE matricule='CDD-T'")
         cx.close()
         check("a contract ending within 30 days is notified", len(ct) == 1 and ct[0]["params"]["n"] >= 1, str(ct))
+        # rejected parts are stored on the operation, and can't exceed the order quantity
+        rq_pid = c.get("/api/produits", headers=H).json()
+        rq_pid = (rq_pid if isinstance(rq_pid, list) else rq_pid["items"])[0]["id"]
+        rof = c.post("/api/of", headers=H, json={"produit_id": rq_pid, "quantite": 5, "date_echeance": "2030-01-31",
+                     "operations": [{"operation_nom": "Tournage"}]}).json()["id"]
+        rop = c.get(f"/api/of/{rof}", headers=H).json()["operations"][0]["id"]
+        too_many = c.put(f"/api/of/{rof}/operations/{rop}", headers=H, json={"quantite_rebut": 6})
+        ok = c.put(f"/api/of/{rof}/operations/{rop}", headers=H, json={"quantite_rebut": 2})
+        kept = c.get(f"/api/of/{rof}", headers=H).json()["operations"][0].get("quantite_rebut")
+        check("rejected parts are saved and bounded by the order quantity",
+              too_many.status_code == 400 and ok.status_code == 200 and float(kept or 0) == 2,
+              f"{too_many.status_code} {ok.status_code} {ok.text[:100]} {kept}")
         # a slot with no work order (maintenance, delivery...) can be planned
         rp = c.post("/api/planning", headers=H, json={"type": "MAINTENANCE", "titre": "Graissage", "priorite": "NORMALE",
                     "statut": "PLANIFIE", "date_debut": "2030-01-02T08:00", "date_fin": "2030-01-02T12:00"})

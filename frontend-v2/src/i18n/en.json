@@ -1476,6 +1476,7 @@
   "wo.op.status": "Status",
   "wo.op.duration": "Actual duration (min)",
   "wo.op.editTime": "Edit the duration",
+  "wo.op.rejected": "Rejected parts: {{n}}",
   "wo.op.editTimeNamed": "Edit the duration of {{name}}",
   "wo.op.timeNamed": "Actual duration of {{name}} (min)",
   "wo.op.timeInvalid": "The duration must be a whole number of minutes (0 or more).",

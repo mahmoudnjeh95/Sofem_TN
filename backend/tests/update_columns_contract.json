@@ -166,6 +166,7 @@
    "montant_mo_heure",
    "montant_mo_pcs",
    "notes",
+   "quantite_rebut",
    "statut"
   ]
  },

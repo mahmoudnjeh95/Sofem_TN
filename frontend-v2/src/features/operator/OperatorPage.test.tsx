@@ -215,6 +215,6 @@ test('rejected parts are noted and open a non-conformity already filled in', asy
   await u.click(within(card).getByRole('button', { name: 'Terminer' }))
   await u.type(within(card).getByLabelText('Pièces rebutées (laisser vide si aucune)'), '2')
   await u.click(within(card).getByRole('button', { name: 'Confirmer la fin' }))
-  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ notes: 'Pièces rebutées : 2' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ quantite_rebut: 2 }))
   expect(screen.getByDisplayValue("2 pièce(s) rebutée(s) à l'opération Tournage")).toBeInTheDocument()
 })

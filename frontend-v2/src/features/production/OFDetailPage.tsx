@@ -22,7 +22,7 @@ import { DateInput } from '../../components/DateInput'
 import { useConfirm } from '../../components/confirmContext'
 import { OperatorPicker } from '../../components/OperatorPicker'
 
-type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null; debut?: string | null; fin?: string | null }
+type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null; quantite_rebut?: number | string | null; debut?: string | null; fin?: string | null }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const hms = (secs: number) => `${pad(Math.floor(secs / 3600))}:${pad(Math.floor((secs % 3600) / 60))}:${pad(secs % 60)}`
@@ -250,7 +250,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
             <tr className="border-t border-line">
               <td className="num py-2">{o.ordre}</td><td className="py-2"><span className="font-medium">{o.operation_nom}</span>
                 {(o.debut || o.fin) && <span className="block text-xs text-muted">{o.debut ? t('wo.op.startedAt', { time: hm(o.debut) }) : ''}{o.debut && o.fin ? ' · ' : ''}{o.fin ? t('wo.op.endedAt', { time: hm(o.fin) }) : ''}</span>}</td><td className="py-2">{o.machine_nom}</td><td className="py-2">{o.operateurs_noms}</td>
-              <td className="py-2"><StatusBadge kind="ofop" value={o.statut} /></td><td className="num py-2 text-end whitespace-nowrap">
+              <td className="py-2"><StatusBadge kind="ofop" value={o.statut} />{Number(o.quantite_rebut) > 0 && <span className="block text-xs text-danger">{t('wo.op.rejected', { n: Number(o.quantite_rebut) })}</span>}</td><td className="num py-2 text-end whitespace-nowrap">
                 {canRun && o.statut === 'IN_PROGRESS' && o.debut ? <Elapsed start={o.debut} label={t('wo.op.timerNamed', { name: o.operation_nom })} /> : (o.duree_reelle ?? '')}
                     {!(canRun && o.statut === 'IN_PROGRESS') && time?.id !== o.id && <button type="button" aria-label={t('wo.op.editTimeNamed', { name: o.operation_nom })} title={t('wo.op.editTime')}
                       onClick={() => { setErr(''); setTime({ id: o.id, val: o.duree_reelle == null ? '' : String(o.duree_reelle) }) }}
