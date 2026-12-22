@@ -103,9 +103,9 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
   )
 }
 
-function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume }: {
+function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume, onReport }: {
   op: Op; canAct: boolean; pause?: Pause; busy: boolean
-  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }) => void; onPause: () => void; onResume: () => void
+  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }) => void; onPause: () => void; onResume: () => void; onReport: () => void
 }) {
   const { t } = useT()
   const [confirming, setConfirming] = useState(false)
@@ -150,6 +150,7 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
             {active && !paused && <button type="button" onClick={onPause} className={`${big} flex items-center justify-center gap-2 border border-line hover:border-accent`}><Pause size={22} aria-hidden />{t('opd.pause')}</button>}
             {active && paused && <button type="button" onClick={onResume} className={`${big} flex items-center justify-center gap-2 bg-accent text-on-accent`}><Play size={22} aria-hidden />{t('opd.resume')}</button>}
             {active && <button type="button" disabled={busy} onClick={openFinish} className={`${big} flex items-center justify-center gap-2 bg-success text-on-accent`}><CheckCircle2 size={22} aria-hidden />{t('opd.finish')}</button>}
+            {op.statut !== 'COMPLETED' && <button type="button" onClick={onReport} aria-label={t('opd.problemOn', { name: op.nom })} className={`${big} flex items-center justify-center gap-2 border border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.problem')}</button>}
           </div>
         )}
       </div>
@@ -174,11 +175,12 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume 
   )
 }
 
-function ReportPanel({ ofs, operatorId, onClose, onDone }: { ofs: Op[]; operatorId: number | null; onClose: () => void; onDone: (msg: string) => void }) {
+function ReportPanel({ ofs, about, operatorId, onClose, onDone }: { ofs: Op[]; about?: Op; operatorId: number | null; onClose: () => void; onDone: (msg: string) => void }) {
   const { t } = useT()
   const TYPES = ['ISSUE', 'HELP', 'REQUEST', 'NC'] as const
   const [type, setType] = useState<(typeof TYPES)[number]>('ISSUE')
-  const [message, setMessage] = useState('')
+  // Opened from a job: the message starts with it and the non-conformity has its order chosen.
+  const [message, setMessage] = useState(about ? `${about.ofNumero} · ${about.nom} : ` : '')
   const [defect, setDefect] = useState('')
   const [descr, setDescr] = useState('')
   const [gravite, setGravite] = useState('MINEURE')
@@ -187,7 +189,7 @@ function ReportPanel({ ofs, operatorId, onClose, onDone }: { ofs: Op[]; operator
     for (const o of ofs) if (!seen.has(o.ofId)) seen.set(o.ofId, `${o.ofNumero} · ${o.produit}`)
     return [...seen].map(([value, label]) => ({ value, label }))
   }, [ofs])
-  const [ofId, setOfId] = useState<number | null>(() => (ofs.find((o) => o.statut === 'IN_PROGRESS') ?? ofs[0])?.ofId ?? null)
+  const [ofId, setOfId] = useState<number | null>(() => about?.ofId ?? (ofs.find((o) => o.statut === 'IN_PROGRESS') ?? ofs[0])?.ofId ?? null)
   const [err, setErr] = useState('')
   const send = useMutation({
     mutationFn: () =>
@@ -236,6 +238,8 @@ export function OperatorPage() {
   const restricted = !MANAGERS.includes(role)
   const operatorId = session?.operateur_id ? Number(session.operateur_id) || null : null
   const [reporting, setReporting] = useState(false)
+  const [about, setAbout] = useState<Op>()
+  const report = (op: Op) => { setAbout(op); setReporting(true) }
   const [endAsk, setEndAsk] = useState(false)
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState('')
@@ -323,7 +327,7 @@ export function OperatorPage() {
     <OpCard key={op.id} op={op} canAct={mine(op)} pause={op.pause} busy={update.isPending}
       onStart={() => update.mutate({ op, body: { statut: 'IN_PROGRESS' } })}
       onFinish={(body) => update.mutate({ op, body })}
-      onPause={() => pause(op)} onResume={() => resume(op)} />
+      onPause={() => pause(op)} onResume={() => resume(op)} onReport={() => report(op)} />
   )
   const section = (key: string, list: Op[]) => list.length > 0 && (
     <section className="space-y-3">
@@ -389,11 +393,11 @@ export function OperatorPage() {
               </>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => setReporting((r) => !r)} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
+              <button type="button" onClick={() => { setAbout(undefined); setReporting((r) => !r) }} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
               <button type="button" onClick={() => void refresh()} className={`${big} flex items-center justify-center gap-2 border border-line`}><RefreshCw size={20} aria-hidden />{t('opd.refresh')}</button>
               <span className="text-sm text-muted">{t('opd.autoRefresh')}</span>
             </div>
-            {reporting && <ReportPanel ofs={ops} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} />}
+            {reporting && <div ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} key={about?.id ?? 'any'}><ReportPanel ofs={ops} about={about} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} /></div>}
           </div>
 
           {operatorId != null && (

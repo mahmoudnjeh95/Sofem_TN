@@ -13,6 +13,7 @@ import { money, fmtDate, fmtNum } from '../../lib/format'
 import { allocate } from '../creances/receivablesLogic'
 import { useCreatePaiement, useFAList, usePaiement, usePaiements, type FA, type Paiement } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
+import { useSearchParams } from 'react-router-dom'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const EFFETS = ['CHEQUE', 'TRAITE']
@@ -26,10 +27,13 @@ export function SupplierPaymentsPage() {
   const { data, isLoading, error, refetch } = usePaiements()
   const fas = useFAList()
   const create = useCreatePaiement()
-  const [mode, setMode] = useState<'new' | 'view' | null>(null)
+  const [mode, setMode] = useState<'new' | 'view' | null>(() => (Number(new URLSearchParams(window.location.search).get('supplier')) ? 'new' : null))
   const [viewId, setViewId] = useState<number | null>(null)
   const detail = usePaiement(mode === 'view' ? viewId : null)
-  const [supplier, setSupplier] = useState<number | null>(null)
+  // "Pay this invoice" arrives with the supplier chosen and the new payment open.
+  const [params] = useSearchParams()
+  const preset = Number(params.get('supplier')) || null
+  const [supplier, setSupplier] = useState<number | null>(preset)
   const [date, setDate] = useState(isoToday())
   const [lines, setLines] = useState<Line[]>([newLine()])
   const [locked, setLocked] = useState<Record<number, number>>({})

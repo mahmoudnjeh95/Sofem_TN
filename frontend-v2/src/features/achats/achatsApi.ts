@@ -26,7 +26,7 @@ export function useCancelBC(id: number) {
 }
 
 export type BRLigne = { id: number; bc_ligne_id: number; description: string; unite?: string | null; materiau_id?: number | null; materiau_nom?: string | null; quantite_commandee: number; quantite_recue?: number | null; prix_unitaire?: number | null; prix_wac?: number | null }
-export type BR = { id: number; numero: string; bc_id: number; bc_numero?: string; fournisseur?: string; statut: string; date_reception?: string | null; posted_to_stock?: boolean; montant_ht?: number | null; lignes: BRLigne[] }
+export type BR = { id: number; numero: string; bc_id: number; bc_numero?: string; fournisseur?: string; fournisseur_id?: number | null; statut: string; date_reception?: string | null; posted_to_stock?: boolean; montant_ht?: number | null; lignes: BRLigne[] }
 export type BRConfirmBody = { quantite_recue: number; prix_unitaire: number; notes: string | null; lignes: { br_ligne_id: number; quantite_recue: number; prix_unitaire: number; lot_numero?: string; date_expiration?: string }[] }
 export const useBRList = () => useQuery({ queryKey: ['br'], queryFn: () => api<BR[]>('/api/achats/br') })
 /** One reception with its lines (the detail screen no longer downloads every BR to show one). */

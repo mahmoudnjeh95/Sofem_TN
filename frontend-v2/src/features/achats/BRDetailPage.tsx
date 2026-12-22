@@ -97,7 +97,10 @@ export function BRDetailPage() {
   return (
     <div className="max-w-6xl">
       <PageHeader back={{ to: '/purchasing/receipts', label: t('nav.i.receipts') }} title={`${t('doc.receipt')} ${br.numero}`} subtitle={br.fournisseur}
-        actions={<button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/br/${id}/pdf`, { title: `${t('doc.receipt')} ${br.numero}` }))}><FileDown size={16} aria-hidden />{t('gr.pdf')}</button>} />
+        actions={<>
+          {br.posted_to_stock && br.fournisseur_id != null && <Link to={`/purchasing/invoices/new?supplier=${br.fournisseur_id}`} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover">{t('gr.invoice')}</Link>}
+          <button type="button" className={btn} onClick={() => run(() => previewPdf(`/api/achats/br/${id}/pdf`, { title: `${t('doc.receipt')} ${br.numero}` }))}><FileDown size={16} aria-hidden />{t('gr.pdf')}</button>
+        </>} />
       <PurchaseFlow kind="br" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <StatusBadge kind="br" value={br.statut} />

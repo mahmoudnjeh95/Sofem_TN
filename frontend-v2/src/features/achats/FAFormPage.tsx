@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { AutoInput, Field, inputCls } from '../../components/Field'
 import { parseNumber } from '../../components/line-grid/gridLogic'
@@ -22,7 +22,9 @@ export function FAFormPage() {
   const { data: settings } = useSettingsFlat()
   const open = useBRsAFacturer()
   const create = useCreateFAFromBRs()
-  const [supplierId, setSupplierId] = useState<number | null>(null)
+  // "Invoice this receipt" arrives with the supplier chosen.
+  const [params] = useSearchParams()
+  const [supplierId, setSupplierId] = useState<number | null>(() => Number(params.get('supplier')) || null)
   const [selected, setSelected] = useState<number[]>([])
   const [numeroF, setNumeroF] = useState('')
   const [date, setDate] = useState(isoToday())
