@@ -111,3 +111,16 @@ test('403 explains the missing access', async () => {
   renderWithProviders(<PlanningPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+test('clicking a free spot on a machine row starts a slot for that machine and day; unplanned orders are listed', async () => {
+  const u = user()
+  const calls = mockApi({ ...base, 'GET /api/of': [{ id: 7, numero: 'OF-7', produit_nom: 'Axe' }, { id: 9, numero: 'OF-9', produit_nom: 'Bride', statut: 'APPROVED' }], 'POST /api/planning': { id: 4 } })
+  renderWithProviders(<PlanningPage />)
+  await screen.findByRole('button', { name: /Graissage/ })
+  const lane = screen.getByRole('button', { name: /Graissage/ }).parentElement!
+  lane.getBoundingClientRect = () => ({ left: 0, width: 1400 }) as DOMRect
+  fireEvent.click(lane, { clientX: 550 })          // 6th of 14 days
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ machine_id: 2, date_debut: '2026-12-06T08:00', date_fin: '2026-12-06T16:00' }))
+  expect(screen.queryByRole('button', { name: 'Planifier OF-7' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Planifier OF-9' })).toBeInTheDocument()
+})

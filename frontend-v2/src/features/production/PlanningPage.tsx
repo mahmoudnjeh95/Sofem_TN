@@ -93,7 +93,17 @@ export function PlanningPage() {
     },
     onSuccess: refresh,
   })
-  const openNew = () => { setCur(null); setF(empty()); setTouched({ titre: false, end: false }); setErr(''); setOpen(true) }
+  const openNew = (prefill: Partial<F> = {}) => { setCur(null); setF({ ...empty(), ...prefill }); setTouched({ titre: false, end: !!prefill.end }); setErr(''); setOpen(true) }
+  // A click on a free spot of a machine row: that machine, that day, one 8-hour shift.
+  const planAt = (e: React.MouseEvent<HTMLDivElement>, machine: number | null) => {
+    if (e.target !== e.currentTarget) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const i = Math.min(days - 1, Math.max(0, Math.floor(((e.clientX - box.left) / (box.width || 1)) * days)))
+    const day = addDays(from, i)
+    openNew({ machine, start: `${day}T08:00`, end: `${day}T16:00` })
+  }
+  const planned = new Set(slots.filter((s) => s.statut !== 'ANNULE').map((s) => s.of_id))
+  const unplanned = data ? ofs.filter((o) => o.statut !== 'COMPLETED' && o.statut !== 'CANCELLED' && !planned.has(o.id)) : []
   const openRow = (s: Slot) => { setCur(s); setF(fromSlot(s)); setTouched({ titre: true, end: true }); setErr(''); setOpen(true) }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
@@ -128,7 +138,7 @@ export function PlanningPage() {
     <div className="space-y-6">
       <PageHeader title={t('nav.i.planning')} actions={<div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label={t('pl.viewLabel')} className="inline-flex rounded-md border border-line p-0.5">{toggle('timeline', t('pl.viewTimeline'))}{toggle('list', t('pl.viewList'))}</div>
-        <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md whitespace-nowrap bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pl.new')}</button>
+        <button type="button" onClick={() => openNew()} className="inline-flex items-center gap-2 rounded-md whitespace-nowrap bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pl.new')}</button>
       </div>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : view === 'list' ? (
         <DataTable id="planning" rows={slots} columns={columns} getRowId={(s) => s.id} loading={isLoading} onRowClick={openRow} exportName="planning"
@@ -147,7 +157,7 @@ export function PlanningPage() {
               {lanes.map((lane) => (
                 <div key={lane.name ?? '_none'} className="flex border-b border-line">
                   <div className="w-40 shrink-0 py-2 pe-2 font-medium">{lane.name ?? t('pl.noMachine')}</div>
-                  <div className="relative flex-1" style={{ minHeight: `${Math.max(2, rowsOf(lane.items, from, days).count) * 1.6 + 0.35}rem` }}>
+                  <div className="relative flex-1 cursor-copy" title={t('pl.clickToPlan')} onClick={(e) => planAt(e, machines.find((m) => m.nom === lane.name)?.id ?? null)} style={{ minHeight: `${Math.max(2, rowsOf(lane.items, from, days).count) * 1.6 + 0.35}rem` }}>
                     {lane.items.map((s) => {
                       const b = barLayout(s, from, days)!
                       return (
@@ -161,6 +171,17 @@ export function PlanningPage() {
               ))}
             </div></div>
           )}
+        </section>
+      )}
+      {unplanned.length > 0 && !error && (
+        <section aria-label={t('pl.unplanned')} className="rounded-xl border border-line bg-surface p-4">
+          <h2 className="mb-2 font-semibold">{t('pl.unplanned')} <span className="num text-sm font-normal text-muted">({unplanned.length})</span></h2>
+          <ul className="flex flex-wrap gap-2">
+            {unplanned.slice(0, 30).map((o) => {
+              const name = o.produit_nom ? `${o.numero} · ${o.produit_nom}` : o.numero
+              return <li key={o.id}><button type="button" onClick={() => openNew({ of: o.id, titre: name })} aria-label={t('pl.planOf', { numero: o.numero })} className="rounded-md border border-line px-3 py-1.5 text-sm hover:border-accent">{name}</button></li>
+            })}
+          </ul>
         </section>
       )}
       <Drawer open={open} onOpenChange={setOpen} title={cur ? label(cur) : t('pl.new')} width="max-w-2xl"
