@@ -4,7 +4,7 @@ import { api } from '../../lib/api'
 import { reloadOnConflict, shownVersion } from '../../lib/version'
 
 export type BCLigne = { id?: number; materiau_id: number | null; materiau_nom?: string | null; description: string; quantite: number; unite?: string | null }
-export type BC = { id: number; numero: string; fournisseur: string; statut: string; date_commande?: string | null; date_livraison_prevue?: string | null; da_numero?: string | null; notes?: string | null; lignes?: BCLigne[] }
+export type BC = { fournisseur_email?: string | null; id: number; numero: string; fournisseur: string; statut: string; date_commande?: string | null; date_livraison_prevue?: string | null; da_numero?: string | null; notes?: string | null; lignes?: BCLigne[] }
 export type BCPayload = { fournisseur: string; da_id: number | null; date_livraison_prevue: string | null; notes: string | null; lignes: { materiau_id: number | null; description: string; quantite: number; unite: string }[] }
 
 export const useBCList = () => useQuery({ queryKey: ['bc'], queryFn: () => api<BC[]>('/api/achats/bc') })
