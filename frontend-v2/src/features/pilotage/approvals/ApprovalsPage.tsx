@@ -11,6 +11,8 @@ import { QueryError } from '../../../components/QueryState'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api, getSession } from '../../../lib/api'
 import { money } from '../../../lib/format'
+import { useConfirm } from '../../../components/confirmContext'
+import { runBulkRows, useRowSelection } from '../../devis/rowSelect'
 
 type Req = { id: number; document_type: string; document_id: number; document_numero?: string | null; action?: string | null; amount?: number | string | null; statut: string; requested_by_nom?: string | null; requested_role?: string | null; decided_by_nom?: string | null; decided_at?: string | null; motif?: string | null; created_at?: string | null }
 type Tab = 'PENDING' | 'HISTORY' | 'ALL'
@@ -35,7 +37,25 @@ export function ApprovalsPage() {
   const actionLabel = (a?: string | null) => !a ? '' : a === 'VALIDATE' ? t('apv.actionValidate') : a.startsWith('STATUT:') ? t('apv.actionStatut', { s: a.slice(7) }) : a
   const money3 = (v: unknown) => money(num(v), 'TND', i18n.language)
 
+  const sel = useRowSelection<Req>((r) => r.id, (r) => t('bulk.select', { numero: docName(r) }), t('bulk.selectCol'), rows)
+  const picked = rows.filter((r) => r.statut === 'PENDING' && sel.ids.includes(r.id))
+  const ask = useConfirm()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  async function approveAll() {
+    const total = money3(picked.reduce((a, r) => a + num(r.amount), 0))
+    if (!(await ask({ title: t('apv.bulk.title'), message: t('apv.bulk.ask', { n: picked.length, total }), confirmLabel: t('apv.approve'), tone: 'primary' }))) return
+    setBusy(true); setNote(null)
+    const r = await runBulkRows(picked.map((x) => x.id), (id) => api(`/api/approvals/${id}/approve`, { method: 'POST', body: {} }))
+    sel.clear(); setBusy(false)
+    void qc.invalidateQueries({ queryKey: ['approvals'] })
+    const details = r.errors.map((e) => t('bulk.rowRefused', { numero: docName(picked.find((x) => x.id === e.id)!), error: e.message })).join(' · ')
+    setNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details }) } : { ok: true, text: t('apv.bulk.done', { n: r.ok }) })
+  }
+
   const columns: Col<Req>[] = [
+    ...(canDecide && tab === 'PENDING' ? [sel.column] : []),
     { id: 'doc', header: t('apv.document'), accessor: docName, cell: (r) => <span className="num font-medium">{docName(r)}</span> },
     { id: 'type', header: t('apv.type'), accessor: (r) => docLabel(r.document_type) },
     { id: 'action', header: t('apv.action'), accessor: (r) => actionLabel(r.action) },
@@ -55,6 +75,8 @@ export function ApprovalsPage() {
       <div role="tablist" className="mb-4 flex gap-1 border-b border-line">
         {TABS.map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === k ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{t(TAB_KEY[k])}</button>)}
       </div>
+      {note && <p role="status" className={`mb-4 rounded-md px-4 py-3 ${note.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{note.text}</p>}
+      {tab === 'PENDING' && picked.length > 0 && <button type="button" disabled={busy} onClick={() => void approveAll()} className="mb-4 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('apv.bulk.approve', { n: picked.length })}</button>}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="approvals" rows={rows} columns={columns} getRowId={(r) => r.id} loading={isLoading} onRowClick={setCur} exportName="approvals" facets={facets} />
       )}
