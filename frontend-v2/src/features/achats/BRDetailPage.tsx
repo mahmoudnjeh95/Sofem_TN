@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
 import { useT } from '../../i18n'
@@ -33,18 +33,18 @@ export function BRDetailPage() {
   const [err, setErr] = useState('')
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
-  const hydrated = useRef<number | null>(null)
+  const [filled, setFilled] = useState<number | null>(null)
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
 
-  useEffect(() => {
-    if (!br || hydrated.current === br.id) return
-    hydrated.current = br.id
+  // Filled during render, not in an effect: the table must never be drawn with empty quantities first.
+  if (br && filled !== br.id) {
+    setFilled(br.id)
     setSt(br.lignes.map((l) => {
       const wac = Number(l.prix_wac) || 0
       const own = Number(l.prix_unitaire) || 0
       return { qty: Number(l.quantite_commandee), price: own > 0 ? own : wac > 0 ? wac : undefined, priceAuto: own <= 0 && wac > 0, lot: '', expiry: '' }
     }))
-  }, [br])
+  }
 
   if (isLoading) return <p className="text-muted">{t('common.loading')}</p>
   if (error && !(error instanceof ApiError && error.status === 404)) return <QueryError error={error} onRetry={() => refetch()} />
