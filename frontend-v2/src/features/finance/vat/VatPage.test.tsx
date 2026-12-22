@@ -16,10 +16,10 @@ const decl = (month: number, c: number, d: number) => ({
     { numero: 'BR-3', date_facture: `2026-${String(month).padStart(2, '0')}-12`, tiers: 'Bronze SARL', montant_ht: 100, montant_tva: 19, montant_ttc: 119, source: 'RECEPTION' },
   ],
 })
-beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-15T10:00:00')) })
+beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-15T10:00:00')) })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
-test('loads the current month and shows backend figures', async () => {
+test('opens on the month to file (the last finished one) and shows backend figures', async () => {
   const calls = mockApi({ 'GET /api/tva/declaration': () => decl(11, 190, 76) })
   renderWithProviders(<VatPage />)
   expect(await screen.findByText('FAC-1')).toBeInTheDocument()

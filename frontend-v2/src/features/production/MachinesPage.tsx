@@ -14,6 +14,7 @@ import { optionsFrom } from '../../lib/options'
 import { DateInput } from '../../components/DateInput'
 import { fmtDate } from '../../lib/format'
 import { hoursLeft, isHoursDue } from './maintenanceDue'
+import { Link } from 'react-router-dom'
 
 type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; compteur_heures?: number | string | null; heures_base?: number | string | null; heures_auto?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
 type F = { code: string; nom: string; type: string; atelier: string; marque: string; modele: string; serie: string; statut: string; date: string; notes: string }
@@ -100,6 +101,7 @@ export function MachinesPage() {
                 )}
               </section>
             )}
+            {cur && <Link to={`/production/maintenance?machine=${cur.id}`} className="inline-block rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('mch.newMaintenance')}</Link>}
             {cur && <HoursPanel machine={detail.data ?? cur} onDone={refresh} />}
             {cur && <Deactivate machine={cur} onDone={() => { refresh(); setOpen(false) }} />}
           </div>

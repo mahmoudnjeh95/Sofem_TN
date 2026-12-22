@@ -88,7 +88,7 @@ test('a new payment posts the exact body incl. allocations; over-allocation is b
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   const b = calls.find((c) => c.method === 'POST')!.body
-  expect(b).toMatchObject({ methode: 'VIREMENT', montant: 300, client_id: 3, reference: 'VIR-1', affectations: [{ facture_id: 5, montant_affecte: 200 }] })
+  expect(b).toMatchObject({ methode: 'VIREMENT', montant: 300, client_id: 3, reference: 'VIR-1', affectations: [{ facture_id: 5, montant_affecte: 200 }, { facture_id: 6, montant_affecte: 100 }] })   // the rest goes on the next invoice
   expect(Object.keys(b).sort()).toEqual(['affectations', 'client_id', 'date_paiement', 'methode', 'montant', 'reference'])
 })
 test('server errors on status change are shown', async () => {

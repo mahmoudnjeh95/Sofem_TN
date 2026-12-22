@@ -17,6 +17,7 @@ import { AllocGrid } from './AllocGrid'
 import { allocBody, allocTotal, type Amounts } from './alloc'
 import { METHODES, r3, useOpenInvoices, type Encaissement, type EncaissementDetail } from './paymentsApi'
 import { DateInput } from '../../../components/DateInput'
+import { allocate } from '../../creances/receivablesLogic'
 
 const SET_STATUTS = ['RECU', 'ENCAISSE', 'REFUSE', 'ANNULE']
 const DESTRUCTIVE = ['REFUSE', 'ANNULE']
@@ -83,10 +84,14 @@ function EncForm({ onDone }: { onDone: () => void }) {
   const clientOptions = useMemo(() => (clients.data ?? []).map((c) => ({ value: c.id, label: c.nom })), [clients.data])
   const methodOptions = METHODES.map((v) => ({ value: v, label: t(`venc.method.${v}`) }))
   const total = r3(Number(montant.replace(',', '.')) || 0)
-  const alloc = allocTotal(amounts)
+  // Spread over the oldest invoices first; an amount typed on a line is kept and the rest follows.
+  const locked = Object.fromEntries(Object.entries(amounts).filter(([, v]) => v !== undefined)) as Record<number, number>
+  const auto = allocate(total, invoices.map((f) => ({ id: f.id, reste: Math.max(0, r3(Number(f.reste) - Number(f.en_attente ?? 0))) })), locked).amounts
+  const shown: Amounts = Object.fromEntries(invoices.map((f) => [f.id, amounts[f.id] !== undefined ? amounts[f.id] : auto[f.id] || undefined]))
+  const alloc = allocTotal(shown)
   const save = useMutation({
     mutationFn: (confirmDup: boolean = false) => {
-      const body: Record<string, unknown> = { methode, montant: total, date_paiement: date, affectations: allocBody(invoices, amounts) }
+      const body: Record<string, unknown> = { methode, montant: total, date_paiement: date, affectations: allocBody(invoices, shown) }
       if (confirmDup) body.confirmer_doublon = true
       if (clientId) body.client_id = clientId
       if (reference.trim()) body.reference = reference.trim()
@@ -123,7 +128,11 @@ function EncForm({ onDone }: { onDone: () => void }) {
       {clientId && (
         <section>
           <h3 className="mb-2 font-semibold">{t('venc.enc.allocation')}</h3>
-          {inv.isLoading ? <p className="text-muted">{t('common.loading')}</p> : invoices.length === 0 ? <p className="text-muted">{t('venc.noOpenInvoices')}</p> : <AllocGrid invoices={invoices} amounts={amounts} onChange={setAmounts} />}
+          {inv.isLoading ? <p className="text-muted">{t('common.loading')}</p> : invoices.length === 0 ? <p className="text-muted">{t('venc.noOpenInvoices')}</p> : <AllocGrid invoices={invoices} amounts={shown} onChange={(next) => setAmounts((cur) => {
+            const changed = Object.entries(next).filter(([id, v]) => v !== shown[Number(id)])
+            return { ...cur, ...Object.fromEntries(changed.map(([id, v]) => [id, v ?? 0])) }
+          })} />}
+          <p className="mt-1 text-sm text-muted">{t('receivables.allocatedAuto')}</p>
           <p className="mt-2 text-sm text-muted">{t('venc.enc.advanceLeft')} : <span className="num font-medium text-fg">{money(r3(total - alloc), 'TND', i18n.language)}</span></p>
         </section>
       )}

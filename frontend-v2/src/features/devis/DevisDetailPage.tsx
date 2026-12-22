@@ -82,7 +82,8 @@ export function DevisDetailPage() {
             )}
             {d.statut === 'ENVOYE' && (
               <>
-                <button type="button" className={primary} onClick={() => change('ACCEPTE')}>{t('quotes.markAccepted')}</button>
+                <button type="button" className={primary} onClick={() => run(async () => { await statut.mutateAsync('ACCEPTE'); openConvert() })}>{t('quotes.acceptAndOrder')}</button>
+                <button type="button" className={btn} onClick={() => change('ACCEPTE')}>{t('quotes.markAccepted')}</button>
                 <button type="button" className={btn} onClick={() => change('REFUSE')}>{t('quotes.markRefused')}</button>
                 <button type="button" className={btn} onClick={() => change('BROUILLON')}>{t('quotes.backToDraft')}</button>
               </>

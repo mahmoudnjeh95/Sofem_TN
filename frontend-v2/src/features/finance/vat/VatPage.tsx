@@ -47,9 +47,11 @@ export function VatPage() {
   const lang = i18n.language?.startsWith('en') ? 'en' : 'fr'
   const role = getSession()?.role ?? ''
   const chief = ['ADMIN', 'MANAGER'].includes(role)
+  // The return is made for a finished month: open on the previous one.
   const [now] = useState(() => new Date())
-  const [year, setYear] = useState(now.getFullYear())
-  const [month, setMonth] = useState(now.getMonth() + 1)
+  const [last] = useState(() => new Date(now.getFullYear(), now.getMonth() - 1, 1))
+  const [year, setYear] = useState(last.getFullYear())
+  const [month, setMonth] = useState(last.getMonth() + 1)
   const [filing, setFiling] = useState(false)
   const [undoing, setUndoing] = useState(false)
   const [ref, setRef] = useState('')
