@@ -48,6 +48,14 @@ function normalize(ofs: Of[]): Op[] {
   return out
 }
 
+const RANK: Record<string, number> = { URGENT: 0, URGENTE: 0, HAUTE: 1, NORMAL: 2, BASSE: 3 }
+/** The job to do next comes first: one that can start now, then priority, due date (none last) and order of work. */
+const nextFirst = (a: Op, b: Op) =>
+  Number(!!a.blockedBy) - Number(!!b.blockedBy)
+  || (RANK[a.priorite] ?? 2) - (RANK[b.priorite] ?? 2)
+  || (a.echeance || '9999').localeCompare(b.echeance || '9999')
+  || a.ofId - b.ofId || a.ordre - b.ordre
+
 /** Elapsed time since `start`, minus pauses; re-renders every second. */
 function useElapsedSecs(start: string | null | undefined, pause: Pause | undefined) {
   const [now, setNow] = useState(() => Date.now())
@@ -248,7 +256,7 @@ export function OperatorPage() {
   const mine = (o: Op) => !restricted || (operatorId != null && o.ids.includes(operatorId))
   const ops = all.filter(mine)
   const active = ops.filter((o) => o.statut === 'IN_PROGRESS')
-  const pending = ops.filter((o) => o.statut === 'PENDING')
+  const pending = ops.filter((o) => o.statut === 'PENDING').sort(nextFirst)
   const done = ops.filter((o) => o.statut === 'COMPLETED')
   const pct = ops.length ? Math.round((done.length / ops.length) * 100) : null
 

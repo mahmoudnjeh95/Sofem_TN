@@ -197,3 +197,13 @@ test('alerts are worded in the screen language from their values', async () => {
   view()
   expect(await screen.findByText('Tâche en retard : OF-0007 (3 h de retard)')).toBeInTheDocument()
 })
+
+test('the next job comes first: startable, then priority, then due date', async () => {
+  const op = (id: number, name: string) => ({ id, of_id: id, ordre: 1, operation_nom: name, statut: 'PENDING', operateur_ids: '5' })
+  const of = (id: number, name: string, priorite: string, date_echeance: string | null) => ({ id, numero: `OF-${id}`, priorite, date_echeance, statut: 'APPROVED', operations: [op(id, name)] })
+  const locked = { ...of(5, 'x', 'URGENT', day(0)), operations: [op(50, 'Avant'), { ...op(51, 'Bloquée'), of_id: 5, ordre: 2 }] }
+  mockApi({ ...base, 'GET /api/of': [of(1, 'Normale tard', 'NORMAL', day(9)), of(2, 'Sans date', 'NORMAL', null), of(3, 'Normale bientôt', 'NORMAL', day(2)), locked, of(4, 'Haute', 'HAUTE', day(20))] })
+  view()
+  await screen.findByText('Bloquée')
+  expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Avant', 'Haute', 'Normale bientôt', 'Normale tard', 'Sans date', 'Bloquée'])
+})
