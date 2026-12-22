@@ -1936,6 +1936,8 @@
   "opd.durationHint": "Calculée depuis le démarrage, hors pauses. Corrigez si besoin.",
   "opd.durationInvalid": "Saisissez une durée d’au moins 1 minute.",
   "opd.notes": "Remarques",
+  "opd.rejectedInvalid": "Nombre de pièces rebutées invalide.",
+  "opd.rejectedQty": "Pièces rebutées (laisser vide si aucune)",
   "opd.confirmFinish": "Confirmer la fin",
   "opd.cancel": "Annuler",
   "opd.started": "Opération démarrée.",

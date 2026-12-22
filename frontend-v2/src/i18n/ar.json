@@ -1936,6 +1936,8 @@
   "opd.durationHint": "محتسبة منذ البدء، دون فترات التوقف. صحّحها عند الحاجة.",
   "opd.durationInvalid": "أدخل مدة لا تقل عن دقيقة واحدة.",
   "opd.notes": "ملاحظات",
+  "opd.rejectedInvalid": "عدد القطع المرفوضة غير صالح.",
+  "opd.rejectedQty": "القطع المرفوضة (اتركه فارغًا إن لم توجد)",
   "opd.confirmFinish": "تأكيد الإنهاء",
   "opd.cancel": "إلغاء",
   "opd.started": "بدأت العملية.",

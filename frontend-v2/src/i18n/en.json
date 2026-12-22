@@ -1936,6 +1936,8 @@
   "opd.durationHint": "Computed from start, pauses excluded. Adjust if needed.",
   "opd.durationInvalid": "Enter a duration of at least 1 minute.",
   "opd.notes": "Remarks",
+  "opd.rejectedInvalid": "Invalid number of rejected parts.",
+  "opd.rejectedQty": "Rejected parts (leave empty if none)",
   "opd.confirmFinish": "Confirm finish",
   "opd.cancel": "Cancel",
   "opd.started": "Operation started.",

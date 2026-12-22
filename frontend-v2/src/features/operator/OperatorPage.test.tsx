@@ -207,3 +207,14 @@ test('the next job comes first: startable, then priority, then due date', async 
   await screen.findByText('Bloquée')
   expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Avant', 'Haute', 'Normale bientôt', 'Normale tard', 'Sans date', 'Bloquée'])
 })
+test('rejected parts are noted and open a non-conformity already filled in', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/of/7/operations/70': { message: 'ok' } })
+  view()
+  const card = (await screen.findByText('Tournage')).closest('article') as HTMLElement
+  await u.click(within(card).getByRole('button', { name: 'Terminer' }))
+  await u.type(within(card).getByLabelText('Pièces rebutées (laisser vide si aucune)'), '2')
+  await u.click(within(card).getByRole('button', { name: 'Confirmer la fin' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ notes: 'Pièces rebutées : 2' }))
+  expect(screen.getByDisplayValue("2 pièce(s) rebutée(s) à l'opération Tournage")).toBeInTheDocument()
+})

@@ -133,22 +133,27 @@ function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
 
 function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume, onReport }: {
   op: Op; canAct: boolean; pause?: Pause; busy: boolean
-  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }) => void; onPause: () => void; onResume: () => void; onReport: () => void
+  onStart: () => void; onFinish: (body: { statut: string; duree_reelle: number; notes?: string }, rejected: number) => void; onPause: () => void; onResume: () => void; onReport: () => void
 }) {
   const { t } = useT()
   const [confirming, setConfirming] = useState(false)
   const [dur, setDur] = useState('')
   const [notes, setNotes] = useState('')
+  const [bad, setBad] = useState('')
   const [err, setErr] = useState('')
   const active = op.statut === 'IN_PROGRESS'
   const elapsed = useElapsedSecs(active ? op.debut : null, pause)
   const paused = !!pause?.since
   const names = op.names
-  const openFinish = () => { setDur(String(Math.max(1, Math.round(elapsed / 60)))); setNotes(''); setErr(''); setConfirming(true) }
+  const openFinish = () => { setDur(String(Math.max(1, Math.round(elapsed / 60)))); setNotes(''); setBad(''); setErr(''); setConfirming(true) }
   const confirm = () => {
     const n = Number(dur)
     if (!Number.isFinite(n) || n < 1) return setErr(t('opd.durationInvalid'))
-    onFinish({ statut: 'COMPLETED', duree_reelle: Math.round(n), ...(notes.trim() ? { notes: notes.trim() } : {}) })
+    const rejected = bad.trim() === '' ? 0 : Number(bad.replace(',', '.'))
+    if (!Number.isFinite(rejected) || rejected < 0 || (op.quantite != null && rejected > Number(op.quantite))) return setErr(t('opd.rejectedInvalid'))
+    // Kept with the operation, in French like the other shop-floor records.
+    const text = [rejected > 0 ? `Pièces rebutées : ${rejected}` : '', notes.trim()].filter(Boolean).join(' — ')
+    onFinish({ statut: 'COMPLETED', duree_reelle: Math.round(n), ...(text ? { notes: text } : {}) }, rejected)
   }
   const tone = op.priorite === 'URGENTE' || op.priorite === 'URGENT' ? 'border-danger' : op.priorite === 'HAUTE' ? 'border-warning' : 'border-line'
   return (
@@ -190,6 +195,9 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume,
             <input id={`dur-${op.id}`} inputMode="numeric" value={dur} onChange={(e) => setDur(e.target.value)} className={`${inputCls} h-16 text-3xl font-semibold`} />
             <p className="mt-1 text-sm text-muted">{t('opd.durationHint')}</p>
           </Field>
+          <Field label={t('opd.rejectedQty')} htmlFor={`bad-${op.id}`}>
+            <input id={`bad-${op.id}`} inputMode="decimal" value={bad} onChange={(e) => setBad(e.target.value)} placeholder="0" className={`${inputCls} h-14 text-2xl`} />
+          </Field>
           <Field label={t('opd.notes')} htmlFor={`notes-${op.id}`}>
             <textarea id={`notes-${op.id}`} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={`${inputCls} text-lg`} />
           </Field>
@@ -204,14 +212,14 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume,
   )
 }
 
-function ReportPanel({ ofs, about, operatorId, onClose, onDone }: { ofs: Op[]; about?: Op; operatorId: number | null; onClose: () => void; onDone: (msg: string) => void }) {
+function ReportPanel({ ofs, about, rejected = 0, operatorId, onClose, onDone }: { ofs: Op[]; about?: Op; rejected?: number; operatorId: number | null; onClose: () => void; onDone: (msg: string) => void }) {
   const { t } = useT()
   const TYPES = ['ISSUE', 'HELP', 'REQUEST', 'NC'] as const
-  const [type, setType] = useState<(typeof TYPES)[number]>('ISSUE')
+  const [type, setType] = useState<(typeof TYPES)[number]>(rejected ? 'NC' : 'ISSUE')
   // Opened from a job: the message starts with it and the non-conformity has its order chosen.
   const [message, setMessage] = useState(about ? `${about.ofNumero} · ${about.nom} : ` : '')
   const [defect, setDefect] = useState('')
-  const [descr, setDescr] = useState('')
+  const [descr, setDescr] = useState(rejected && about ? `${rejected} pièce(s) rebutée(s) à l'opération ${about.nom}` : '')
   const [gravite, setGravite] = useState('MINEURE')
   const ofOptions = useMemo(() => {
     const seen = new Map<number, string>()
@@ -268,7 +276,8 @@ export function OperatorPage() {
   const operatorId = session?.operateur_id ? Number(session.operateur_id) || null : null
   const [reporting, setReporting] = useState(false)
   const [about, setAbout] = useState<Op>()
-  const report = (op: Op) => { setAbout(op); setReporting(true) }
+  const [scrap, setScrap] = useState(0)
+  const report = (op: Op, rejected = 0) => { setAbout(op); setScrap(rejected); setReporting(true) }
   const [endAsk, setEndAsk] = useState(false)
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState('')
@@ -355,7 +364,7 @@ export function OperatorPage() {
   const card = (op: Op) => (
     <OpCard key={op.id} op={op} canAct={mine(op)} pause={op.pause} busy={update.isPending}
       onStart={() => update.mutate({ op, body: { statut: 'IN_PROGRESS' } })}
-      onFinish={(body) => update.mutate({ op, body })}
+      onFinish={(body, rejected) => { update.mutate({ op, body }); if (rejected > 0) report(op, rejected) }}
       onPause={() => pause(op)} onResume={() => resume(op)} onReport={() => report(op)} />
   )
   const section = (key: string, list: Op[]) => list.length > 0 && (
@@ -422,11 +431,11 @@ export function OperatorPage() {
               </>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => { setAbout(undefined); setReporting((r) => !r) }} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
+              <button type="button" onClick={() => { setAbout(undefined); setScrap(0); setReporting((r) => !r) }} className={`${big} flex items-center justify-center gap-2 border-2 border-warning text-warning`}><AlertTriangle size={22} aria-hidden />{t('opd.report')}</button>
               <button type="button" onClick={() => void refresh()} className={`${big} flex items-center justify-center gap-2 border border-line`}><RefreshCw size={20} aria-hidden />{t('opd.refresh')}</button>
               <span className="text-sm text-muted">{t('opd.autoRefresh')}</span>
             </div>
-            {reporting && <div ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} key={about?.id ?? 'any'}><ReportPanel ofs={ops} about={about} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} /></div>}
+            {reporting && <div ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })} key={`${about?.id ?? 'any'}-${scrap}`}><ReportPanel ofs={ops} about={about} rejected={scrap} operatorId={operatorId} onClose={() => setReporting(false)} onDone={(m) => { setReporting(false); flash(m) }} /></div>}
           </div>
 
           {operatorId != null && (
