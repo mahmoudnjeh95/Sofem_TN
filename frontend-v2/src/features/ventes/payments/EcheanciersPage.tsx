@@ -16,6 +16,7 @@ import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
 import { METHODES, r3, useOpenInvoices, type Plan, type PlanDetail, type PlanLigne } from './paymentsApi'
+import { useConfirm } from '../../../components/confirmContext'
 import { DateInput } from '../../../components/DateInput'
 
 const NEED_REF = ['TRAITE', 'CHEQUE']
@@ -178,6 +179,7 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
   const [msg, setMsg] = useState('')
   const [editing, setEditing] = useState<number | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const ask = useConfirm()
   const refresh = () => { qc.invalidateQueries({ queryKey: ['echeanciers'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['encaissements'] }) }
   const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); if (after) after(); else void refetch() } catch (x) { setMsg(err(x)) } }
   const cash = useMutation({ mutationFn: (lid: number) => api(`/api/echeanciers/${id}/lignes/${lid}/encaisser`, { method: 'POST', body: {} }) })
@@ -204,7 +206,7 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
                 <td><StatusBadge kind="venc" value={l.statut} /></td>
                 <td className="space-x-2 text-end">
                   {l.statut === 'PLANIFIE' && <button type="button" onClick={() => setEditing(l.id)} className="rounded-md border border-line px-2 py-1 hover:border-accent">{t('venc.ech.edit')}</button>}
-                  {open && (l.statut === 'PLANIFIE' || l.statut === 'PLACE') && <button type="button" onClick={() => run(() => cash.mutateAsync(l.id))} disabled={cash.isPending} aria-label={`${t('venc.ech.cash')} ${l.rang}`} className="rounded-md border border-line px-2 py-1 hover:border-accent disabled:opacity-60">{t('venc.ech.cash')}</button>}
+                  {open && (l.statut === 'PLANIFIE' || l.statut === 'PLACE') && <button type="button" onClick={async () => { if (await ask({ title: t('venc.ech.cash'), message: t('venc.ech.cashAsk', { n: l.rang, amount: fmt(l.montant) }), confirmLabel: t('venc.ech.cash'), tone: 'primary' })) void run(() => cash.mutateAsync(l.id)) }} disabled={cash.isPending} aria-label={`${t('venc.ech.cash')} ${l.rang}`} className="rounded-md border border-line px-2 py-1 hover:border-accent disabled:opacity-60">{t('venc.ech.cash')}</button>}
                 </td>
               </tr>
             ))}

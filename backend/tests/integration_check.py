@@ -588,6 +588,16 @@ def run_checks():
         kinds = [a.get("type") for a in r.json().get("alerts", [])] if r.status_code == 200 else []
         check("operator alerts include the overdue task (no swallowed exception)", "SCHEDULE_OVERDUE" in kinds, f"{r.status_code} {kinds}")
 
+        # ...and one assigned per operation only, which is how work orders are really assigned
+        with psycopg2.connect(uri) as cx, cx.cursor() as cur:
+            cur.execute("update ordres_fabrication set operateur_id=null where id=%s", (_ofo,))
+            cur.execute("delete from of_operations where of_id=%s", (_ofo,))
+            cur.execute("insert into of_operations (of_id, ordre, nom, statut) values (%s,1,'Tournage','PENDING') returning id", (_ofo,))
+            cur.execute("insert into op_operateurs (of_operation_id, operateur_id) values (%s,%s)", (cur.fetchone()[0], _op))
+        r = c.get(f"/api/dashboard/operator/{_op}/alerts", headers=H)
+        kinds = [a.get("type") for a in r.json().get("alerts", [])] if r.status_code == 200 else []
+        check("operator assigned on an operation gets the overdue alert", "SCHEDULE_OVERDUE" in kinds, f"{r.status_code} {kinds}")
+
         # 3) the batches filter is parameterised
         r = c.get("/api/tresorerie/batches", params={"statut": "x' OR '1'='1"}, headers=H)
         check("batches filter: an injection string is treated as a plain value", r.status_code == 200 and r.json() == [], f"{r.status_code} {r.text[:100]}")

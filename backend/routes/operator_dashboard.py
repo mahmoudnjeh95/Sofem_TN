@@ -34,11 +34,13 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
             SELECT o.id, o.numero, o.date_echeance, p.nom produit_nom
             FROM ordres_fabrication o
             JOIN produits p ON p.id = o.produit_id
-            WHERE o.operateur_id = %s
-            AND o.statut IN ('APPROVED', 'IN_PROGRESS')
+            WHERE (o.operateur_id = %s OR EXISTS (
+                    SELECT 1 FROM of_operations x JOIN op_operateurs oo ON oo.of_operation_id = x.id
+                    WHERE x.of_id = o.id AND oo.operateur_id = %s AND x.statut IN ('PENDING', 'IN_PROGRESS')))
+            AND o.statut = 'APPROVED'  -- once started, the materials have already left the stock
             ORDER BY o.date_echeance ASC
             LIMIT 5
-        """, (opId,))
+        """, (opId, opId))
 
         for task in current_tasks or []:
             # Get materials needed for this order (from BOM)
@@ -73,10 +75,12 @@ def get_operator_alerts(opId: int, db=Depends(get_db)):
         overdue_tasks = q(db, """
             SELECT o.numero, o.date_echeance, o.priorite
             FROM ordres_fabrication o
-            WHERE o.operateur_id = %s
+            WHERE (o.operateur_id = %s OR EXISTS (
+                    SELECT 1 FROM of_operations x JOIN op_operateurs oo ON oo.of_operation_id = x.id
+                    WHERE x.of_id = o.id AND oo.operateur_id = %s AND x.statut IN ('PENDING', 'IN_PROGRESS')))
             AND o.statut IN ('APPROVED', 'IN_PROGRESS')
             AND COALESCE(o.date_echeance::timestamp, NOW()) < NOW()
-        """, (opId,))
+        """, (opId, opId))
 
         for task in overdue_tasks or []:
             due = task['date_echeance']

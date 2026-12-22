@@ -12,6 +12,8 @@ const base = (of: Record<string, unknown> = OF_DETAIL) => ({
   'GET /api/operateurs': OPS, 'GET /api/operation-types': [{ id: 1, nom: 'Tournage' }, { id: 2, nom: 'Fraisage' }, { id: 3, nom: 'Rectification' }],
 })
 const page = () => renderWithProviders(<Routes><Route path="/production/work-orders/:id" element={<OFDetailPage />} /><Route path="/production/work-orders" element={<div>list-page</div>} /><Route path="/production/work-orders/:id/edit" element={<div>edit-page</div>} /></Routes>, '/production/work-orders/7')
+beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true) })
+afterEach(() => vi.restoreAllMocks())
 beforeEach(() => { localStorage.clear(); localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN') })
 afterEach(() => vi.unstubAllGlobals())
 const withStatus = (statut: string, extra: object = {}) => ({ ...OF_DETAIL, statut, ...extra })
@@ -404,4 +406,13 @@ test('report a non-conformity opens the NC form prefilled with this order', asyn
   renderWithProviders(<Routes><Route path="/production/work-orders/:id" element={<OFDetailPage />} /><Route path="/production/non-conformities" element={<div>nc-page</div>} /></Routes>, '/production/work-orders/7')
   await u.click(await screen.findByRole('button', { name: 'Signaler une non-conformité' }))
   expect(await screen.findByText('nc-page')).toBeInTheDocument()
+})
+test('nothing changes until the step is confirmed', async () => {
+  const u = userEvent.setup()
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const calls = mockApi({ ...base() })
+  page()
+  await u.click(await screen.findByRole('button', { name: 'Approuver' }))
+  expect(ask).toHaveBeenCalled()
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })

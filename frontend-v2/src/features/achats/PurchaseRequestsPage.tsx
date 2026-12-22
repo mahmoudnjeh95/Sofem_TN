@@ -13,6 +13,7 @@ import { ApiError } from '../../lib/api'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, useMateriaux } from '../../lib/queries'
 import { StatusBadge } from '../../components/StatusBadge'
+import { useConfirm } from '../../components/confirmContext'
 import { useCancelDA, useCreateDA, useDAList, useUpdateDA, type DA } from './achatsApi'
 
 const FORM = 'pr-form'
@@ -32,6 +33,7 @@ export function PurchaseRequestsPage() {
   const [current, setCurrent] = useState<DA | null>(null)
   const update = useUpdateDA(current?.id ?? 0)
   const cancel = useCancelDA(current?.id ?? 0)
+  const ask = useConfirm()
   const [f, setF] = useState({ materiau: null as number | null, description: '', descAuto: false, objet: '', qty: '', unite: 'pcs', urgence: 'NORMAL', notes: '' })
   const [err, setErr] = useState('')
   const [fieldErr, setFieldErr] = useState('')
@@ -100,6 +102,7 @@ export function PurchaseRequestsPage() {
     }
   }
   async function reject() {
+    if (!(await ask({ title: t('pr.reject'), message: t('pr.rejectAsk'), confirmLabel: t('pr.reject') }))) return
     setErr(''); setMsg('')
     try { await update.mutateAsync({ statut: 'REJECTED' }); setMode(null); setPageMsg(t('pr.rejected')) } catch (x) { setErr((x as Error).message) }
   }

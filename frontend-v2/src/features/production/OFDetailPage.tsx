@@ -19,6 +19,7 @@ import { useMateriaux } from '../../lib/queries'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
+import { useConfirm } from '../../components/confirmContext'
 
 type Op = { id: number; ordre: number; operation_nom: string; statut: string; machine_id?: number | null; machine_nom?: string | null; operateurs_noms?: string; duree_reelle?: number | null; debut?: string | null; fin?: string | null }
 
@@ -64,10 +65,13 @@ export function OFDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
   const [dup, setDup] = useState(false)
+  const ask = useConfirm()
   const status = useMutation({ mutationFn: (statut: string) => api(`/api/of/${id}`, { method: 'PUT', body: { statut }, ifMatch: shownVersion(qc, ['of', id]) }), onSuccess: refresh, onError: reloadOnConflict(qc, ['of', id]) })
   const cancel = useMutation({ mutationFn: () => api(`/api/of/${id}/cancel`, { method: 'PUT', body: { reason: reason.trim() } }), onSuccess: refresh })
 
-  async function move(statut: string) {
+  async function move(statut: string, label: string) {
+    // These steps move stock and cannot be stepped back: ask first.
+    if (!(await ask({ title: label, message: t(`wo.ask.${statut}`, { numero: of?.numero ?? '' }), confirmLabel: label, tone: 'primary' }))) return
     setErr(''); setShort(null)
     try { await status.mutateAsync(statut) } catch (x) {
       const items = findKey((x as ApiError).body, 'shortfalls')
@@ -96,7 +100,7 @@ export function OFDetailPage() {
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={of.numero} subtitle={of.produit_nom}
         actions={<div className="flex flex-wrap items-center gap-3">
           <StatusBadge kind="of" value={of.statut} />
-          {next && canWrite && <button type="button" onClick={() => move(next.to)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
+          {next && canWrite && <button type="button" onClick={() => move(next.to, next.label)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
           {editable && <button type="button" onClick={() => nav(`/production/work-orders/${of.id}/edit`)} className={btn}>{t('wo.act.edit')}</button>}
           {canWrite && <button type="button" onClick={() => setDup(true)} className={btn}>{t('wo.act.duplicate')}</button>}
           {of.statut === 'COMPLETED' && <button type="button" onClick={() => previewPdf(`/api/of/${of.id}/fiche`, { title: `${t('wo.act.pdf')} ${of.numero ?? ''}` }).catch((x) => setErr((x as Error).message))} className={`${btn} inline-flex items-center gap-2`}><FileText size={16} aria-hidden />{t('wo.act.pdf')}</button>}
