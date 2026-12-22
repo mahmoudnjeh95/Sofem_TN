@@ -990,6 +990,16 @@ def qa_fix_checks():
             check(f"{label} e-mail: refused without SMTP (400), queued with it, never for an operator",
                   rn.status_code == 400 and ry.status_code == 200 and ry.json().get("queued") and ro.status_code == 403,
                   f"{rn.status_code} {ry.status_code} {ry.text[:120]} {ro.status_code}")
+        # a recurring charge not yet generated this month shows as a notification, and goes once generated
+        from datetime import datetime as _dt
+        cat = db_one("select id from categories_charges where actif limit 1")
+        if cat:
+            rr = c.post("/api/charges/recurrentes", headers=H, json={"libelle": "Loyer test", "categorie_id": cat, "montant_ht": 100})
+            due = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "charges"]
+            c.post("/api/charges/recurrentes/generer", headers=H, json={"mois": _dt.now().strftime("%Y-%m")})
+            left = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "charges"]
+            check("recurring charges to generate are notified until generated", rr.status_code == 201 and len(due) == 1 and not left,
+                  f"{rr.status_code} {rr.text[:100]} {due} {left}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE

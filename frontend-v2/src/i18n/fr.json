@@ -978,6 +978,8 @@
   "notif.nc.detail": "{{critical}} critique(s) : voir Qualité > Non-conformités",
   "notif.maintenance.title": "{{n}} maintenance(s) cette semaine",
   "notif.maintenance.detail": "Planifiées dans Maintenance",
+  "notif.charges.detail": "Loyer, assurance… pas encore en dépenses ce mois-ci",
+  "notif.charges.title": "{{n}} charge(s) récurrente(s) à générer pour {{mois}}",
   "notif.atelier.title": "{{kind}} de {{who}}{{where}}",
   "status.da.DRAFT": "Brouillon",
   "status.da.REJECTED": "Rejetée",

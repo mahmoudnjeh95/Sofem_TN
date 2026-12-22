@@ -25,7 +25,7 @@ export function ExpensesPage() {
   const canMachine = MACHINE_ROLES.includes(role)
   const q = useCharges()
   const [creating, setCreating] = useState(false)
-  const [recurring, setRecurring] = useState(false)
+  const [recurring, setRecurring] = useState(() => new URLSearchParams(window.location.search).has('recurring'))
   const [curId, setCurId] = useState<number | null>(null)
   const rows = q.data?.charges ?? []
   const current = rows.find((c) => c.id === curId) ?? null

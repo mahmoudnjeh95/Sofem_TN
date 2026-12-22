@@ -36,6 +36,7 @@ NOTIF_AUDIENCE = {
     "nc":          {"SUPERVISOR", "QUALITY_MANAGER"},
     "maintenance": {"CHEF_ATELIER"},
     "atelier":     {"SUPERVISOR", "CHEF_ATELIER"},   # messages sent from the operator screen
+    "charges":     {"FINANCE"},                      # recurring charges not yet generated this month
 }
 
 
@@ -249,6 +250,24 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             })
     except Exception as e:
         logger.error(f"maint notifs: {e}")
+
+    # Recurring charges due this month that nobody has generated yet (never generated behind the user's back)
+    try:
+        from routes.charges import est_due
+        mois = datetime.now().strftime("%Y-%m")
+        rows = q(db, """SELECT r.* FROM charges_recurrentes r WHERE r.actif AND NOT EXISTS
+                        (SELECT 1 FROM charges c WHERE c.recurrente_id = r.id AND c.periode = %s AND c.statut <> 'ANNULEE')""",
+                 (mois,)) or []
+        n = sum(1 for r in rows if est_due(r, mois))
+        if n:
+            notifs.append({
+                "type": "charges", "level": "warning", "icon": "charges",
+                "title": f"{n} charge(s) recurrente(s) a generer pour {mois}",
+                "params": {"n": n, "mois": mois},
+                "detail": "Finance > Depenses > Charges recurrentes",
+            })
+    except Exception as e:
+        logger.error(f"charges notifs: {e}")
 
     # Shop-floor messages ("Signaler un problème" on the operator screen), last 3 days
     try:
