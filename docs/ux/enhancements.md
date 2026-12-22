@@ -6,7 +6,7 @@ Findings come from reading the code; the app was not run.
 
 ## Status (branch `claude/exciting-thompson-6l011a`)
 
-The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2). These are built only in part:
+The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2); 10.5 (rejected parts) is now complete. These are built only in part:
 
 | # | Built | Not built |
 |---|---|---|
@@ -19,7 +19,6 @@ The suggestions below have been built, or were already in the app (5.1, 6.1, 10.
 | 8.2 | Attendance by day, absentees, fixing a forgotten end of shift | Feeding the totals into payroll; the chef d'atelier has no access (server rule) |
 | 9.2 | Choosing the operator fills the name | A PIN-only account from the Users page (the Operators page already creates one) |
 | 10.4 | Drawing number, instructions and materials on the job card | The printable work sheet |
-| 10.5 | Rejected parts noted on the operation, non-conformity pre-filled | A separate quantity field in the database |
 
 ## Top 10 (high benefit, low effort)
 
