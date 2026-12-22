@@ -9,6 +9,9 @@ import { fmtDate, money } from '../../lib/format'
 import { ClientCreancesDrawer } from './ClientCreancesDrawer'
 import { useCreancesSummary, type CreanceRow } from './creancesApi'
 import { promiseState } from './receivablesLogic'
+import { useRowSelection } from '../devis/rowSelect'
+import { BatchReminders } from './BatchReminders'
+import { FINANCE, hasRole } from '../ventes/adjustments/roles'
 import { isoToday } from '../../lib/dates'
 
 const TONE = ['', 'bg-info-bg text-info', 'bg-warning-bg text-warning', 'bg-warning-bg text-warning', 'bg-danger-bg text-danger']
@@ -24,8 +27,11 @@ export function ReceivablesPage() {
   const close = () => { setRow(null); if (wanted) setParams({}, { replace: true }) }
   const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
 
+  const sel = useRowSelection<CreanceRow>((r) => r.client_id, (r) => t('bulk.select', { numero: r.client_nom }), t('bulk.selectCol'), data?.clients)
+  const canSend = hasRole(FINANCE)
   const num = (key: keyof CreanceRow) => (r: CreanceRow) => Number(r[key]) || 0
   const columns: Col<CreanceRow>[] = [
+    ...(canSend ? [sel.column] : []),
     { id: 'client', header: t('receivables.client'), accessor: (r) => r.client_nom, cell: (r) => <span className="font-medium">{r.client_nom}</span> },
     { id: 'nb', header: t('receivables.invoices'), numeric: true, accessor: num('nb_factures') },
     { id: 'du', header: t('receivables.due'), numeric: true, accessor: num('total_du'), cell: (r) => <span className="font-semibold">{fmt(r.total_du)}</span> },
@@ -53,6 +59,7 @@ export function ReceivablesPage() {
           {buckets.map(([label, v], i) => <Stat key={label} label={label} value={Number(v) || 0} format={fmt} tone={i === 0 ? undefined : i >= 3 ? 'danger' : 'warning'} />)}
         </StatGrid>
       )}
+      {canSend && <BatchReminders rows={(data?.clients ?? []).filter((c) => sel.ids.includes(c.client_id))} onDone={sel.clear} />}
       {error ? (
         <QueryError error={error} onRetry={() => refetch()} />
       ) : (

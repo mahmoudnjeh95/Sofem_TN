@@ -10,7 +10,7 @@ import { QueryError } from '../../components/QueryState'
 import { isoToday } from '../../lib/dates'
 import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
 import { useClientCreances, useEmailReminder, useRecordPayment, useRecordPromise, useRecordReminder, type CreanceRow, type OpenInvoice } from './creancesApi'
-import { allocate } from './receivablesLogic'
+import { allocate, available, printLetter, reminderLetter } from './receivablesLogic'
 import { NewAbandonDrawer, NewRemboursementDrawer, NewRetenueDrawer } from '../ventes/adjustments/NewDrawers'
 import { CHIEF, FINANCE, hasRole } from '../ventes/adjustments/roles'
 import { RetenueDrawer } from '../ventes/adjustments/RetenuesPage'
@@ -22,8 +22,6 @@ import { DateInput } from '../../components/DateInput'
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 const CHANNELS = ['EMAIL', 'TELEPHONE', 'COURRIER', 'VISITE']
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
-/** What can still be allocated: the balance minus cheques/bills already allocated and not yet cashed. */
-const available = (f: { reste: number; en_attente?: number | null }) => Math.max(0, Math.round((Number(f.reste) - Number(f.en_attente ?? 0)) * 1000) / 1000)
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60'
 type Mode = 'detail' | 'pay' | 'remind' | 'promise'
 type Adj = 'retenue' | 'abandon' | 'refund' | null
@@ -216,25 +214,21 @@ function ReminderForm({ row, email, factures, fmt, onDone, onBack }: { row: Crea
   const [error, setError] = useState('')
   const levels = [1, 2, 3, 4].map((n) => ({ value: n, label: t('receivables.levelN', { n }) }))
   const channels = CHANNELS.map((c) => ({ value: c, label: t(`receivables.channel.${c}`) }))
-  // Only what is overdue is claimed; with nothing overdue yet (a courtesy call) every open invoice is listed.
-  // What a cheque or bill already received covers (not cashed yet) is not claimed either.
-  const owed = factures.filter((f) => available(f) > 0.001)
-  const late = owed.filter((f) => f.jours_retard > 0)
-  const due = late.length ? late : owed
-  const ready = [
-    t('receivables.mail.hello'), '', t(`receivables.mail.level${niveau}`), '',
-    ...due.map((f) => `- ${f.numero} : ${fmt(available(f))}${f.date_echeance ? ` (${t('receivables.dueDate')} ${fmtDate(f.date_echeance)})` : ''}`),
-    '', `${t('receivables.totalDue')} : ${fmt(due.reduce((a, f) => a + available(f), 0))}`, '', t('receivables.mail.bye'),
-  ].join('\n')
+  const { due, text: ready } = reminderLetter(t, niveau, factures, fmt)
   const message = edited ?? ready
   async function send() {
     setError('')
     if (!to.trim()) return setError(t('receivables.mail.needAddress'))
-    if (!due.length) return setError(t('receivables.mail.nothing'))
+    if (due <= 0) return setError(t('receivables.mail.nothing'))
     try {
       await mail.mutateAsync({ client_id: row.client_id, niveau, to: to.trim(), subject: t('receivables.mail.subject', { n: niveau }), message, montant_du: Number(row.total_du) })
       onDone(t('receivables.mail.sent', { to: to.trim() }))
     } catch (e) { setError((e as Error).message) }
+  }
+  function print() {
+    setError('')
+    if (due <= 0) return setError(t('receivables.mail.nothing'))
+    if (!printLetter(t('receivables.mail.subject', { n: niveau }), [row.client_nom, fmtDate(isoToday())], message)) setError(t('receivables.print.blocked'))
   }
   async function submit() {
     setError('')
@@ -254,6 +248,12 @@ function ReminderForm({ row, email, factures, fmt, onDone, onBack }: { row: Crea
           <Field label={t('mail.to')} htmlFor="rem-to"><input id="rem-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} /></Field>
           <Field label={t('receivables.mail.message')} htmlFor="rem-msg"><textarea id="rem-msg" rows={9} value={message} onChange={(e) => setEdited(e.target.value)} className={inputCls} /></Field>
           <button type="button" onClick={send} disabled={mail.isPending} className={primary}>{t('receivables.mail.send')}</button>
+        </section>
+      )}
+      {canal === 'COURRIER' && (
+        <section className="space-y-3 rounded-md border border-line p-3">
+          <Field label={t('receivables.print.letter')} htmlFor="rem-letter"><textarea id="rem-letter" rows={9} value={message} onChange={(e) => setEdited(e.target.value)} className={inputCls} /></Field>
+          <button type="button" onClick={print} className={btn}>{t('receivables.print.button')}</button>
         </section>
       )}
       <Field label={t('receivables.notes')} htmlFor="rem-notes"><textarea id="rem-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>

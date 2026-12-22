@@ -1,3 +1,4 @@
+import { batchSkip, reminderLetter } from './receivablesLogic'
 import { allocate } from './receivablesLogic'
 
 const rows = [
@@ -43,4 +44,23 @@ test('a promise is upcoming until its day has passed, then broken', () => {
   expect(promiseState(null, '2026-12-18')).toBe('none')
   expect(promiseState('2026-12-18', '2026-12-18')).toBe('upcoming')
   expect(promiseState('2026-12-17', '2026-12-18')).toBe('broken')
+})
+
+test('a batch reminder leaves out the not-late, the formal notices, today’s and promised ones', () => {
+  const d = '2026-12-22'
+  expect(batchSkip({ niveau_relance: 0 }, d)).toBe('notLate')
+  expect(batchSkip({ niveau_relance: 4 }, d)).toBe('formal')
+  expect(batchSkip({ niveau_relance: 2, derniere_relance_date: `${d}T09:00:00` }, d)).toBe('today')
+  expect(batchSkip({ niveau_relance: 2, promesse_date: '2026-12-30' }, d)).toBe('promise')
+  expect(batchSkip({ niveau_relance: 2, promesse_date: '2026-12-01' }, d)).toBeNull()
+})
+test('the letter claims only overdue amounts not already covered by a cheque', () => {
+  const r = reminderLetter((k) => k, 1, [
+    { numero: 'A', reste: 100, en_attente: 40, jours_retard: 5 },
+    { numero: 'B', reste: 50, en_attente: 50, jours_retard: 5 },
+    { numero: 'C', reste: 70, jours_retard: 0 },
+  ], String)
+  expect(r.due).toBe(60)
+  expect(r.text).toContain('- A : 60')
+  expect(r.text).not.toMatch(/- [BC] /)
 })
