@@ -1000,6 +1000,12 @@ def qa_fix_checks():
             left = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "charges"]
             check("recurring charges to generate are notified until generated", rr.status_code == 201 and len(due) == 1 and not left,
                   f"{rr.status_code} {rr.text[:100]} {due} {left}")
+        # reports over a chosen period
+        for url in ("/api/rapports/production-mensuelle", "/api/rapports/operateurs"):
+            rp = c.get(url, headers=H, params={"du": "2000-01-01", "au": "2000-01-31"})
+            rb = c.get(url, headers=H, params={"du": "2000-02-01", "au": "2000-01-31"})
+            check(f"{url} accepts a period and refuses a reversed one", rp.status_code == 200 and rb.status_code == 400
+                  and all(not x.get("total_ops") for x in rp.json()), f"{rp.status_code} {rp.text[:100]} {rb.status_code}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE

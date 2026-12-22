@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { ReportsPage } from './ReportsPage'
@@ -16,14 +16,12 @@ test('catalogue is grouped by domain and lists the three reports', () => {
   expect(screen.getByRole('button', { name: /Performance des opérateurs/ })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Alertes de stock/ })).toBeInTheDocument()
 })
-test('nothing is fetched until a report is generated, then the preview table appears', async () => {
+test('choosing a report runs it at once', async () => {
   const u = userEvent.setup()
   const calls = mockApi(base)
   renderWithProviders(<ReportsPage />)
   expect(calls).toHaveLength(0)
   await u.click(screen.getByRole('button', { name: /Performance des opérateurs/ }))
-  expect(calls).toHaveLength(0)
-  await u.click(screen.getByRole('button', { name: 'Générer le rapport' }))
   expect(await screen.findByText('Sami Trabelsi')).toBeInTheDocument()
   expect(calls.map((c) => c.path)).toEqual(['/api/rapports/operateurs'])
   expect(screen.getByText('Fraisage')).toBeInTheDocument()
@@ -33,7 +31,6 @@ test('stock alerts show the shortfall percentage', async () => {
   mockApi(base)
   renderWithProviders(<ReportsPage />)
   await u.click(screen.getByRole('button', { name: /Alertes de stock/ }))
-  await u.click(screen.getByRole('button', { name: 'Générer le rapport' }))
   const row = (await screen.findByText('Tôle acier S355')).closest('tr')!
   expect(within(row).getByText('60 %')).toBeInTheDocument()
 })
@@ -42,7 +39,6 @@ test('monthly production renders a chart section and table', async () => {
   mockApi(base)
   renderWithProviders(<ReportsPage />)
   await u.click(screen.getByRole('button', { name: /Production mensuelle/ }))
-  await u.click(screen.getByRole('button', { name: 'Générer le rapport' }))
   expect(await screen.findByText('2026-11')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Ordres de fabrication par mois' })).toBeInTheDocument()
 })
@@ -51,9 +47,16 @@ test('shows the empty state for stock with no alert and the 403 explanation', as
   mockApi({ ...base, 'GET /api/rapports/stock-alertes': [], 'GET /api/rapports/operateurs': () => fail(403, 'Accès refusé') })
   renderWithProviders(<ReportsPage />)
   await u.click(screen.getByRole('button', { name: /Alertes de stock/ }))
-  await u.click(screen.getByRole('button', { name: 'Générer le rapport' }))
   expect(await screen.findByText('Tous les stocks sont au-dessus du minimum.')).toBeInTheDocument()
   await u.click(screen.getByRole('button', { name: /Performance des opérateurs/ }))
-  await u.click(screen.getByRole('button', { name: 'Générer le rapport' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
+})
+test('a period is sent to the production reports', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(base)
+  renderWithProviders(<ReportsPage />)
+  await u.click(screen.getByRole('button', { name: /Production mensuelle/ }))
+  await u.type(screen.getByLabelText('Du'), '01/11/2026')
+  await u.tab()
+  await waitFor(() => expect(calls.at(-1)?.url).toContain('du=2026-11-01'))
 })
