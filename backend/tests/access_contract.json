@@ -3094,6 +3094,11 @@
  "PUT /api/settings/{cle}": [
   "ADMIN"
  ],
+ "PUT /api/shifts/{shift_id}/end": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
  "PUT /api/tresorerie/batches/{batch_id}": [
   "ADMIN",
   "FINANCE",

@@ -468,7 +468,7 @@ PAGE_PRIMARY = {
     "reports": ["GET /api/rapports/production-mensuelle", "GET /api/rapports/stock-alertes"],
     "quotes": ["GET /api/devis"], "orders": ["GET /api/commandes-client"], "delivery": ["GET /api/bl"],
     "invoices": ["GET /api/factures"], "creditNotes": ["GET /api/avoirs"], "customers": ["GET /api/clients"],
-    "pricing": ["GET /api/pricing/conditions"],
+    "pricing": ["GET /api/pricing/conditions"], "attendance": ["GET /api/shifts/attendance"],
     "workOrders": ["GET /api/of", "GET /api/of/{of_id}"], "planning": ["GET /api/planning"],
     "machines": ["GET /api/machines"], "maintenance": ["GET /api/maintenance", "GET /api/maintenance/stats/overview"],
     "quality": ["GET /api/qualite/controles", "GET /api/qualite/stats"],

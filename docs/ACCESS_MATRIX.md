@@ -2,15 +2,15 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-580 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+581 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 580 | 284 | 296 |
-| Responsable (`MANAGER`) | 532 | 272 | 260 |
-| Superviseur (`SUPERVISOR`) | 122 | 70 | 52 |
+| Administrateur (`ADMIN`) | 581 | 284 | 297 |
+| Responsable (`MANAGER`) | 533 | 272 | 261 |
+| Superviseur (`SUPERVISOR`) | 123 | 70 | 53 |
 | Chef d'atelier (`CHEF_ATELIER`) | 143 | 78 | 65 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 141 | 79 | 62 |
 | Chef qualité (`QUALITY_MANAGER`) | 72 | 51 | 21 |
@@ -72,7 +72,7 @@
 - **remboursements** : `GET /api/remboursements`, `POST /api/remboursements`, `POST /api/remboursements/{rid}/annuler`
 - **retenues** : `GET /api/retenues`, `POST /api/retenues`, `PUT /api/retenues/{rid}`, `POST /api/retenues/{rid}/annuler`
 - **settings** : `GET /api/settings/flat`
-- **shifts** : `GET /api/shifts/attendance`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
+- **shifts** : `GET /api/shifts/attendance`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`, `PUT /api/shifts/{shift_id}/end`
 - **tresorerie** : `GET /api/tresorerie/activity`, `GET /api/tresorerie/arretes`, `POST /api/tresorerie/arretes`, `GET /api/tresorerie/banques`, `POST /api/tresorerie/banques`, `GET /api/tresorerie/batches`, `POST /api/tresorerie/batches`, `PUT /api/tresorerie/batches/{batch_id}`, `PUT /api/tresorerie/batches/{batch_id}/submit`, `GET /api/tresorerie/cheques`, `POST /api/tresorerie/cheques`, `DELETE /api/tresorerie/cheques/{cheque_id}`, `PUT /api/tresorerie/cheques/{cheque_id}`, `GET /api/tresorerie/comptes`, `POST /api/tresorerie/comptes`, `PUT /api/tresorerie/comptes/{cid}`, `GET /api/tresorerie/comptes/{cid}/rapprochement`, `GET /api/tresorerie/comptes/{cid}/releve`, `POST /api/tresorerie/comptes/{cid}/releve-import`, `GET /api/tresorerie/comptes/{cid}/releve.csv`, `GET /api/tresorerie/config`, `PUT /api/tresorerie/config`, `GET /api/tresorerie/dashboard`, `GET /api/tresorerie/echeancier`, `GET /api/tresorerie/especes`, `POST /api/tresorerie/especes`, `DELETE /api/tresorerie/especes/{espece_id}`, `POST /api/tresorerie/extract-scan`, `GET /api/tresorerie/lettres-change`, `POST /api/tresorerie/lettres-change`, `DELETE /api/tresorerie/lettres-change/{lettre_id}`, `PUT /api/tresorerie/lettres-change/{lettre_id}`, `POST /api/tresorerie/mouvements`, `POST /api/tresorerie/mouvements/{mid}/annuler`, `PUT /api/tresorerie/mouvements/{mid}/compte`, `PUT /api/tresorerie/mouvements/{mid}/rapprocher`, `GET /api/tresorerie/notifications`, `PUT /api/tresorerie/notifications/{notif_id}/read`, `GET /api/tresorerie/periode`, `POST /api/tresorerie/rapprochement/match`, `POST /api/tresorerie/releve-lignes/{lid}/creer-mouvement`, `POST /api/tresorerie/sync`, `POST /api/tresorerie/test-email`, `GET /api/tresorerie/virements`, `POST /api/tresorerie/virements`, `POST /api/tresorerie/virements/{vid}/annuler`
 - **tva** : `GET /api/tva/calendrier`, `GET /api/tva/declaration`, `POST /api/tva/declaration/{periode}/deposer`, `GET /api/tva/declaration/{periode}/export.csv`, `GET /api/tva/declaration/{periode}/tej`, `GET /api/tva/declaration/{periode}/tej.xml`, `GET /api/tva/declarations`
 - **variants** : `GET /api/variants/all`, `POST /api/variants/characteristics`, `DELETE /api/variants/characteristics/{cid}`, `POST /api/variants/configure`, `GET /api/variants/product/{produit_id}/config`, `POST /api/variants/values`, `DELETE /api/variants/values/{vid}`
@@ -101,7 +101,7 @@
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
 - **settings** : `GET /api/settings/flat`
-- **shifts** : `GET /api/shifts/attendance`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`
+- **shifts** : `GET /api/shifts/attendance`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`, `PUT /api/shifts/{shift_id}/end`
 - **variants** : `POST /api/variants/configure`, `GET /api/variants/product/{produit_id}/config`
 
 ### Chef d'atelier (`CHEF_ATELIER`)
@@ -761,6 +761,7 @@
 | `POST /api/shifts/ping` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `POST /api/shifts/start` | ● | ● | ● | ● | ● | ● | ● | ● |
 | `GET /api/shifts/today` | ● | ● | ● | ● | ● | ● | ● | ● |
+| `PUT /api/shifts/{shift_id}/end` | ● | ● | ● | · | · | · | · | · |
 | `GET /api/tresorerie/activity` | ● | ● | · | · | · | · | · | · |
 | `GET /api/tresorerie/arretes` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/tresorerie/arretes` | ● | ● | · | · | · | · | ● | · |

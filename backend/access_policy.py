@@ -104,6 +104,7 @@ RULES: list[tuple[str, str, object]] = [
     (WR,  "/api/shifts/start", EVERYONE),                 # own shift only
     (WR,  "/api/shifts/ping", EVERYONE),
     (WR,  "/api/shifts/end", EVERYONE),
+    (WR,  "/api/shifts/*/end", {M, S}),                   # fixing a forgotten end of shift
     (R,   "/api/shifts/today", EVERYONE),
     (R,   "/api/shifts/history", EVERYONE),
     (R,   "/api/shifts/*", PRODUCTION),                   # attendance, discipline KPIs

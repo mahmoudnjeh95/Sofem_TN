@@ -1023,6 +1023,20 @@ def qa_fix_checks():
               re_ok.status_code == 201 and re_bad.status_code == 400
               and db_one("select count(*) from relances where client_id=%s", (cid,)) == before + 1,
               f"{re_ok.status_code} {re_ok.text[:120]} {re_bad.status_code}")
+        # attendance: the operator who never signed in is listed, and a forgotten end of shift can be fixed
+        uid = db_one("select id from users where username='oppdf'")
+        day = c.get("/api/shifts/attendance", headers=H, params={"target_date": "2000-01-03"}).json()
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO shifts (user_id, date, start_time) VALUES (%s, '2000-01-03', '2000-01-03 07:00+01')", (uid,))
+        cx.close()
+        sid = db_one("select id from shifts where user_id=%s and date='2000-01-03'", (uid,))
+        early = c.put(f"/api/shifts/{sid}/end", headers=H, json={"time": "06:00"})
+        fixed = c.put(f"/api/shifts/{sid}/end", headers=H, json={"time": "16:30"})
+        back = [x for x in c.get("/api/shifts/attendance", headers=H, params={"target_date": "2000-01-03"}).json() if x["user_id"] == uid]
+        check("attendance lists absentees; end of shift can be fixed, never before the start",
+              any(x["user_id"] == uid and x["id"] is None for x in day) and early.status_code == 400
+              and fixed.status_code == 200 and back and abs(float(back[0]["hours_worked"]) - 9.5) < 0.01,
+              f"{early.status_code} {fixed.status_code} {fixed.text[:100]} {back}")
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE
