@@ -12,6 +12,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { ApiError, api, getSession, openDocument } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
@@ -63,7 +64,7 @@ export function OFDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
   const [dup, setDup] = useState(false)
-  const status = useMutation({ mutationFn: (statut: string) => api(`/api/of/${id}`, { method: 'PUT', body: { statut } }), onSuccess: refresh })
+  const status = useMutation({ mutationFn: (statut: string) => api(`/api/of/${id}`, { method: 'PUT', body: { statut }, ifMatch: shownVersion(qc, ['of', id]) }), onSuccess: refresh, onError: reloadOnConflict(qc, ['of', id]) })
   const cancel = useMutation({ mutationFn: () => api(`/api/of/${id}/cancel`, { method: 'PUT', body: { reason: reason.trim() } }), onSuccess: refresh })
 
   async function move(statut: string) {

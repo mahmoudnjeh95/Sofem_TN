@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Trash2, Upload } from 'lucide-react'
 import { useT } from '../../../i18n'
-import { api, apiForm } from '../../../lib/api'
+import { api, apiForm, authHeaders } from '../../../lib/api'
 import { previewPdf } from '../../../lib/pdfViewer'
 
 /** Fetch the uploaded logo as an object URL (null = the original logo is used). */
 async function fetchLogo(): Promise<string | null> {
-  const token = localStorage.getItem('token')
-  const res = await fetch('/api/settings/logo', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  const res = await fetch('/api/settings/logo', { headers: authHeaders() })
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Erreur ${res.status}`)
   return URL.createObjectURL(await res.blob())

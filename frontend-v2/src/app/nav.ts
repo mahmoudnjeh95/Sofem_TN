@@ -3,7 +3,7 @@ import {
   FileText, Gauge, Handshake, HardHat, History, IdCard, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
-  ClipboardList, Sparkles, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, FileSpreadsheet, type LucideIcon } from 'lucide-react'
+  ClipboardList, Sparkles, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, FileSpreadsheet, ListChecks, type LucideIcon } from 'lucide-react'
 import type { BadgeKind } from './useNavBadges'
 
 /** A routed page. `badge`: a to-do count shown on its menu row / tab (see useNavBadges). `tabLabelKey` is a shorter label used on its workspace tab (the full label stays for titles and Ctrl+K). */
@@ -91,6 +91,7 @@ export const NAV: NavGroup[] = [
       item('settings', Settings, '/admin/settings', ['admin']),
       item('invoiceTemplates', LayoutTemplate, '/admin/invoice-templates', ['admin']),
       item('dataHealth', ShieldCheck, '/admin/data-health', ['admin']),
+      { ...item('jobs', ListChecks, '/admin/jobs', ['admin']), badge: 'failedJobs' },
       // Bringing a company's existing data in: customers, suppliers, stock (opening quantities), catalogue.
       item('dataImport', FileSpreadsheet, '/admin/import'),
       item('operationTypes', SlidersHorizontal, '/admin/operation-types', ['admin']),

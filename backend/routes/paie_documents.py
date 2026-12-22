@@ -39,6 +39,7 @@ from database import get_db, log_activity, q, serialize
 from payroll import labels as LB
 from payroll.engine import D, fr_amount, r3, rib_cle_ok
 from routes.ventes_stock import EPS, _rows, _user_nom, tx
+from safe import swallow_audit
 
 router = APIRouter(prefix="/api/paie", tags=["paie-documents"])
 ROLES = ["ADMIN", "MANAGER", "FINANCE"]
@@ -53,7 +54,7 @@ def _audit(db, user, request, action, eid, numero, summary, entity="PAIE"):
                      user_nom=_user_nom(user), user_role=user.get("role"),
                      ip_address=request.client.host if request and request.client else None, changes_summary=summary[:500])
     except Exception:
-        pass
+        swallow_audit()
 
 
 def _pdf_role(user):

@@ -24,7 +24,6 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Query
 from passlib.context import CryptContext
 import jwt
-import pyotp
 
 logger = logging.getLogger("sofem-mes")
 
@@ -86,23 +85,7 @@ def hash_pin(pin: str) -> str:
     return _bcrypt.hash(pin)
 
 
-def generate_mfa_secret() -> str:
-    return pyotp.random_base32()
-
-
-def build_mfa_provisioning_uri(secret: str, label: str, issuer: str = "SOFEM MES") -> str:
-    return pyotp.totp.TOTP(secret).provisioning_uri(name=label, issuer_name=issuer)
-
-
-def verify_mfa_code(secret: str, code: str) -> bool:
-    if not secret or not code:
-        return False
-    return pyotp.TOTP(secret).verify(code.strip(), valid_window=1)
-
-
-def generate_backup_codes(count: int = 8, length: int = 10) -> list[str]:
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    return ["".join(secrets.choice(alphabet) for _ in range(length)) for _ in range(count)]
+# TOTP / backup codes / enrolment live in mfa.py (sealed secrets, replay protection, self-service enrolment).
 
 
 def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
@@ -236,10 +219,69 @@ _live_cache: dict = {}
 _live_lock = __import__("threading").Lock()
 
 
-def forget_user(user_id) -> None:
-    """Drop the cached account state (call after changing a user's role or status)."""
+# Shared invalidation: the cache above is per web process, so forgetting a user here would leave the OTHER workers
+# serving the old role / status for the cache's whole lifetime. A counter in the database (auth_state.epoch) is raised
+# on every change; each worker reads it lazily, at most once every EPOCH_POLL seconds, and drops its cache when it moved.
+EPOCH_POLL = float(os.environ.get("AUTH_EPOCH_POLL", "1"))
+_epoch = {"seen": None, "checked": float("-inf")}     # "never read yet"
+
+
+def forget_user(user_id, db=None) -> None:
+    """Drop the cached account state, in every worker (call after changing a user's role, status or operator link).
+
+    Pass the caller's ``db`` whenever the change is not committed yet (inside @atomic / transaction()): the epoch is then
+    raised in the SAME transaction, so other workers only see it once the change itself is visible. Without it a worker
+    could drop its cache, re-read the not-yet-committed old row, and cache the stale state again."""
     with _live_lock:
         _live_cache.pop(int(user_id), None) if str(user_id).isdigit() else None
+    _bump_epoch(db)
+
+
+def _bump_epoch(db=None) -> None:
+    """Tell the other workers that some account changed. Never fails the caller: without it they simply keep
+    their cache until it expires (AUTH_LIVE_CHECK_TTL), as before."""
+    try:
+        if db is not None:
+            cur = db.cursor()
+            cur.execute("SAVEPOINT auth_epoch")             # a missing table must not break the caller's transaction
+            try:
+                cur.execute("UPDATE auth_state SET epoch = epoch + 1 WHERE id = 1")
+                cur.execute("RELEASE SAVEPOINT auth_epoch")
+            except Exception:
+                cur.execute("ROLLBACK TO SAVEPOINT auth_epoch")
+                raise
+            return
+        import database_postgres as _dbp
+        if _dbp.connection_pool is None:
+            return
+        from db_short import with_conn
+        with_conn(lambda cur: cur.execute("UPDATE auth_state SET epoch = epoch + 1 WHERE id = 1"))
+    except Exception as e:
+        logger.warning(f"auth epoch not raised (other workers keep their cache up to {LIVE_CHECK_TTL:g} s): {e}")
+
+
+def _sync_epoch(now: float) -> None:
+    """At most once per EPOCH_POLL seconds: if another worker changed an account, drop the whole cache."""
+    with _live_lock:
+        if now - _epoch["checked"] < EPOCH_POLL:
+            return
+        _epoch["checked"] = now                     # one thread reads, the others carry on with the cache
+    try:
+        import database_postgres as _dbp
+        if _dbp.connection_pool is None:
+            return
+        from db_short import with_conn
+        row = with_conn(lambda cur: (cur.execute("SELECT epoch FROM auth_state WHERE id = 1"), cur.fetchone())[1])
+    except Exception as e:                          # table missing (not migrated) or a DB hiccup: keep the cache
+        logger.debug(f"auth epoch not read: {e}")
+        return
+    if row is None:
+        return
+    seen = int(row[0])
+    with _live_lock:
+        if _epoch["seen"] is not None and seen != _epoch["seen"]:
+            _live_cache.clear()
+        _epoch["seen"] = seen
 
 
 def _load_account(uid: int):
@@ -247,6 +289,7 @@ def _load_account(uid: int):
     (unit tests, startup). Raises LookupError when the account no longer exists."""
     import time as _t
     now = _t.monotonic()
+    _sync_epoch(now)
     with _live_lock:
         hit = _live_cache.get(uid)
         if hit and now - hit[0] < LIVE_CHECK_TTL:
@@ -349,6 +392,8 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def require_manager_or_admin(user: dict = Depends(get_current_user)) -> dict:
+    """ADMIN, MANAGER **and SUPERVISOR** (despite the name; the access policy narrows it per route).
+    The set is frozen by tests/test_role_catalogue.py."""
     if user.get("role") not in ("ADMIN", "MANAGER", "SUPERVISOR"):
         raise HTTPException(403, "Accès réservé aux managers et administrateurs")
     return user
@@ -362,9 +407,14 @@ def require_any_role(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
-# ── RBAC Phase 2: Role-Based Access Control Decorators ──────────────────
-# Maps frontend roles (RBAC_CONFIG) to backend permission levels
-
+# ── The role catalogue ────────────────────────────────────
+# The ONE list of roles. Everything else refers to it:
+#   * access_policy.py   lock 1: which roles may call which API route (the reviewed matrix);
+#   * the route guards    lock 2: require_roles_decorator([...]), require_admin, ownership checks;
+#   * pin_policy.validate_role: nobody may hand out a role at or above their own `level`
+#     (the ONLY use of the levels: they are not a permission hierarchy, "level >= X" never grants access);
+#   * frontend-v2 (nav.ts ROLE_PAGES, auth/roles.ts API_ROLES), kept in step by tests/test_access_policy.py.
+# tests/test_role_catalogue.py keeps all of them on this list.
 RBAC_ROLES = {
     "ADMIN": {"label": "Administrator", "level": 5},
     "MANAGER": {"label": "Responsable", "level": 4},
@@ -377,27 +427,10 @@ RBAC_ROLES = {
 }
 
 
-def require_role_decorator(required_role: str):
-    """
-    Decorator to require a SPECIFIC role.
-    Usage: @require_role_decorator("CHEF_ATELIER")
-    
-    Returns: Dependency function for FastAPI
-    """
-    def _dependency(user: dict = Depends(get_current_user)) -> dict:
-        user_role = user.get("role") if user else None
-        if user_role != required_role:
-            raise HTTPException(403, f"Accès refusé. Rôle requis: {required_role}")
-        return user
-    return _dependency
-
-
 def require_roles_decorator(allowed_roles: list):
     """
-    Decorator to require ONE OF multiple roles.
-    Usage: @require_roles_decorator(["ADMIN", "MANAGER"])
-    
-    Returns: Dependency function for FastAPI
+    Dependency that requires ONE OF the given roles (lock 2 of the access model; lock 1 is access_policy.py).
+    Usage: dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER"]))]
     """
     def _dependency(user: dict = Depends(get_current_user)) -> dict:
         user_role = user.get("role") if user else None
@@ -408,49 +441,31 @@ def require_roles_decorator(allowed_roles: list):
     return _dependency
 
 
-def require_roles_or_higher_decorator(min_role: str):
-    """
-    Decorator to require a role at a certain level or HIGHER.
-    Role hierarchy: ADMIN (5) > MANAGER (4) > Specialists (3) > OPERATOR (1)
-    
-    Usage: @require_roles_or_higher_decorator("MANAGER")  # Allows ADMIN and MANAGER
-    
-    Returns: Dependency function for FastAPI
-    """
-    def _dependency(user: dict = Depends(get_current_user)) -> dict:
-        user_role = user.get("role") if user else None
-        
-        if user_role not in RBAC_ROLES:
-            raise HTTPException(403, "Accès refusé. Rôle invalide ou non défini")
-        
-        min_level = RBAC_ROLES.get(min_role, {}).get("level", 0)
-        user_level = RBAC_ROLES.get(user_role, {}).get("level", -1)
-        
-        if user_level < min_level:
-            raise HTTPException(403, f"Accès refusé. Niveau requis: {min_role} ou supérieur")
-        return user
-    return _dependency
+OIDC_CACHE_TTL = 600           # discovery document and signing keys are reused for 10 minutes
+OIDC_STALE_TTL = 86400         # and, when the provider is down, for a day (signatures are still verified)
 
 
-def check_role_access(user_role: str, required_role: str) -> bool:
-    """
-    Helper to check if a user's role has access to a resource.
-    Returns True if user role matches or exceeds required role level.
-    """
-    if user_role not in RBAC_ROLES or required_role not in RBAC_ROLES:
-        return False
-    
-    user_level = RBAC_ROLES[user_role].get("level", 0)
-    required_level = RBAC_ROLES[required_role].get("level", 0)
-    
-    return user_level >= required_level
+def _sso_unavailable(e) -> HTTPException:
+    transient = getattr(e, "transient", True)
+    return HTTPException(503 if transient else 502,
+                         "Service SSO indisponible : réessayez dans un instant ou connectez-vous avec votre identifiant"
+                         if transient else "Réponse invalide du fournisseur SSO")
+
+
+def _oidc_json(url: str, **kw):
+    from urllib.parse import urlparse
+    from resilience import ExternalServiceError, fetch_json
+    try:
+        return fetch_json(url, name=f"oidc:{urlparse(url).hostname}", **kw)
+    except ExternalServiceError as e:
+        logger.warning("SSO: %s", e)
+        raise _sso_unavailable(e)
 
 
 def discover_oidc_configuration(issuer_url: str) -> dict:
     issuer_url = issuer_url.rstrip("/")
-    discovery_url = f"{issuer_url}/.well-known/openid-configuration"
-    with urllib.request.urlopen(discovery_url, timeout=10) as response:
-        return json.loads(response.read().decode("utf-8"))
+    return _oidc_json(f"{issuer_url}/.well-known/openid-configuration", timeout=10,
+                      cache_ttl=OIDC_CACHE_TTL, stale_ttl=OIDC_STALE_TTL)
 
 
 def exchange_oidc_code(token_endpoint: str, client_id: str, client_secret: str,
@@ -462,22 +477,18 @@ def exchange_oidc_code(token_endpoint: str, client_id: str, client_secret: str,
         "client_id": client_id,
         "client_secret": client_secret,
     }).encode("utf-8")
-    request_obj = urllib.request.Request(
-        token_endpoint,
-        data=payload,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-    with urllib.request.urlopen(request_obj, timeout=15) as response:
-        return json.loads(response.read().decode("utf-8"))
+    # The authorization code is single-use: it is only sent again when the first request never left.
+    return _oidc_json(token_endpoint, data=payload, timeout=15, repeatable=False,
+                      headers={"Content-Type": "application/x-www-form-urlencoded"})
 
 
 def verify_oidc_id_token(id_token: str, jwks_uri: str, issuer: str, client_id: str) -> dict:
     header = jwt.get_unverified_header(id_token)
-    with urllib.request.urlopen(jwks_uri, timeout=10) as response:
-        jwks = json.loads(response.read().decode("utf-8"))
-
+    jwks = _oidc_json(jwks_uri, timeout=10, cache_ttl=OIDC_CACHE_TTL, stale_ttl=OIDC_STALE_TTL)
     key_data = next((key for key in jwks.get("keys", []) if key.get("kid") == header.get("kid")), None)
+    if not key_data:    # the provider may have rotated its keys since we cached them: look once more
+        jwks = _oidc_json(jwks_uri, timeout=10, cache_ttl=OIDC_CACHE_TTL, stale_ttl=OIDC_STALE_TTL, bypass_cache=True)
+        key_data = next((key for key in jwks.get("keys", []) if key.get("kid") == header.get("kid")), None)
     if not key_data:
         raise HTTPException(401, "Clé OIDC introuvable")
 

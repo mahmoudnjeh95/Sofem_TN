@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 import { useServerList } from '../../components/data-table'
 import type { ProduitCree } from '../devis/devisApi'
 
@@ -22,7 +23,8 @@ export type CommandeDetail = Commande & {
 }
 export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'PARTIELLEMENT_LIVREE', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
 
-export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client') })
+/** The 500 most recent orders (a picker, not a report): the full list is read page by page by useCommandesPage. */
+export const useCommandes = () => useQuery({ queryKey: ['commandes'], queryFn: () => api<Commande[]>('/api/commandes-client', { params: { limit: 500 } }) })
 const COMMANDE_SORTABLE = ['numero', 'client', 'devis', 'date', 'livraison', 'ttc']
 /** One server-side page of orders (search / status / sort / paging done by the API; the status facet matches the derived statuses server-side). */
 export const useCommandesPage = () => useServerList<Commande>('commandes', '/api/commandes-client', 'commandes', { sortable: COMMANDE_SORTABLE })
@@ -40,8 +42,9 @@ export function useLaunchProduction(id: number) {
 export function useCommandeStatut(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (b: string | { statut: string; reason?: string }) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: typeof b === 'string' ? { statut: b } : b }),
+    mutationFn: (b: string | { statut: string; reason?: string }) => api(`/api/commandes-client/${id}/statut`, { method: 'PUT', body: typeof b === 'string' ? { statut: b } : b, ifMatch: shownVersion(qc, ['commandes', id]) }),
     onSuccess: () => inv(qc),
+    onError: reloadOnConflict(qc, ['commandes', id]),
   })
 }
 export function useDeleteCommande(id: number) {

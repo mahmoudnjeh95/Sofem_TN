@@ -1,3 +1,5 @@
+> **Historical document.** The level-based helpers described below (`require_roles_or_higher_decorator`, `require_role_decorator`, `check_role_access`) had no caller and were removed. The current model is in `docs/ARCHITECTURE.md` ("Roles") and `docs/ACCESS_MATRIX.md`.
+
 # SOFEM MES v6.0 — Backend RBAC Implementation Guide
 
 ## Phase 1 Status: ✅ COMPLETE

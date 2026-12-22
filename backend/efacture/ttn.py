@@ -20,11 +20,14 @@ import base64
 import re
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 from typing import List, Optional
 from xml.sax.saxutils import escape
 
 from lxml import etree
+
+from resilience import CircuitOpenError, classify_network_error, get_breaker, retry
 
 NS = "http://services.elfatoura.tradenet.com.tn/"
 PRODUCTION_URL = "http://elfatoura.tradenet.com.tn/ElfatouraServices/EfactService"
@@ -33,6 +36,23 @@ TIMEOUT_S = 40
 
 class TtnError(Exception):
     """TTN could not be reached or refused the request (message in French, shown to the user)."""
+
+
+class TtnUnavailable(TtnError):
+    """TTN did not answer usefully (down, timed out, gateway error): a problem of the SERVICE, not a refusal.
+    `maybe_sent`: the request may have reached TTN (False: it provably did not leave)."""
+
+    def __init__(self, message: str, maybe_sent: bool = True):
+        super().__init__(message)
+        self.maybe_sent = maybe_sent
+
+
+# A read-only call (consultEfact) is simply repeated. A deposit (saveEfact) is only repeated when the request
+# never left: after a time-out it may already be filed, and the sending code adopts what TTN holds instead.
+RETRY_DELAYS = (0.5, 1.5)
+BREAKER_THRESHOLD = 5          # consecutive service failures before calls fail at once
+BREAKER_RESET_S = 60           # then one probe call every minute
+_GATEWAY_ERRORS = (502, 503, 504)
 
 
 @dataclass
@@ -73,7 +93,8 @@ def _post(url: str, data: bytes) -> tuple[int, bytes]:
     except urllib.error.HTTPError as e:      # SOAP faults come back as HTTP 500 with a body
         return e.code, e.read()
     except Exception as e:  # noqa: BLE001
-        raise TtnError(f"TTN injoignable ({e.__class__.__name__}: {str(e)[:150]})")
+        raise TtnUnavailable(f"TTN injoignable ({e.__class__.__name__}: {str(e)[:150]})",
+                             maybe_sent=classify_network_error(e))
 
 
 def _local(el) -> str:
@@ -87,25 +108,40 @@ def _text(el, name: str) -> str:
     return ""
 
 
-def _call(cfg: TtnConfig, operation: str, body: str):
-    status, raw = _post(cfg.url, _envelope(cfg, operation, body))
+def _call(cfg: TtnConfig, operation: str, body: str, repeatable: bool = True):
+    """One SOAP call with a circuit breaker per TTN host and bounded retries (see RETRY_DELAYS)."""
+    envelope = _envelope(cfg, operation, body)
+    breaker = get_breaker(f"ttn:{urlparse(cfg.url).hostname}", BREAKER_THRESHOLD, BREAKER_RESET_S)
+
+    def once():
+        status, raw = _post(cfg.url, envelope)
+        try:
+            doc = etree.fromstring(raw, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+        except Exception:  # noqa: BLE001
+            text = re.sub(r"<[^>]+>", " ", raw.decode("utf-8", "replace"))
+            msg = f"Réponse de TTN illisible (HTTP {status}) : {' '.join(text.split())[:200]}"
+            raise (TtnUnavailable(msg) if status in _GATEWAY_ERRORS else TtnError(msg))
+        fault = next((e for e in doc.iter() if _local(e) == "Fault"), None)
+        if fault is not None:
+            msg = next(((e.text or "").strip() for e in fault.iter() if _local(e) in ("faultstring", "Text") and (e.text or "").strip()), "")
+            raise TtnError("TTN a refusé la demande : " + (msg or "erreur SOAP"))   # TTN answered: it is up
+        if status >= 400:
+            msg = f"Erreur HTTP {status} de TTN"
+            raise (TtnUnavailable(msg) if status in _GATEWAY_ERRORS else TtnError(msg))
+        return doc
+
     try:
-        doc = etree.fromstring(raw, parser=etree.XMLParser(resolve_entities=False, no_network=True))
-    except Exception:  # noqa: BLE001
-        text = re.sub(r"<[^>]+>", " ", raw.decode("utf-8", "replace"))
-        raise TtnError(f"Réponse de TTN illisible (HTTP {status}) : {' '.join(text.split())[:200]}")
-    fault = next((e for e in doc.iter() if _local(e) == "Fault"), None)
-    if fault is not None:
-        msg = next(((e.text or "").strip() for e in fault.iter() if _local(e) in ("faultstring", "Text") and (e.text or "").strip()), "")
-        raise TtnError("TTN a refusé la demande : " + (msg or "erreur SOAP"))
-    if status >= 400:
-        raise TtnError(f"Erreur HTTP {status} de TTN")
-    return doc
+        return retry(lambda: breaker.call(once, counts_as_failure=lambda e: isinstance(e, TtnUnavailable)),
+                     delays=RETRY_DELAYS,
+                     should_retry=lambda e: isinstance(e, TtnUnavailable) and (repeatable or not e.maybe_sent))
+    except CircuitOpenError as e:
+        raise TtnUnavailable(f"TTN indisponible : trop d'échecs récents, nouvel essai possible dans {e.retry_after} s",
+                             maybe_sent=False)
 
 
 def save_efact(cfg: TtnConfig, signed_xml: bytes) -> str:
     """Send one signed TEIF file. Returns TTN's answer text (often an id or a message)."""
-    doc = _call(cfg, "saveEfact", f"<documentEfact>{base64.b64encode(signed_xml).decode()}</documentEfact>")
+    doc = _call(cfg, "saveEfact", f"<documentEfact>{base64.b64encode(signed_xml).decode()}</documentEfact>", repeatable=False)
     resp = next((e for e in doc.iter() if _local(e) == "saveEfactResponse"), None)
     if resp is None:
         return ""

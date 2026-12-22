@@ -6,13 +6,16 @@ Fixes:
 """
 
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, transaction
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import DACreate, DAUpdate, CancelRequest
+from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
 import io
@@ -21,6 +24,7 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 from routes.of.of_completed import get_of_completed
+from safe import swallow
 
 logger = logging.getLogger("sofem-achats")
 
@@ -128,6 +132,12 @@ def _da_amount(db, da_id):
     return float((r or {}).get("montant") or 0)
 
 
+# Who may approve a request above the da_approval_threshold. The code used to say ("ADMIN", "DIRECTION"), but there is
+# no DIRECTION role: only ADMIN ever passed. Kept as it behaved, now explicit. If managers should approve above the
+# threshold too, add "MANAGER" here (a business decision, not a typo fix).
+THRESHOLD_APPROVER_ROLES = ("ADMIN",)
+
+
 def check_da_approver(settings, user):
     """Setting da_approve_role: ADMIN = admins only; MANAGER = managers and admins; empty = role rules only."""
     need = str(settings.get("da_approve_role") or "").strip().upper()
@@ -168,8 +178,9 @@ def auto_approve_small_da(db, da_id, user=None, settings=None):
 # ── LIST ──────────────────────────────────────────────────
 
 @router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
-def list_da(db=Depends(get_db)):
-    das = serialize(q(db, """
+def list_da(response: Response = None, limit: Optional[int] = limit_param(), offset: int = offset_param(),
+            db=Depends(get_db)):
+    das = serialize(paged_query(db, """
         SELECT da.*, da.numero AS da_numero, m.nom materiau_nom,
                o.numero of_numero,
                (d.prenom||' '||d.nom) demandeur_nom,
@@ -188,8 +199,8 @@ def list_da(db=Depends(get_db)):
             ORDER BY mf.id ASC
             LIMIT 1
         ) sup ON TRUE
-        ORDER BY da.created_at DESC
-    """))
+        ORDER BY da.created_at DESC, da.id DESC
+    """, [], limit, offset, response))
 
     if isinstance(das, dict):
         das = [das]
@@ -278,7 +289,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
             if threshold > 0:
                 montant = _da_amount(db, da_id)
                 user_role_val = user.get("role", "")
-                if montant > threshold and user_role_val not in ("ADMIN", "DIRECTION"):
+                if montant > threshold and user_role_val not in THRESHOLD_APPROVER_ROLES:
                     raise HTTPException(403, {
                         "ok": False, "code": "THRESHOLD_EXCEEDED",
                         "error": f"Montant ({montant:.0f} TND) dépasse le seuil d'approbation ({threshold:.0f} TND) — validation DIRECTION requise",
@@ -287,7 +298,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         except HTTPException:
             raise
         except Exception:
-            pass  # Threshold check is advisory; don't block on config errors
+            swallow()  # Threshold check is advisory; don't block on config errors
 
         existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
         if existing:

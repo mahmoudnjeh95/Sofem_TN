@@ -1,12 +1,15 @@
 """SOFEM MES v6.0 — Bons de Réception"""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, transaction, atomic
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import BRCreate, BRConfirm
+from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_with_data
 from datetime import datetime
 import io
@@ -43,60 +46,56 @@ def _run_br_migrations(conn):
     return None
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
-def list_br(db=Depends(get_db)):
-    _run_br_migrations(db)
-    brs = serialize(q(db, """
+_BR_SELECT = """
         SELECT br.*, br.numero AS br_numero, bc.numero AS bc_numero, bc.fournisseur
         FROM bons_reception br
         JOIN bons_commande bc ON br.bc_id = bc.id
-        ORDER BY br.created_at DESC
-    """))
-    # Normalize brs to always be a list
-    if brs is None:
-        return []
-    elif isinstance(brs, dict):
-        brs = [brs]
-    elif not isinstance(brs, list):
-        return []
-    
-    for br in brs:
-        lignes = serialize(q(db, """
+"""
+
+
+def _with_lignes(db, brs):
+    """Attach each BR's lines (and its received amount) using ONE query for all of them (was one query per BR)."""
+    brs = [b for b in (serialize(brs) or []) if isinstance(b, dict)]
+    by_br = {b["id"]: [] for b in brs}
+    if brs:
+        for l in serialize(q(db, """
             SELECT brl.*, bcl.description, bcl.unite, bcl.materiau_id,
                    m.nom materiau_nom,
                    COALESCE(m.prix_wac, m.prix_unitaire, 0) AS prix_wac
             FROM br_lignes brl
             JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
             LEFT JOIN materiaux m ON bcl.materiau_id = m.id
-            WHERE brl.br_id = %s
-        """, (br["id"],)))
-        logger.info(f"[GET BR] BR id={br['id']}, numero={br.get('numero')}: fetched {len(lignes) if lignes else 0} lignes")
-        
-        # Normalize lignes to always be a list of dicts
-        if lignes is None:
-            br["lignes"] = []
-        elif isinstance(lignes, dict):
-            br["lignes"] = [lignes]
-            logger.info(f"[GET BR] BR {br['id']}: ligne detail: quantite_commandee={lignes.get('quantite_commandee')}, quantite_recue={lignes.get('quantite_recue')}")
-        elif isinstance(lignes, list):
-            # Filter out non-dict items (in case serialize returned strings)
-            br["lignes"] = [l for l in lignes if isinstance(l, dict)]
-            for i, l in enumerate(br["lignes"]):
-                logger.info(f"[GET BR] BR {br['id']} ligne {i}: quantite_commandee={l.get('quantite_commandee')}, quantite_recue={l.get('quantite_recue')}")
-        else:
-            # Fallback: if lignes is anything else (string, etc), treat as empty
-            br["lignes"] = []
-        # Safely calculate montant with defaults
+            WHERE brl.br_id = ANY(%s)
+            ORDER BY brl.br_id, brl.id
+        """, (list(by_br),))) or []:
+            if isinstance(l, dict):
+                by_br[l["br_id"]].append(l)
+    for br in brs:
+        br["lignes"] = by_br[br["id"]]
         try:
-            montant_ht = sum(
+            br["montant_ht"] = round(sum(
                 float(l.get("quantite_recue") or 0) * float(l.get("prix_unitaire_snapshot") or l.get("prix_unitaire") or 0)
-                for l in br.get("lignes", [])
-                if isinstance(l, dict)  # Double-check items are dicts
-            )
-            br["montant_ht"] = round(montant_ht, 3)
-        except (ValueError, TypeError, AttributeError):
+                for l in br["lignes"]), 3)
+        except (ValueError, TypeError):
             br["montant_ht"] = 0
     return brs
+
+
+@router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
+def list_br(response: Response = None, limit: Optional[int] = limit_param(), offset: int = offset_param(),
+            db=Depends(get_db)):
+    _run_br_migrations(db)
+    return _with_lignes(db, paged_query(db, _BR_SELECT + " ORDER BY br.created_at DESC, br.id DESC", [], limit, offset, response))
+
+
+@router.get("/{br_id}", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
+def get_br(br_id: int, db=Depends(get_db)):
+    """One reception with its lines (the list screen used to download every BR to show one)."""
+    _run_br_migrations(db)
+    rows = _with_lignes(db, q(db, _BR_SELECT + " WHERE br.id = %s", (br_id,)))
+    if not rows:
+        raise HTTPException(404, "BR introuvable")
+    return rows[0]
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])

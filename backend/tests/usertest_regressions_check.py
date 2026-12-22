@@ -752,12 +752,14 @@ def hr_section(X):
     check("N1 matricules differing only by case are refused", r.status_code == 201 and r2.status_code == 409,
           f"{r.status_code} {r2.status_code}")
 
-    # B6 MFA on/off is logged
+    # B6 MFA changes are logged. An admin can no longer switch MFA on for someone (the user enrols themselves, tests/test_mfa.py
+    # covers that and its log entry); the admin reset is still logged, and the old admin "setup" route is gone.
     _, uid = user("ut_mfa", "SUPERVISOR")
-    A.post(f"/api/auth/users/{uid}/mfa/setup")
+    r_old = A.post(f"/api/auth/users/{uid}/mfa/setup")
+    check("B6 the admin 'create someone's MFA secret' route is gone", r_old.status_code in (404, 405), r_old.status_code)
     A.post(f"/api/auth/users/{uid}/mfa/disable")
     n = db_one("select count(*) from audit_log where entity_type='USER' and entity_id=%s and changes_summary like 'MFA%%'", (uid,))
-    check("B6 enabling and disabling MFA are both in the activity log", n == 2, n)
+    check("B6 an admin MFA reset is in the activity log", n == 1, n)
 
     # B9 an operator with an Arabic name gets a Latin login
     op = js(A.post("/api/operateurs", {"nom": "بن عمار", "prenom": "هشام", "specialite": "Soudeur"})).get("id")

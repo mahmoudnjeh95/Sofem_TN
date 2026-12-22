@@ -66,7 +66,8 @@ def test_successful_login_does_not_reset_ip_counter():
 
 
 PUBLIC = {("POST", "/login"), ("POST", "/password/setup"), ("GET", "/sso/config"), ("GET", "/sso/login"),
-          ("GET", "/sso/callback"), ("GET", "/roles")}
+          ("GET", "/sso/callback"), ("GET", "/roles"),
+          ("POST", "/setup/start"), ("POST", "/setup/finish"), ("POST", "/logout")}       # mfa_routes.py: a signed single-use setup token instead of a session
 
 
 def test_every_api_route_requires_auth():
@@ -85,7 +86,7 @@ def test_every_api_route_requires_auth():
             if re.search(r"get_current_user|require_|get_pdf_user|current_user|authz|_DEPS", blob):
                 continue
             key = (m.group(1).upper(), m.group(2))
-            if os.path.basename(f) == "auth_routes.py" and key in PUBLIC:
+            if os.path.basename(f) in ("auth_routes.py", "mfa_routes.py") and key in PUBLIC:
                 continue
             offenders.append((os.path.basename(f), *key))
     assert not offenders, f"Unauthenticated endpoints: {offenders}"

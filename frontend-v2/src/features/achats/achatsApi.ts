@@ -1,6 +1,7 @@
 import type { HistoryEvent } from '../../components/HistoryTimeline'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 
 export type BCLigne = { id?: number; materiau_id: number | null; materiau_nom?: string | null; description: string; quantite: number; unite?: string | null }
 export type BC = { id: number; numero: string; fournisseur: string; statut: string; date_commande?: string | null; date_livraison_prevue?: string | null; da_numero?: string | null; notes?: string | null; lignes?: BCLigne[] }
@@ -17,7 +18,7 @@ export function useCreateBC() {
 /** The server reads the new status from the query string (PUT /{id}/statut?statut=ENVOYE). */
 export function useBCStatut(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (statut: string) => api(`/api/achats/bc/${id}/statut`, { method: 'PUT', params: { statut } }), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: (statut: string) => api(`/api/achats/bc/${id}/statut`, { method: 'PUT', params: { statut }, ifMatch: shownVersion(qc, ['bc', id]) }), onSuccess: () => refresh(qc), onError: reloadOnConflict(qc, ['bc', id]) })
 }
 export function useCancelBC(id: number) {
   const qc = useQueryClient()
@@ -28,6 +29,8 @@ export type BRLigne = { id: number; bc_ligne_id: number; description: string; un
 export type BR = { id: number; numero: string; bc_id: number; bc_numero?: string; fournisseur?: string; statut: string; date_reception?: string | null; posted_to_stock?: boolean; montant_ht?: number | null; lignes: BRLigne[] }
 export type BRConfirmBody = { quantite_recue: number; prix_unitaire: number; notes: string | null; lignes: { br_ligne_id: number; quantite_recue: number; prix_unitaire: number; lot_numero?: string; date_expiration?: string }[] }
 export const useBRList = () => useQuery({ queryKey: ['br'], queryFn: () => api<BR[]>('/api/achats/br') })
+/** One reception with its lines (the detail screen no longer downloads every BR to show one). */
+export const useBR = (id: number) => useQuery({ queryKey: ['br', id], queryFn: () => api<BR>(`/api/achats/br/${id}`), enabled: Number.isFinite(id) })
 export function useConfirmBR(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: BRConfirmBody) => api(`/api/achats/br/${id}/confirmer`, { method: 'PUT', body: b }), onSuccess: () => refresh(qc) })

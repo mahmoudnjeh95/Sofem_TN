@@ -29,6 +29,7 @@ from safe_files import validate_upload, safe_file_response, clean_filename
 from routes.settings import get_all_settings
 from routes.creances_ext import next_numero
 from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
+from safe import swallow_audit
 
 logger = logging.getLogger("sofem-charges")
 router = APIRouter(prefix="/api/charges", tags=["charges"])
@@ -46,7 +47,7 @@ def _audit(db, user, request, action, cid, numero, summary):
                      user_id=user.get("id"), user_nom=_user_nom(user), user_role=user.get("role"),
                      ip_address=request.client.host if request and request.client else None, changes_summary=summary)
     except Exception:
-        pass
+        swallow_audit()
 
 
 def _check(db, d, quoi):

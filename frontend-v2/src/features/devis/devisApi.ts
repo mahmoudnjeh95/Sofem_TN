@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { reloadOnConflict, shownVersion } from '../../lib/version'
 import { useServerList } from '../../components/data-table'
 
 export type DevisLigne = {
@@ -23,6 +24,8 @@ export type Devis = {
   montant_tva: number; timbre: number; montant_ttc: number; statut: string; notes?: string | null; lignes?: DevisLigne[]
   /** Sales order created from this quote, if any. */
   commande_id?: number | null; commande_numero?: string | null
+  /** Raised by the server on every save: sent back with an edit so a concurrent change is detected. */
+  version?: number
 }
 export type DevisStatut = 'BROUILLON' | 'ENVOYE' | 'ACCEPTE' | 'REFUSE' | 'EXPIRE' | 'CONVERTI'
 export const DEVIS_STATUTS: DevisStatut[] = ['BROUILLON', 'ENVOYE', 'ACCEPTE', 'REFUSE', 'EXPIRE', 'CONVERTI']
@@ -46,18 +49,20 @@ export function useCreateDevis() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
   })
 }
-export function useUpdateDevis(id: number) {
+/** `version`: the one the form was loaded with (pinned by the form, never re-read from the cache). */
+export function useUpdateDevis(id: number, version?: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: DevisPayload) => api<{ id: number; numero: string }>(`/api/devis/${id}`, { method: 'PUT', body }),
+    mutationFn: (body: DevisPayload) => api<{ id: number; numero: string }>(`/api/devis/${id}`, { method: 'PUT', body, ifMatch: version }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
   })
 }
 export function useDevisStatut(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (statut: DevisStatut) => api(`/api/devis/${id}/statut`, { method: 'PUT', body: { statut } }),
+    mutationFn: (statut: DevisStatut) => api(`/api/devis/${id}/statut`, { method: 'PUT', body: { statut }, ifMatch: shownVersion(qc, ['devis', id]) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
+    onError: reloadOnConflict(qc, ['devis', id]),
   })
 }
 export function useConvertDevis(id: number) {
@@ -101,7 +106,8 @@ export function useConvertDevisRow() {
 export function useDevisStatutRow() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, statut }: { id: number; statut: DevisStatut }) => api(`/api/devis/${id}/statut`, { method: 'PUT', body: { statut } }),
+    // `version`: the one in the list row the user selected (undefined = no check)
+    mutationFn: ({ id, statut, version }: { id: number; statut: DevisStatut; version?: number }) => api(`/api/devis/${id}/statut`, { method: 'PUT', body: { statut }, ifMatch: version }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
   })
 }

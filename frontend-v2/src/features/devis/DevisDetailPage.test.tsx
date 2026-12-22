@@ -190,3 +190,20 @@ test('a failed status change shows the server message', async () => {
   await u.click(await screen.findByRole('button', { name: 'Marquer comme envoyé' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Statut invalide')
 })
+
+test('a status change sends the version on screen; if someone else saved first the page reloads and says so', async () => {
+  const u = userEvent.setup()
+  let doc = mk('BROUILLON', { version: 3 })
+  const calls = mockApi({
+    'GET /api/devis/3': () => doc,
+    'PUT /api/devis/3/statut': () => new Response(JSON.stringify({ ok: false, code: 'HTTP_409', error: { code: 'VERSION_CONFLICT', error: 'Ce document a été modifié par quelqu\u2019un d\u2019autre depuis que vous l\u2019avez ouvert' } }),
+      { status: 409, headers: { 'content-type': 'application/json' } }),
+  })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Marquer comme envoyé' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')!.headers['If-Match']).toBe('"3"')
+  expect(await screen.findByRole('alert')).toHaveTextContent('modifié par quelqu\u2019un d\u2019autre')
+  doc = mk('ENVOYE', { version: 4 })                                               // what the other person saved
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/devis/3').length).toBeGreaterThan(1))
+})

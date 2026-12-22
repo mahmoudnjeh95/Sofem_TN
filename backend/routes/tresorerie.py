@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic, transaction
 from auth import require_roles_decorator, get_current_user, require_manager_or_admin
+from safe import swallow, swallow_audit
 
 # Treasury page (nav.ts): finance. Mail / scan configuration stays with management.
 TREASURY_ROLES = ["ADMIN", "MANAGER", "FINANCE"]
@@ -114,7 +115,7 @@ def _audit_tresorerie(db, user, action, numero, summary):
                      user_nom=f"{(user or {}).get('prenom','')} {(user or {}).get('nom','')}".strip(),
                      user_role=(user or {}).get("role"), changes_summary=summary)
     except Exception:
-        pass
+        swallow_audit()
 
 
 def _sync_encaissement_status(db, encaissement_id, instrument_statut):
@@ -591,7 +592,7 @@ def _send_tresorerie_notif(db, doc_type: str, doc: dict, new_statut: str, user: 
             if isinstance(extras, list):
                 recipients.extend(extras)
         except Exception:
-            pass
+            swallow()
         if not recipients:
             return
 
@@ -611,12 +612,14 @@ def _send_tresorerie_notif(db, doc_type: str, doc: dict, new_statut: str, user: 
             f"— SOFEM MES Trésorerie"
         )
 
-        from utils.email_utils import send_document_email
+        from utils.email_utils import enqueue_email
         for to in recipients:
             try:
-                send_document_email(to=to, subject=subject, body=body, from_name="SOFEM Trésorerie")
+                # Queued, not sent here: the status change must not wait for (or fail on) the mail server.
+                enqueue_email(db, to=to, subject=subject, body=body, from_name="SOFEM Trésorerie",
+                              user_id=(user or {}).get("id"))
             except Exception as e:
-                logger.warning(f"Could not send notif to {to}: {e}")
+                logger.warning(f"Could not queue notif to {to}: {e}")
     except Exception as e:
         logger.warning(f"_send_tresorerie_notif failed: {e}")
 

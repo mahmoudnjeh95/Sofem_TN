@@ -104,3 +104,19 @@ test('bulk: ticked drafts are marked as sent, other statuses are left alone', as
   expect(screen.queryByRole('toolbar')).toBeNull()   // selection cleared
   expect(screen.getByTestId('loc').textContent).toBe('/sales/quotes')   // ticking never opened a row
 })
+
+test('bulk: each ticked draft is sent with the version of its row, so a concurrent change is reported, not overwritten', async () => {
+  const u = userEvent.setup()
+  const rows = [{ ...DEVIS[0], id: 1, statut: 'BROUILLON', version: 4 }, { ...DEVIS[0], id: 3, numero: 'DEV-0003', statut: 'BROUILLON', version: 9 }]
+  const calls = mockApi({ 'GET /api/devis': rows, 'PUT /api/devis/1/statut': {}, 'PUT /api/devis/3/statut': {} })
+  mount()
+  await screen.findByText('DEV-0001')
+  await u.click(screen.getByRole('checkbox', { name: 'Sélectionner DEV-0001' }))
+  await u.click(screen.getByRole('checkbox', { name: 'Sélectionner DEV-0003' }))
+  await u.click(screen.getByRole('button', { name: /Marquer comme envoyés/ }))
+  await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Marquer 2 devis' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2))
+  const put = (id: number) => calls.find((c) => c.method === 'PUT' && c.path === `/api/devis/${id}/statut`)!
+  expect(put(1).headers['If-Match']).toBe('"4"')
+  expect(put(3).headers['If-Match']).toBe('"9"')
+})

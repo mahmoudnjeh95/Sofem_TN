@@ -2,21 +2,23 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, KeyRound, Loader2, LockKeyhole, ShieldCheck, User } from 'lucide-react'
 import { useT } from '../i18n'
-import { ApiError } from '../lib/api'
+import { ApiError, mfaSetupFinish, type Session } from '../lib/api'
 import { inputCls } from '../components/Field'
 import { InstallApp } from '../components/InstallApp'
 import { IndustrialBackdrop, Gear } from '../components/brand/Gear'
 import { passwordOk } from '../lib/password'
 import { LangSwitch, PasswordInput, PasswordRules } from './PasswordFields'
 import { useAuth } from './authContext'
+import { MfaEnroll } from './MfaEnroll'
+import { mfaSetupStart } from './mfaApi'
 
-type Step = 'credentials' | 'mfa' | 'setup'
+type Step = 'credentials' | 'mfa' | 'setup' | 'mfaSetup'
 
 const logoSrc = `${import.meta.env.BASE_URL}sofem-logo.png`
 
 export function LoginPage() {
   const { t } = useT()
-  const { signIn, completePasswordSetup } = useAuth()
+  const { signIn, completePasswordSetup, adoptSession } = useAuth()
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>('credentials')
   const [username, setUsername] = useState(() => localStorage.getItem('sofem-last-username') ?? '')
@@ -24,6 +26,8 @@ export function LoginPage() {
   const [remember, setRemember] = useState(() => !!localStorage.getItem('sofem-last-username'))
   const [mfa, setMfa] = useState('')
   const [setupToken, setSetupToken] = useState('')
+  const [mfaSetupToken, setMfaSetupToken] = useState('')
+  const enrolled = useRef<Session | null>(null)         // the session of a finished enrolment, started once the backup codes were kept
   const [error, setError] = useState('')
   const [shakeKey, setShakeKey] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -61,6 +65,7 @@ export function LoginPage() {
       const err = x as ApiError
       if (err.mfaRequired && step !== 'mfa') { setStep('mfa'); setError('') }
       else if (err.setupToken) { setSetupToken(err.setupToken); setStep('setup'); setError('') }
+      else if (err.mfaSetupToken) { setMfaSetupToken(err.mfaSetupToken); setStep('mfaSetup'); setError('') }
       else {
         if (step === 'mfa') setMfa('')
         else setPassword('')
@@ -128,7 +133,20 @@ export function LoginPage() {
           </div>
 
           <div key={step} className="anim-fade-up">
-            {step === 'setup' ? (
+            {step === 'mfaSetup' ? (
+              <div className="space-y-5">
+                <header>
+                  <div className="mb-4 grid size-11 place-items-center rounded-xl bg-accent-bg text-accent"><ShieldCheck size={22} /></div>
+                  <h1 className="text-2xl font-semibold tracking-tight">{t('login.mfaSetupTitle')}</h1>
+                  <p className="mt-1 text-muted">{t('login.mfaSetupSubtitle')}</p>
+                </header>
+                <MfaEnroll
+                  start={() => mfaSetupStart(mfaSetupToken).catch((x: ApiError) => { if (x.status === 401) { setStep('credentials'); setPassword(''); setMfaSetupToken(''); fail(x.message) } throw x })}
+                  confirm={async (code) => { const r = await mfaSetupFinish(mfaSetupToken, code); enrolled.current = r.session; return r.backupCodes }}
+                  onDone={() => { if (enrolled.current) { adoptSession(enrolled.current); enrolled.current = null; finish() } }}
+                  onCancel={() => { setStep('credentials'); setPassword(''); setMfaSetupToken(''); setError('') }} />
+              </div>
+            ) : step === 'setup' ? (
               <PasswordSetupForm username={username} busy={busy} error={error} shakeKey={shakeKey} onSubmit={submitSetup}
                 onCancel={() => { setStep('credentials'); setPassword(''); setSetupToken(''); setError('') }} />
             ) : (

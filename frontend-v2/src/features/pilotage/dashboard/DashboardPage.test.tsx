@@ -120,6 +120,14 @@ describe('the to-do list per role, when some counts are refused (403)', () => {
     for (const re of hidden) expect(within(todo).queryByRole('link', { name: re })).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+  test('the expiring-quotes line asks for the sent quotes only, soonest expiry first, one bounded page', async () => {
+    const calls = mockApi({ ...base, ...counts })
+    setup('ADMIN')
+    await within(await screen.findByRole('region', { name: 'À faire' })).findByRole('link', { name: /Devis expirant/ })
+    const q = calls.find((c) => c.path === '/api/devis')!
+    const p = new URL(q.url, 'http://x').searchParams
+    expect(Object.fromEntries(p)).toEqual({ statut: 'ENVOYE', sort: 'validite', dir: 'asc', limit: '200' })   // never the whole table
+  })
   test('an operator sees none of the office lines', async () => {
     mockApi({ ...base, ...counts })
     setup('OPERATOR')

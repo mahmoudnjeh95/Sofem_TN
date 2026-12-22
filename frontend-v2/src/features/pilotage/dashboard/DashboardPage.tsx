@@ -91,7 +91,8 @@ function TodoCard({ role, today }: { role: string; today: string }) {
   const { t } = useT()
   const c = useBadgeCounts(role)
   const canSales = SALES.includes(role)
-  const quotes = useQuery({ queryKey: ['devis'], queryFn: () => api<Devis[]>('/api/devis'), enabled: canSales, retry: false })
+  // Only the sent quotes, soonest expiry first: the ones expiring this week are always at the top of the first rows.
+  const quotes = useQuery({ queryKey: ['devis', 'expiring'], queryFn: () => api<Devis[]>('/api/devis', { params: { statut: 'ENVOYE', sort: 'validite', dir: 'asc', limit: 200 } }), enabled: canSales, retry: false })
   const in7 = addDays(today, 7)
   const expiring = (quotes.data ?? []).filter((d) => d.statut === 'ENVOYE' && d.date_validite && d.date_validite.slice(0, 10) >= today && d.date_validite.slice(0, 10) <= in7).length
   const pages = new Set(visibleGroups(role).flatMap((g) => g.items.flatMap((e) => [e.id, ...(e.tabs ?? []).map((x) => x.id)])))

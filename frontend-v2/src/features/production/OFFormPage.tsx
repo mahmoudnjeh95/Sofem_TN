@@ -25,7 +25,7 @@ type Char = { id: number; code: string; label: string; required: boolean; values
 type OpRow = { name: string; machine: number | null; op: number | null; ordre?: number }
 type BomRow = { materiau_id: number | null; qty: string; per: number | null; manual: boolean }
 type Initial = { produit: number | null; qty: string; prio: string; client: number | null; chef: number | null; plan: string; atelier: string; due: string; notes: string; subName: string; subOp: string; subCost: string; ops: OpRow[]; bom: BomRow[] }
-type OFFull = { id: number; statut: string; produit_id: number; quantite: number; priorite?: string; client_id?: number | null; chef_projet_id?: number | null; plan_numero?: string | null; atelier?: string | null; date_echeance?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_op?: string | null; sous_traitant_cout?: number; bom: { materiau_id: number; quantite_requise: number }[] }
+type OFFull = { id: number; version?: number; statut: string; produit_id: number; quantite: number; priorite?: string; client_id?: number | null; chef_projet_id?: number | null; plan_numero?: string | null; atelier?: string | null; date_echeance?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_op?: string | null; sous_traitant_cout?: number; bom: { materiau_id: number; quantite_requise: number }[] }
 const PRIORITIES = ['BASSE', 'NORMAL', 'HAUTE', 'URGENT']
 const card = 'rounded-xl border border-line bg-surface p-5'
 const round = (n: number) => String(Math.round(n * 1e6) / 1e6)
@@ -49,13 +49,14 @@ export function OFFormPage() {
     ops: (ops.data ?? []).map((x) => ({ name: x.operation_nom ?? x.nom ?? '', machine: x.machine_id ?? null, op: x.operateurs?.[0]?.id ?? null, ordre: x.ordre })),
     bom: o.bom.map((b) => ({ materiau_id: b.materiau_id, qty: String(b.quantite_requise), per: o.quantite > 0 ? Number(b.quantite_requise) / o.quantite : null, manual: false })),
   } : { produit: null, qty: '1', prio: 'NORMAL', client: null, chef: null, plan: '', atelier: '', due: addDays(isoToday(), 14), notes: '', subName: '', subOp: '', subCost: '', ops: [{ name: '', machine: null, op: null }], bom: [] }
-  return <Form key={id ?? 'new'} id={id ? Number(id) : null} initial={initial} prods={prods.data ?? []} onDone={(newId) => nav(`/production/work-orders/${newId}`)} onBack={() => nav(id ? `/production/work-orders/${id}` : '/production/work-orders')} />
+  return <Form key={id ?? 'new'} id={id ? Number(id) : null} version={o?.version} initial={initial} prods={prods.data ?? []} onDone={(newId) => nav(`/production/work-orders/${newId}`)} onBack={() => nav(id ? `/production/work-orders/${id}` : '/production/work-orders')} />
 }
 
-function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initial: Initial; prods: Prod[]; onDone: (id: number) => void; onBack: () => void }) {
+function Form({ id, version: loadedVersion, initial, prods, onDone, onBack }: { id: number | null; version?: number; initial: Initial; prods: Prod[]; onDone: (id: number) => void; onBack: () => void }) {
   const { t } = useT()
   const qc = useQueryClient()
   const edit = id !== null
+  const [version] = useState(loadedVersion)   // pinned when the form opens: a refresh must not hide a concurrent save
   const [f, setF] = useState(initial)
   const [dueTouched] = useState(true)
   void dueTouched
@@ -126,7 +127,7 @@ function Form({ id, initial, prods, onDone, onBack }: { id: number | null; initi
       // Create takes TOTAL material quantities; the full update multiplies per-unit quantities by the order quantity.
       body.bom_overrides = f.bom.flatMap((b) => { const v = parseNumber(b.qty); return b.materiau_id !== null && v !== undefined && v > 0 ? [{ materiau_id: b.materiau_id, quantite_requise: edit ? Math.round((v / (q || 1)) * 1e6) / 1e6 : v }] : [] })
       if (!edit && Object.keys(sel).length) body.selections = sel
-      return edit ? api<{ id?: number }>(`/api/of/${id}/full`, { method: 'PUT', body }) : api<{ id: number }>('/api/of', { method: 'POST', body })
+      return edit ? api<{ id?: number }>(`/api/of/${id}/full`, { method: 'PUT', body, ifMatch: version }) : api<{ id: number }>('/api/of', { method: 'POST', body })
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['of'] }) },
   })

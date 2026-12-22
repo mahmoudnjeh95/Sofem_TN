@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
-import { BR, BR_LIST } from './brFixtures'
+import { BR_LIST } from './brFixtures'
 import { BRDetailPage } from './BRDetailPage'
 
 const mount = (id = 30) => renderWithProviders(<Routes><Route path="/purchasing/receipts/:id" element={<BRDetailPage />} /><Route path="*" element={<p>ailleurs</p>} /></Routes>, `/purchasing/receipts/${id}`)
@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 const row = (i: number) => screen.getAllByRole('row')[i]
 
 test('a pending receipt shows its lines prefilled: quantity = ordered, price = average cost (auto)', async () => {
-  mockApi({ 'GET /api/achats/br': BR_LIST })
+  mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30) })
   mount()
   expect(await screen.findByRole('heading', { name: /BR-0030/ })).toBeInTheDocument()
   expect(within(row(1)).getByLabelText('Quantité reçue')).toHaveValue('20')
@@ -21,7 +21,7 @@ test('a pending receipt shows its lines prefilled: quantity = ordered, price = a
 })
 test('confirming sends per-line quantities, prices, lots and expiries', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/achats/br': BR_LIST, 'PUT /api/achats/br/30/confirmer': { ok: true } })
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30), 'PUT /api/achats/br/30/confirmer': { ok: true } })
   mount()
   await screen.findByRole('heading', { name: /BR-0030/ })
   await u.type(within(row(1)).getByLabelText('Lot'), 'L-2026-11')
@@ -39,7 +39,7 @@ test('confirming sends per-line quantities, prices, lots and expiries', async ()
 })
 test('receiving less than ordered announces the remainder receipt', async () => {
   const u = userEvent.setup()
-  mockApi({ 'GET /api/achats/br': BR_LIST, 'PUT /api/achats/br/30/confirmer': { ok: true } })
+  mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30), 'PUT /api/achats/br/30/confirmer': { ok: true } })
   mount()
   await screen.findByRole('heading', { name: /BR-0030/ })
   const q = within(row(1)).getByLabelText('Quantité reçue')
@@ -51,7 +51,7 @@ test('receiving less than ordered announces the remainder receipt', async () => 
 })
 test('a line received with no price is refused and named', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/achats/br': BR_LIST })
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30) })
   mount()
   await screen.findByRole('heading', { name: /BR-0030/ })
   await u.click(screen.getByRole('button', { name: 'Confirmer la réception' }))
@@ -60,7 +60,7 @@ test('a line received with no price is refused and named', async () => {
 })
 test('at least one quantity is required and a bad expiry date is refused', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/achats/br': BR_LIST })
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30) })
   mount()
   await screen.findByRole('heading', { name: /BR-0030/ })
   await u.type(within(row(1)).getByLabelText('Expiration'), '31/12/2027')
@@ -74,7 +74,7 @@ test('at least one quantity is required and a bad expiry date is refused', async
 })
 test('a server refusal is shown', async () => {
   const u = userEvent.setup()
-  mockApi({ 'GET /api/achats/br': BR_LIST, 'PUT /api/achats/br/30/confirmer': () => fail(409, 'BR deja poste au stock') })
+  mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30), 'PUT /api/achats/br/30/confirmer': () => fail(409, 'BR deja poste au stock') })
   mount()
   await screen.findByRole('heading', { name: /BR-0030/ })
   await u.type(within(row(2)).getByLabelText('Prix unitaire'), '10')
@@ -82,7 +82,7 @@ test('a server refusal is shown', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('deja poste')
 })
 test('a posted receipt is read-only', async () => {
-  mockApi({ 'GET /api/achats/br': BR_LIST })
+  mockApi({ 'GET /api/achats/br/31': BR_LIST.find((b) => b.id === 31) })
   mount(31)
   expect(await screen.findByRole('heading', { name: /BR-0031/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Confirmer la réception' })).toBeNull()
@@ -90,7 +90,7 @@ test('a posted receipt is read-only', async () => {
 })
 test('a pending receipt can be cancelled only with a reason', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ 'GET /api/achats/br': BR_LIST, 'PUT /api/achats/br/30/cancel': { ok: true } })
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30), 'PUT /api/achats/br/30/cancel': { ok: true } })
   mount()
   await u.click(await screen.findByRole('button', { name: 'Annuler le bon de réception' }))
   await u.click(screen.getByRole('button', { name: 'Confirmer l’annulation' }))
@@ -100,8 +100,15 @@ test('a pending receipt can be cancelled only with a reason', async () => {
   await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ reason: 'erreur' }))
 })
 test('an unknown receipt says so with a way back', async () => {
-  mockApi({ 'GET /api/achats/br': [BR] })
+  mockApi({ 'GET /api/achats/br/99': () => fail(404, 'BR introuvable') })
   mount(99)
   expect(await screen.findByText('Bon de réception introuvable')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Retour aux bons de réception' })).toHaveAttribute('href', '/purchasing/receipts')
+})
+
+test('the screen reads only the receipt it shows, never the whole list', async () => {
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30) })
+  mount()
+  expect(await screen.findByRole('heading', { name: /BR-0030/ })).toBeInTheDocument()
+  expect(calls.filter((c) => c.method === 'GET').map((c) => c.path)).toEqual(['/api/achats/br/30'])
 })

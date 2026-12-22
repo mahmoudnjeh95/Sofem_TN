@@ -31,6 +31,7 @@ from pydantic import BaseModel
 from auth import get_current_user, require_roles_decorator
 from database import get_db, log_activity, q, serialize
 from routes.ventes_stock import D, r3, tx, _rows, _user_nom
+from safe import swallow_audit
 
 logger = logging.getLogger("sofem-cloture")
 router = APIRouter(prefix="/api/cloture", tags=["cloture"])
@@ -234,7 +235,7 @@ def cloturer(periode: str, data: Cloturer, request: Request, user=Depends(get_cu
                      changes_summary=f"Mois {periode} clôturé — résultat de gestion {ch['resultat']['resultat_gestion']} TND"
                      + (" (FORCÉ malgré: " + "; ".join(ch["bloquants"]) + ")" if ch["bloquants"] else ""))
     except Exception:
-        pass
+        swallow_audit()
     return {"ok": True, "periode": periode, "cloturee_au": str(max(lock, au) if lock else au), **ch}
 
 
@@ -266,7 +267,7 @@ def rouvrir(periode: str, data: Rouvrir, request: Request, user=Depends(get_curr
         log_activity(db, action="CLOTURE_ROUVERTE", entity_type="CLOTURE", entity_numero=periode, user_id=user.get("id"),
                      user_nom=_user_nom(user), user_role=user.get("role"), changes_summary=f"Mois {periode} rouvert: {data.motif}")
     except Exception:
-        pass
+        swallow_audit()
     return {"ok": True, "cloturee_au": new_lock or None}
 
 

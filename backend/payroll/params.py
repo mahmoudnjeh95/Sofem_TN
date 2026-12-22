@@ -21,6 +21,7 @@ from fastapi import HTTPException
 
 from payroll import catalogue as cat
 from payroll.catalogue import BY_KEY, FISCAL_KEYS, NUMERIC, parse_bareme as _parse_bareme
+from safe import swallow
 
 log = logging.getLogger("sofem.parametres")
 
@@ -306,7 +307,7 @@ def blocking_declaration(db, jour, cle: Optional[str] = None) -> Optional[str]:
         if r and r.get("valeur") and d <= _day(r["valeur"]):
             return f"période clôturée jusqu'au {_day(r['valeur']):%d/%m/%Y}"
     except Exception:
-        pass
+        swallow()
     if scope == "COMPTES":
         return None
     try:
@@ -315,7 +316,7 @@ def blocking_declaration(db, jour, cle: Optional[str] = None) -> Optional[str]:
         if r:
             return f"déclaration mensuelle {r['periode']} déposée"
     except Exception:
-        pass
+        swallow()
     if scope == "FISCAL":
         return None
     try:
@@ -325,7 +326,7 @@ def blocking_declaration(db, jour, cle: Optional[str] = None) -> Optional[str]:
         if r:
             return f"déclaration CNSS T{r['trimestre']} {r['annee']} déposée"
     except Exception:
-        pass
+        swallow()
     r = q(db, """SELECT periode, numero FROM salaires WHERE statut IN ('VALIDE','PAYE')
                    AND (periode >= %s OR date_reference_fiscale >= %s OR date_paiement >= %s)
                  ORDER BY periode LIMIT 1""", (per, d, d), fetch_one=True)
@@ -343,7 +344,7 @@ def last_declared_day(db) -> Optional[date]:
         if r and r.get("p"):
             last = month_bounds(str(r["p"]).strip())[1]
     except Exception:
-        pass
+        swallow()
     try:
         r = q(db, """SELECT annee, trimestre FROM declarations_cnss WHERE statut='DEPOSEE'
                      ORDER BY annee DESC, trimestre DESC LIMIT 1""", fetch_one=True)
@@ -352,5 +353,5 @@ def last_declared_day(db) -> Optional[date]:
             d = date(int(r["annee"]), m, monthrange(int(r["annee"]), m)[1])
             last = max(last, d) if last else d
     except Exception:
-        pass
+        swallow()
     return last

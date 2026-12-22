@@ -134,3 +134,176 @@ test.each(['text/html', 'image/svg+xml', 'application/xhtml+xml', ''])('openDocu
   expect(blobs[0].type).toBe('application/octet-stream')
   click.mockRestore(); open.mockRestore()
 })
+
+describe('Idempotency-Key', () => {
+  const keyOf = (i: number) => fetchMock.mock.calls[i][1].headers['Idempotency-Key'] as string
+  test('every POST to /api carries a key; GET and /api/auth do not', async () => {
+    fetchMock.mockImplementation(async () => json(200, {}))
+    await api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    await api('/api/clients')
+    await api('/api/auth/login', { method: 'POST', body: { username: 'u' } })
+    expect(keyOf(0)).toMatch(/^[A-Za-z0-9_.:-]{8,128}$/)
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBeUndefined()
+    expect(fetchMock.mock.calls[2][1].headers['Idempotency-Key']).toBeUndefined()
+  })
+  test('a double click (same request in flight) reuses one key; the next action after an answer gets a new one', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    fetchMock.mockImplementation(async () => { await gate; return json(201, { id: 1 }) })
+    const a = api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    const b = api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    const other = api('/api/clients', { method: 'POST', body: { nom: 'B' } })
+    release()
+    await Promise.all([a, b, other])
+    expect(keyOf(0)).toBe(keyOf(1))
+    expect(keyOf(2)).not.toBe(keyOf(0))
+    fetchMock.mockImplementation(async () => json(201, { id: 2 }))
+    await api('/api/clients', { method: 'POST', body: { nom: 'A' } })
+    expect(keyOf(3)).not.toBe(keyOf(0))
+  })
+  test('a retry after a lost connection or a gateway error keeps the key; after a real answer it does not', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await err(api('/api/devis', { method: 'POST', body: { c: 1 } }))
+    fetchMock.mockResolvedValueOnce(json(504, { detail: 'timeout' }))
+    await err(api('/api/devis', { method: 'POST', body: { c: 1 } }))
+    fetchMock.mockResolvedValueOnce(json(422, { detail: 'invalide' }))
+    await err(api('/api/devis', { method: 'POST', body: { c: 1 } }))
+    fetchMock.mockResolvedValueOnce(json(201, { id: 3 }))
+    await api('/api/devis', { method: 'POST', body: { c: 1 } })
+    expect(keyOf(1)).toBe(keyOf(0))
+    expect(keyOf(2)).toBe(keyOf(0))      // the 504 kept it; the 422 answer then dropped it
+    expect(keyOf(3)).not.toBe(keyOf(0))
+  })
+  test('an explicit key is sent as given, and false sends none', async () => {
+    fetchMock.mockImplementation(async () => json(200, {}))
+    await api('/api/qualite/nc', { method: 'POST', body: { a: 1 }, idempotencyKey: 'opd-123-abc' })
+    await api('/api/shifts/ping', { method: 'POST', idempotencyKey: false })
+    expect(keyOf(0)).toBe('opd-123-abc')
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBeUndefined()
+  })
+})
+
+describe('request id', () => {
+  const withRid = (status: number, body: unknown, rid?: string) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...(rid ? { 'X-Request-ID': rid } : {}) } })
+  test('a server error shows its reference in the message and exposes it', async () => {
+    fetchMock.mockResolvedValue(withRid(500, { ok: false, error: 'Erreur interne du serveur', code: 'INTERNAL_ERROR' }, 'a1b2c3d4e5f60718'))
+    const e = await err(api('/api/devis', { method: 'POST', body: { x: 1 } }))
+    expect(e.requestId).toBe('a1b2c3d4e5f60718')
+    expect(e.message).toBe('Erreur interne du serveur (réf. a1b2c3d4e5f60718)')
+  })
+  test('falls back to the id in the body when the header is hidden', async () => {
+    fetchMock.mockResolvedValue(withRid(503, { error: 'Serveur très sollicité', request_id: 'feedfacefeedface' }))
+    const e = await err(api('/api/x'))
+    expect(e.requestId).toBe('feedfacefeedface')
+    expect(e.message).toContain('(réf. feedfacefeedface)')
+  })
+  test('a user mistake (4xx) keeps its message untouched but still carries the id', async () => {
+    fetchMock.mockResolvedValue(withRid(422, { ok: false, error: 'Client requis' }, 'a1b2c3d4e5f60718'))
+    const e = await err(api('/api/devis', { method: 'POST', body: {} }))
+    expect(e.message).toBe('Client requis')
+    expect(e.requestId).toBe('a1b2c3d4e5f60718')
+  })
+  test('no id from the server, no suffix', async () => {
+    fetchMock.mockResolvedValue(withRid(500, { error: 'Erreur interne du serveur' }))
+    expect((await err(api('/api/x'))).message).toBe('Erreur interne du serveur')
+  })
+})
+
+describe('rate limit and time limit answers', () => {
+  test('429 keeps the server message and Retry-After', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: false, error: 'Trop de demandes (documents PDF) : limite de 60 par minute. Réessayez dans 12 s.', code: 'RATE_LIMITED' }),
+      { status: 429, headers: { 'content-type': 'application/json', 'Retry-After': '12' } }))
+    const e = await err(api('/api/factures/1/pdf'))
+    expect(e.status).toBe(429)
+    expect(e.retryAfter).toBe(12)
+    expect(e.code).toBe('RATE_LIMITED')
+    expect(e.message).toContain('Réessayez dans 12 s')
+  })
+  test('504 shows the timeout message with its reference', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: false, error: 'Traitement trop long (plus de 40 s).', code: 'REQUEST_TIMEOUT' }),
+      { status: 504, headers: { 'content-type': 'application/json', 'X-Request-ID': 'abcdef0123456789' } }))
+    const e = await err(api('/api/analytics/production'))
+    expect(e.message).toBe('Traitement trop long (plus de 40 s). (réf. abcdef0123456789)')
+  })
+})
+
+describe('If-Match (optimistic locking)', () => {
+  test('an edit sends the version it was made from, quoted', async () => {
+    fetchMock.mockImplementation(async () => json(200, { id: 1 }))
+    await api('/api/devis/1', { method: 'PUT', body: { notes: 'x' }, ifMatch: 7 })
+    expect(fetchMock.mock.calls[0][1].headers['If-Match']).toBe('"7"')
+  })
+  test('no version, no header (legacy rows, creations)', async () => {
+    fetchMock.mockImplementation(async () => json(200, { id: 1 }))
+    await api('/api/devis/1', { method: 'PUT', body: {}, ifMatch: undefined })
+    await api('/api/devis/1', { method: 'PUT', body: {}, ifMatch: null })
+    await api('/api/devis', { method: 'POST', body: {} })
+    for (const c of fetchMock.mock.calls) expect(c[1].headers['If-Match']).toBeUndefined()
+  })
+  test('a refused edit is an ApiError carrying the conflict code and the readable message', async () => {
+    fetchMock.mockResolvedValue(json(409, { ok: false, error: { code: 'VERSION_CONFLICT', error: 'Ce document a été modifié par quelqu\u2019un d\u2019autre', current_version: 8 }, detail: { code: 'VERSION_CONFLICT' }, code: 'HTTP_409' }))
+    const e = await err(api('/api/devis/1', { method: 'PUT', body: {}, ifMatch: 7 }))
+    expect(e.status).toBe(409)
+    expect(e.code).toBe('VERSION_CONFLICT')
+    expect(e.message).toContain('modifié par quelqu\u2019un d\u2019autre')
+  })
+})
+
+describe('truncated lists', () => {
+  test('a list the server cut at its default size is reported with its real total', async () => {
+    const { onTruncated } = await import('./truncation')
+    const seen: unknown[] = []
+    const off = onTruncated((t) => seen.push(t))
+    fetchMock.mockResolvedValue(new Response('[]', { status: 200, headers: { 'content-type': 'application/json', 'X-Truncated': 'true', 'X-Total-Count': '1342' } }))
+    await api('/api/achats/br', { params: { q: 'x' } })
+    off()
+    expect(seen).toEqual([{ path: '/api/achats/br', total: 1342 }])
+  })
+  test('a complete list, or a page the caller asked for, reports nothing', async () => {
+    const { onTruncated } = await import('./truncation')
+    const seen: unknown[] = []
+    const off = onTruncated((t) => seen.push(t))
+    fetchMock.mockResolvedValue(new Response('[]', { status: 200, headers: { 'content-type': 'application/json', 'X-Total-Count': '40' } }))
+    await api('/api/devis', { params: { limit: 5 } })
+    off()
+    expect(seen).toEqual([])
+  })
+})
+
+describe('cookie session (httpOnly cookie, no token in the page)', () => {
+  afterEach(() => { document.cookie = 'sofem_csrf=; Max-Age=0' })
+
+  test('login asks for a cookie session and stores only the profile', async () => {
+    fetchMock.mockResolvedValue(json(200, { role: 'ADMIN', nom: 'Ben', prenom: 'Sami', operateur_id: null }))
+    const s = await login('admin', 'S3cret!pw')
+    expect(fetchMock.mock.calls[0][1].headers['X-Session-Mode']).toBe('cookie')
+    expect(s.token).toBe('')
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(getSession()?.role).toBe('ADMIN')           // still "signed in": the marker stands for the cookie
+  })
+
+  test('writes echo the CSRF cookie, reads and bearer sessions do not need it', async () => {
+    fetchMock.mockResolvedValue(json(200, {}))
+    saveSession({ token: '', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null })
+    document.cookie = 'sofem_csrf=abc123'
+    await api('/api/clients', { method: 'POST', body: { nom: 'X' } })
+    await api('/api/clients')
+    expect(fetchMock.mock.calls[0][1].headers['X-CSRF-Token']).toBe('abc123')
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined()
+    expect(fetchMock.mock.calls[1][1].headers['X-CSRF-Token']).toBeUndefined()
+    localStorage.setItem('token', 'T')                  // a bearer token wins: no CSRF header
+    await api('/api/clients', { method: 'POST', body: {} })
+    expect(fetchMock.mock.calls[2][1].headers).toMatchObject({ Authorization: 'Bearer T' })
+    expect(fetchMock.mock.calls[2][1].headers['X-CSRF-Token']).toBeUndefined()
+  })
+
+  test('logout tells the server to clear the cookies, then forgets the profile', async () => {
+    fetchMock.mockResolvedValue(json(200, { ok: true }))
+    saveSession({ token: '', role: 'ADMIN', nom: 'B', prenom: 'S', operateur_id: null })
+    const { logout } = await import('./api')
+    logout()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/logout')
+    expect(getSession()).toBeNull()
+  })
+})

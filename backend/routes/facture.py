@@ -23,6 +23,7 @@ from reportlab.lib.utils import ImageReader as _IR
 from reportlab.pdfgen import canvas as rl_canvas
 from num2words import num2words
 import math
+from safe import swallow
 
 router = APIRouter(prefix="/api/facture", tags=["facture"])
 
@@ -515,7 +516,7 @@ def get_facture(of_id: int, user=Depends(get_pdf_user), type: str = "interne", d
         c.drawString(15*mm, y_cur-8*mm, f"Arrêtée la facture présente à la somme de: {montant_lettres}")
         y_cur -= 12*mm
     except Exception:
-        pass
+        swallow()
 
     # Signature
     y_sig=y_cur-16*mm

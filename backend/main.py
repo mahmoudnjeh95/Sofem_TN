@@ -32,6 +32,8 @@ from routes.operation_types  import router as op_types_router
 from routes.settings          import router as settings_router
 from routes.data_health       import router as data_health_router
 from routes.admin_backup      import router as admin_backup_router
+from routes.admin_jobs        import router as admin_jobs_router
+from routes.mfa_routes        import router as mfa_router
 from routes.facture      import router as facture_router
 from routes.factures     import router as factures_router
 from routes.creances     import router as creances_router
@@ -88,7 +90,8 @@ from routes.mrp           import router as mrp_router
 from routes.pricing       import router as pricing_router
 from routes.variants      import router as variants_router
 
-logging.basicConfig(level=logging.INFO)
+from request_context import setup_logging, RequestIdMiddleware, current_request_id  # noqa: E402
+setup_logging()
 logger = logging.getLogger("sofem-mes")
 
 # ── Error monitoring (optional) ────────────────────────────
@@ -131,12 +134,15 @@ app.add_middleware(CORSMiddleware,
                    allow_origins=ALLOWED_ORIGINS,
                    allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-                   allow_headers=["Content-Type", "Authorization"],
-                   expose_headers=["X-Total-Count"])
+                   allow_headers=["Content-Type", "Authorization", "Idempotency-Key", "If-Match", "X-CSRF-Token", "X-Session-Mode"],
+                   expose_headers=["X-Total-Count", "X-Truncated", "Idempotent-Replay", "X-Request-ID"])
 
 # Add security headers via custom middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
+
+from csp import REPORTING_ENDPOINTS, app_csp, register_report_route  # noqa: E402
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
@@ -149,17 +155,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         path = request.url.path
         if path == "/app" or path.startswith("/app/"):
-            # The React app ships no inline scripts: enforce a strict policy (blocks injected
-            # scripts even if an XSS slipped through). Inline styles stay allowed: the theme
-            # and charts set them at runtime.
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; script-src 'self'; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
-                "connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; "
-                # Installable app: its service worker (/app/sw.js) and manifest; also the PDF viewer's worker.
-                "worker-src 'self'; manifest-src 'self'; "
-                "base-uri 'self'; form-action 'self'")
+            # Strict and enforced (csp.py): same-origin only, no inline script or style, no third-party host.
+            response.headers["Content-Security-Policy"] = app_csp(getattr(request.state, "csp_nonce", None))
+            response.headers["Reporting-Endpoints"] = REPORTING_ENDPOINTS
             return response
         # Legacy screens (/admin) still use inline handlers: report-only there.
         response.headers["Content-Security-Policy-Report-Only"] = (
@@ -170,7 +168,16 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(SecurityHeadersMiddleware)
+register_report_route(app)           # POST /api/csp-report: where browsers report CSP violations (public, logs only)
 
+
+# ── Idempotency-Key on POST /api/* (innermost: validation and gzip wrap it) ────────
+from idempotency import IdempotencyMiddleware  # noqa: E402
+app.add_middleware(IdempotencyMiddleware)
+
+# Per-user rate limit + time limit on PDF / OCR / import / analytics / export endpoints.
+from heavy_limits import HeavyLimitsMiddleware  # noqa: E402
+app.add_middleware(HeavyLimitsMiddleware)
 
 # ── Request Timeout Middleware (for OCR and heavy operations) ────────
 import asyncio
@@ -219,7 +226,12 @@ app.add_middleware(TimingMiddleware)
 
 # Compress JSON / HTML / JS above 1 KB. Added last = outermost, so it wraps every response.
 from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
+from session_cookie import SessionCookieMiddleware  # noqa: E402
+app.add_middleware(SessionCookieMiddleware)   # outside Idempotency/limits: they read the Authorization header it restores from the cookie
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+
+# Request id: outermost, so every response (gzip included) carries X-Request-ID and every log line has it.
+app.add_middleware(RequestIdMiddleware)
 
 
 # ── Global error handler — consistent JSON responses ───────
@@ -234,11 +246,10 @@ async def http_exception_handler(request: FARequest, exc: StarletteHTTPException
     # FastAPI's HTTPBearer answers 403 "Not authenticated" when no token is sent: that is a 401.
     if status == 403 and detail == "Not authenticated":
         status, detail, headers = 401, "Non authentifié : connectez-vous", {"WWW-Authenticate": "Bearer"}
-    return JSONResponse(
-        status_code=status,
-        content={"ok": False, "error": detail, "detail": detail, "code": f"HTTP_{status}"},
-        headers=headers,
-    )
+    content = {"ok": False, "error": detail, "detail": detail, "code": f"HTTP_{status}"}
+    if status >= 500:
+        content["request_id"] = current_request_id()
+    return JSONResponse(status_code=status, content=content, headers=headers)
 
 
 # Field-validation messages in French (pydantic writes them in English).
@@ -324,6 +335,34 @@ async def db_data_error_handler(request: FARequest, exc: Exception):
     return _db_error_response(400, msg, "INVALID_DATA")
 
 
+@app.exception_handler(_pgerr.LockNotAvailable)
+async def db_lock_timeout_handler(request: FARequest, exc: Exception):
+    """A document-number lock stayed taken past NUMBERING_LOCK_TIMEOUT: ask the user to try again."""
+    logger.error(f"Lock wait timed out on {request.url.path}: {str(exc).splitlines()[0]}")
+    return JSONResponse(status_code=503, headers={"Retry-After": "2"},
+                        content={"ok": False, "error": "Numérotation occupée : une autre opération est en cours, réessayez dans un instant",
+                                 "detail": "Numérotation occupée : une autre opération est en cours, réessayez dans un instant",
+                                 "code": "NUMBERING_BUSY"})
+
+
+@app.exception_handler(_pgerr.DeadlockDetected)
+async def db_deadlock_handler(request: FARequest, exc: Exception):
+    """PostgreSQL broke a deadlock by cancelling this transaction: nothing was saved, trying again is safe."""
+    logger.error(f"Deadlock on {request.url.path}: {str(exc).splitlines()[0]}")
+    return JSONResponse(status_code=503, headers={"Retry-After": "1"},
+                        content={"ok": False, "error": "Conflit momentané avec une autre opération : rien n'a été enregistré, réessayez",
+                                 "detail": "Conflit momentané avec une autre opération : rien n'a été enregistré, réessayez",
+                                 "code": "DEADLOCK_RETRY"})
+
+
+@app.exception_handler(_pgerr.QueryCanceled)
+async def db_query_canceled_handler(request: FARequest, exc: Exception):
+    """The database cut a query that ran past its statement_timeout (heavy analytics)."""
+    logger.error(f"Query cancelled on {request.url.path}: {str(exc).splitlines()[0]}")
+    return _db_error_response(504, "Requête trop longue : réduisez la période ou le volume, ou réessayez.",
+                              "QUERY_TIMEOUT")
+
+
 @app.exception_handler(_pg.IntegrityError)
 async def db_integrity_error_handler(request: FARequest, exc: Exception):
     logger.warning(f"Integrity error on {request.url.path}: {str(exc).splitlines()[0]}")
@@ -339,9 +378,13 @@ async def db_integrity_error_handler(request: FARequest, exc: Exception):
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: FARequest, exc: Exception):
     logger.error(f"Unhandled exception on {request.url.path}: {exc}", exc_info=True)
+    rid = current_request_id()
+    # This handler runs outside the user middlewares (Starlette's ServerErrorMiddleware), so it adds the header itself.
     return JSONResponse(
         status_code=500,
-        content={"ok": False, "error": "Erreur interne du serveur", "detail": "Erreur interne du serveur", "code": "INTERNAL_ERROR"}
+        content={"ok": False, "error": "Erreur interne du serveur", "detail": "Erreur interne du serveur",
+                 "code": "INTERNAL_ERROR", "request_id": rid},
+        headers={"X-Request-ID": rid},
     )
 
 
@@ -349,7 +392,15 @@ async def generic_exception_handler(request: FARequest, exc: Exception):
 def startup():
     init_db()
     _apply_schema_migrations()
+    import jobs
+    jobs.start_worker()                      # background jobs (e-mail ...); JOBS_WORKER=off disables
     logger.info(f"✅ Frontend: {FRONTEND_DIR}")
+
+
+@app.on_event("shutdown")
+def shutdown():
+    import jobs
+    jobs.stop_worker()
 
 
 def _apply_schema_migrations():
@@ -392,6 +443,15 @@ def _seed_and_backfill():
         import password_policy as _pp
         # First line only: the DB error's DETAIL line can quote the row being written.
         _pp.LAST_SEED["outcome"] = f"failed: {type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    try:
+        import mfa
+        mfa.upgrade_legacy(db)               # seal clear-text MFA secrets / hash clear-text backup codes (idempotent)
+    except Exception:
+        logger.exception("MFA secret upgrade failed")
         try:
             db.rollback()
         except Exception:
@@ -453,6 +513,8 @@ app.include_router(op_types_router, dependencies=POLICY_GUARD)
 app.include_router(settings_router, dependencies=POLICY_GUARD)
 app.include_router(data_health_router, dependencies=POLICY_GUARD)
 app.include_router(admin_backup_router, dependencies=POLICY_GUARD)
+app.include_router(admin_jobs_router, dependencies=POLICY_GUARD)
+app.include_router(mfa_router, dependencies=POLICY_GUARD)
 app.include_router(facture_router, dependencies=POLICY_GUARD)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
 app.include_router(factures_bl_router, dependencies=POLICY_GUARD)
