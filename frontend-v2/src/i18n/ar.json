@@ -1010,6 +1010,8 @@
   "notif.nc.detail": "{{critical}} حرجة: الجودة > عدم المطابقة",
   "notif.maintenance.title": "{{n}} صيانة هذا الأسبوع",
   "notif.maintenance.detail": "مبرمجة في الصيانة",
+  "notif.contrats.detail": "خلال 30 يومًا: جدّد أو حضّر المغادرة",
+  "notif.contrats.title": "{{n}} عقود محددة المدة تنتهي قريبًا",
   "notif.charges.detail": "الإيجار، التأمين… لم تُسجل بعد هذا الشهر",
   "notif.charges.title": "{{n}} مصاريف متكررة يجب توليدها لشهر {{mois}}",
   "notif.atelier.title": "{{kind}} من {{who}}{{where}}",

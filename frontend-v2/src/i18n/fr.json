@@ -1010,6 +1010,8 @@
   "notif.nc.detail": "{{critical}} critique(s) : voir Qualité > Non-conformités",
   "notif.maintenance.title": "{{n}} maintenance(s) cette semaine",
   "notif.maintenance.detail": "Planifiées dans Maintenance",
+  "notif.contrats.detail": "Dans les 30 jours : renouveler ou préparer la sortie",
+  "notif.contrats.title": "{{n}} contrat(s) à durée déterminée arrivent à terme",
   "notif.charges.detail": "Loyer, assurance… pas encore en dépenses ce mois-ci",
   "notif.charges.title": "{{n}} charge(s) récurrente(s) à générer pour {{mois}}",
   "notif.atelier.title": "{{kind}} de {{who}}{{where}}",

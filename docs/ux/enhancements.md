@@ -4,6 +4,23 @@ Workflow review of `frontend-v2/src` (with `backend/` where needed). Visual styl
 Paths are relative to `frontend-v2/src` unless they start with `backend/`. Effort: S = about a day or less, M = a few days, L = a week or more.
 Findings come from reading the code; the app was not run.
 
+## Status (branch `claude/exciting-thompson-6l011a`)
+
+The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2). These are built only in part:
+
+| # | Built | Not built |
+|---|---|---|
+| 2.1 | Late work orders, draft invoices, sent quotes, top debtors and low-stock lines open filtered or on the record | A filter for the other dashboard lines |
+| 4.3 | Search box, chosen operators on top, specialty shown; assignments are kept | Ordering by matching specialty, marking busy operators |
+| 5.4 | Approve several requests; one request for quotes with all lines | Grouping by supplier |
+| 7.2 | Ready letter per level, sent by e-mail and recorded | Printing the letter; batch reminders and filters on the list |
+| 7.4 | A reminder when the month's charges are not generated | Automatic generation (left to a person on purpose) |
+| 8.1 | After adding an operator: create the login and a pre-filled employee record | A single assistant for all three |
+| 8.2 | Attendance by day, absentees, fixing a forgotten end of shift | Feeding the totals into payroll; the chef d'atelier has no access (server rule) |
+| 9.2 | Choosing the operator fills the name | A PIN-only account from the Users page (the Operators page already creates one) |
+| 10.4 | Drawing number, instructions and materials on the job card | The printable work sheet |
+| 10.5 | Rejected parts noted on the operation, non-conformity pre-filled | A separate quantity field in the database |
+
 ## Top 10 (high benefit, low effort)
 
 | # | Suggestion | Why first | Effort |

@@ -1010,6 +1010,8 @@
   "notif.nc.detail": "{{critical}} critical: see Quality > Non-conformities",
   "notif.maintenance.title": "{{n}} maintenance job(s) this week",
   "notif.maintenance.detail": "Planned in Maintenance",
+  "notif.contrats.detail": "Within 30 days: renew or prepare the exit",
+  "notif.contrats.title": "{{n}} fixed-term contract(s) ending soon",
   "notif.charges.detail": "Rent, insurance… not yet in this month’s expenses",
   "notif.charges.title": "{{n}} recurring charge(s) to generate for {{mois}}",
   "notif.atelier.title": "{{kind}} from {{who}}{{where}}",

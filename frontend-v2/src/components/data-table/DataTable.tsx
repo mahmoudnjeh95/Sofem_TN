@@ -61,6 +61,14 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
   const selected = sp ? (sp.facets ?? NO_FACETS) : clientSelected
   const sort = sp ? (sp.sort ?? null) : (saved.sort ?? null)
   const [chooser, setChooser] = useState(false)
+  // A click anywhere else closes the column list, like every other menu.
+  const chooserRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!chooser) return
+    const away = (e: PointerEvent) => { if (!chooserRef.current?.contains(e.target as Node)) setChooser(false) }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [chooser])
   // Phones get one card per row instead of a table that scrolls sideways.
   const phone = usePhone()
 
@@ -131,7 +139,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
             <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => (sp ? sp.onFacet?.(f.id, v) : setSelected((s) => ({ ...s, [f.id]: v })))} clearable />
           </div>
         ))}
-        <div className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
+        <div ref={chooserRef} className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
           <button type="button" onClick={() => void exportCsv()} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} aria-hidden /></button>
           <button type="button" onClick={() => setChooser((o) => !o)} aria-expanded={chooser} aria-haspopup="true" aria-controls="table-columns-menu" className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-fg hover:border-accent"><Columns3 size={16} aria-hidden />{t('table.columns')}</button>

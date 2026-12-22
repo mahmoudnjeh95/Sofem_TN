@@ -37,6 +37,7 @@ NOTIF_AUDIENCE = {
     "maintenance": {"CHEF_ATELIER"},
     "atelier":     {"SUPERVISOR", "CHEF_ATELIER"},   # messages sent from the operator screen
     "charges":     {"FINANCE"},                      # recurring charges not yet generated this month
+    "contrats":    {"FINANCE"},                      # fixed-term contracts ending within 30 days
 }
 
 
@@ -268,6 +269,20 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             })
     except Exception as e:
         logger.error(f"charges notifs: {e}")
+
+    # Fixed-term contracts ending within 30 days (or already past with the person still active)
+    try:
+        ct = q(db, """SELECT COUNT(*) n FROM employes
+                      WHERE actif AND type_contrat = 'CDD' AND date_fin_contrat <= CURRENT_DATE + 30""", fetch_one=True)
+        if ct and ct["n"]:
+            notifs.append({
+                "type": "contrats", "level": "warning", "icon": "contrats",
+                "title": f"{ct['n']} contrat(s) a duree determinee arrivent a terme",
+                "params": {"n": ct["n"]},
+                "detail": "Personnel > Employes",
+            })
+    except Exception as e:
+        logger.error(f"contrats notifs: {e}")
 
     # Shop-floor messages ("Signaler un problème" on the operator screen), last 3 days
     try:

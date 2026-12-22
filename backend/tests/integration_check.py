@@ -1037,6 +1037,13 @@ def qa_fix_checks():
               any(x["user_id"] == uid and x["id"] is None for x in day) and early.status_code == 400
               and fixed.status_code == 200 and back and abs(float(back[0]["hours_worked"]) - 9.5) < 0.01,
               f"{early.status_code} {fixed.status_code} {fixed.text[:100]} {back}")
+        # a fixed-term contract about to end is notified
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("INSERT INTO employes (matricule, nom, salaire_base, type_contrat, date_fin_contrat) VALUES ('CDD-T','Cdd',1000,'CDD', CURRENT_DATE + 10)")
+        ct = [n for n in c.get("/api/notifications", headers=H).json()["items"] if n["type"] == "contrats"]
+        cx.cursor().execute("DELETE FROM employes WHERE matricule='CDD-T'")
+        cx.close()
+        check("a contract ending within 30 days is notified", len(ct) == 1 and ct[0]["params"]["n"] >= 1, str(ct))
         # a full pool makes a request wait, then answer 503 (never an instant 500)
         import database_postgres as dbp
         from fastapi import HTTPException as _HE
