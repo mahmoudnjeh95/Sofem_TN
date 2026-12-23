@@ -116,6 +116,24 @@ def quote(data: dict, db=Depends(get_db)):
     )
 
 
+@router.get("/last-prices", dependencies=[Depends(require_sales)])
+def last_prices(client_id: int, produit_ids: str, db=Depends(get_db)):
+    """The last price this customer was charged for each product: its latest live order or issued invoice, discount deducted."""
+    ids = sorted({int(x) for x in produit_ids.split(",") if x.strip().isdigit()})[:200]
+    if not ids:
+        return []
+    return _list(q(db, """
+        SELECT DISTINCT ON (x.produit_id) x.* FROM (
+            SELECT l.produit_id, l.prix_unitaire_ht AS prix, l.quantite, cc.date_commande AS date, cc.numero, l.id, 0 AS rang
+            FROM commande_client_lignes l JOIN commandes_client cc ON cc.id = l.commande_id
+            WHERE cc.client_id = %(c)s AND cc.statut <> 'ANNULEE' AND l.produit_id = ANY(%(p)s) AND l.prix_unitaire_ht > 0
+            UNION ALL
+            SELECT l.produit_id, ROUND(l.prix_unitaire_ht * (1 - COALESCE(l.remise_pct, 0) / 100), 3), l.quantite, f.date_facture, f.numero, l.id, 1
+            FROM facture_lignes l JOIN factures f ON f.id = l.facture_id
+            WHERE f.client_id = %(c)s AND f.statut NOT IN ('BROUILLON','ANNULEE') AND l.produit_id = ANY(%(p)s) AND l.prix_unitaire_ht > 0
+        ) x ORDER BY x.produit_id, x.date DESC, x.rang DESC, x.id DESC""", {"c": client_id, "p": ids}))
+
+
 @router.get("/conditions", dependencies=[Depends(require_sales)])
 def list_conditions(db=Depends(get_db)):
     return _list(q(db, """

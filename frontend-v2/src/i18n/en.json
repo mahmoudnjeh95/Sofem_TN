@@ -5249,5 +5249,12 @@
   "wo.docs.workshop": "Shown to the workshop",
   "wo.docs.workshopOf": "Shown to the workshop: {{nom}}",
   "wo.docs.workshopHint": "Operators of the order can open the ticked files on their tablet (drawings, instructions). Do not tick a document that shows prices.",
-  "opd.plansError": "The drawings could not be loaded."
+  "opd.plansError": "The drawings could not be loaded.",
+  "prices.last": "Last prices for this customer",
+  "prices.lastLine": "{{name}}: {{price}} excl. tax (qty {{qty}}) on {{date}}, {{doc}}",
+  "prices.use": "Use",
+  "prices.useFor": "Use {{price}} for {{name}}",
+  "prices.changed": "Prices changed since the copied quote",
+  "prices.changedLine": "{{name}}: {{old}} on this quote, {{now}} today",
+  "prices.useAll": "Update all"
 }

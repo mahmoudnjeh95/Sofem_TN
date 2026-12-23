@@ -417,3 +417,35 @@ test('editing: the save carries the version the form was opened with; after a co
   expect(calls.filter((c) => c.method === 'PUT')[1].headers['If-Match']).toBe('"4"')   // now the reloaded version
   expect(await screen.findByText('détail')).toBeInTheDocument()
 })
+
+test('the last price given to the customer is shown and can be taken', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'GET /api/pricing/last-prices': [{ produit_id: 1, prix: '118.500', quantite: '4', date: '2026-10-02', numero: 'CMD-0031' }] })
+  mount()
+  await screen.findByLabelText('Client')
+  await pickItem(u, row(), 'axe')
+  expect(calls.some((c) => c.path === '/api/pricing/last-prices')).toBe(false) // no customer yet
+  await pickClient(u, 'Delta')
+  const last = within(await screen.findByRole('region', { name: 'Derniers prix pour ce client' }))
+  expect(last.getByText(/118[,.]500.*qté 4.*02\/10\/2026, CMD-0031/)).toBeInTheDocument()
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('125') // nothing changes by itself
+  await u.click(last.getByRole('button', { name: /Reprendre/ }))
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('118,5')
+  expect(last.queryByRole('button', { name: /Reprendre/ })).toBeNull()
+})
+test('a copied quote points out the lines whose price is no longer today’s', async () => {
+  const u = userEvent.setup()
+  mockApi({
+    ...base, 'GET /api/pricing/last-prices': () => fail(500, 'x'),
+    'POST /api/pricing/quote': ({ body }: any) => ({ unit_price: body.base_price }),
+    'GET /api/devis/9': { id: 9, numero: 'DV-0009', client_id: 5, statut: 'ENVOYE', lignes: [
+      { produit_id: 1, designation: 'Axe', quantite: 2, prix_unitaire_ht: 100 }, { produit_id: 2, designation: 'Plaque', quantite: 1, prix_unitaire_ht: 96 }] },
+  })
+  renderWithProviders(<Routes><Route path="/sales/quotes/new" element={<DevisFormPage />} /></Routes>, '/sales/quotes/new?from=9')
+  const box = within(await screen.findByRole('region', { name: 'Prix changés depuis le devis copié' }))
+  expect(box.getAllByRole('listitem')).toHaveLength(1)
+  expect(box.getByText(/Axe : 100[,.]000.*125[,.]000/)).toBeInTheDocument()
+  await u.click(box.getByRole('button', { name: /Reprendre/ }))
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('125')
+  expect(screen.queryByRole('region', { name: 'Prix changés depuis le devis copié' })).toBeNull()
+})

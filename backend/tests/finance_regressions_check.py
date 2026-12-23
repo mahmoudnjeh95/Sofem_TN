@@ -644,6 +644,29 @@ def to_invoice(a):
     check("11 delivered stock notes are grouped by customer", r and r["bl_ids"] == [b] and r["montant_ht"] == 80, r)
 
 
+@block
+def last_prices(a):
+    cl, autre, p = a.client(), a.client(), a.post("/api/produits", {"nom": "Prix FR", "prix_vente_ht": 90}).json()["id"]
+    get = lambda c: a.get(f"/api/pricing/last-prices?client_id={c}&produit_ids={p}").json()  # noqa: E731
+
+    def cmd(c, prix, jours, statut="CONFIRMEE"):
+        a.n += 1
+        i = one("INSERT INTO commandes_client (numero,client_id,date_commande,statut) VALUES (%s,%s,%s,%s) RETURNING id",
+                (f"CMD-PX{a.n}", c, TODAY - timedelta(days=jours), statut))
+        rows("INSERT INTO commande_client_lignes (commande_id,produit_id,designation,quantite,prix_unitaire_ht) VALUES (%s,%s,'x',3,%s)", (i, p, prix))
+    cmd(cl, 80, 200); cmd(cl, 85, 30); cmd(cl, 70, 1, "ANNULEE"); cmd(autre, 60, 1)
+    r = get(cl)
+    check("12 the last price is the customer's own, cancelled orders ignored", len(r) == 1 and f3(r[0]["prix"]) == 85 and f3(r[0]["quantite"]) == 3, r)
+    f = one("""INSERT INTO factures (numero,client_id,date_facture,date_echeance,statut,montant_ht,montant_ttc)
+               VALUES ('FAC-PX1',%s,%s,%s,'BROUILLON',81,81) RETURNING id""", (cl, TODAY, TODAY))
+    rows("INSERT INTO facture_lignes (facture_id,produit_id,designation,quantite,prix_unitaire_ht,remise_pct) VALUES (%s,%s,'x',1,90,10)", (f, p))
+    check("12 a draft invoice is not a price given", f3(get(cl)[0]["prix"]) == 85)
+    rows("UPDATE factures SET statut='ENVOYEE' WHERE id=%s", (f,))
+    r = get(cl)
+    check("12 an issued invoice is, discount deducted", f3(r[0]["prix"]) == 81 and r[0]["numero"] == "FAC-PX1", r)
+    check("12 nothing for a new customer", get(a.client()) == [])
+
+
 # ── Drafts and receivables, data health ───────────────────────
 
 @block

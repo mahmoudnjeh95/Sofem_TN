@@ -5249,5 +5249,12 @@
   "wo.docs.workshop": "Visible à l’atelier",
   "wo.docs.workshopOf": "Visible à l’atelier : {{nom}}",
   "wo.docs.workshopHint": "Les opérateurs de l’ordre ouvrent sur leur tablette les fichiers cochés (plans, consignes). Ne cochez pas un document avec des prix.",
-  "opd.plansError": "Les plans n’ont pas pu être chargés."
+  "opd.plansError": "Les plans n’ont pas pu être chargés.",
+  "prices.last": "Derniers prix pour ce client",
+  "prices.lastLine": "{{name}} : {{price}} HT (qté {{qty}}) le {{date}}, {{doc}}",
+  "prices.use": "Reprendre",
+  "prices.useFor": "Reprendre {{price}} pour {{name}}",
+  "prices.changed": "Prix changés depuis le devis copié",
+  "prices.changedLine": "{{name}} : {{old}} sur ce devis, {{now}} aujourd’hui",
+  "prices.useAll": "Tout mettre à jour"
 }
