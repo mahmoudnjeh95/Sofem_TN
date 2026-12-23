@@ -1,6 +1,6 @@
 import { useT } from '../../../i18n'
 
-export type Notif = { type: string; level: string; doc_id?: number; ref?: string | null; title: string; params?: Record<string, string | number>; detail?: string }
+export type Notif = { type: string; level: string; doc_id?: number; doc_type?: string; ref?: string | null; title: string; params?: Record<string, string | number>; detail?: string }
 export type Notifs = { total: number; items: Notif[]; refreshed_at?: string }
 
 export function notifLink(n: Notif): string {
@@ -9,6 +9,8 @@ export function notifLink(n: Notif): string {
     case 'stock': return '/stock/materials'
     case 'da': return '/purchasing/requests'
     case 'bc': return '/purchasing/orders?late=1'
+    case 'approbation': return '/approvals'
+    case 'approbation_ok': case 'approbation_non': return n.doc_type === 'FACTURE' && n.doc_id ? `/sales/invoices/${n.doc_id}` : '/'
     case 'br': return '/purchasing/receipts'
     case 'nc': return '/production/non-conformities'
     case 'maintenance': return '/production/maintenance'

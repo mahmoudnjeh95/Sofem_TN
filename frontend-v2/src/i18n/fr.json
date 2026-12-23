@@ -5263,5 +5263,18 @@
   "po.addDate": "Ajouter une date de livraison",
   "po.dateSaved": "Date de livraison enregistrée.",
   "po.chase": "Relancer le fournisseur",
-  "po.chaseSend": "Envoyer la relance"
+  "po.chaseSend": "Envoyer la relance",
+  "lim.title": "Plafonds d’approbation des factures",
+  "lim.desc": "Au-dessus de ce montant TTC, l’envoi d’une facture attend l’accord d’une personne dont le plafond le permet. Laissez vide pour ne pas limiter. L’administrateur n’a pas de plafond.",
+  "lim.role": "{{role}} : jusqu’à (TND)",
+  "lim.none": "Sans limite",
+  "lim.save": "Enregistrer les plafonds",
+  "lim.saved": "Plafonds enregistrés.",
+  "lim.bad": "Saisissez un montant positif ou laissez vide.",
+  "notif.approbation.title": "{{n}} demande(s) d’approbation",
+  "notif.approbation.detail": "Montant au-dessus du plafond du demandeur",
+  "notif.approbation_ok.title": "{{numero}} : approbation accordée",
+  "notif.approbation_ok.detail": "Par {{who}}. Vous pouvez maintenant l’envoyer.",
+  "notif.approbation_non.title": "{{numero}} : approbation refusée",
+  "notif.approbation_non.detail": "Par {{who}}. Motif : {{motif}}"
 }

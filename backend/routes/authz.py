@@ -19,6 +19,8 @@ router = APIRouter(prefix="/api/authz", tags=["authz"])
 
 # Document types that can carry an approval ceiling.
 DOC_TYPES = ["DA", "BC", "FACTURE", "ECHEANCIER", "ENCAISSEMENT"]
+# Where the ceiling is really applied today (issuing an invoice): the settings screen offers only these.
+ENFORCED = {"FACTURE": ["MANAGER", "FINANCE", "SUPERVISOR"]}   # who issues or approves
 # Roles that can be limited (ADMIN is always unlimited, so excluded).
 LIMITABLE_ROLES = ["MANAGER", "FINANCE", "SUPERVISOR", "CHEF_ATELIER",
                    "WAREHOUSE_MANAGER", "QUALITY_MANAGER", "OPERATOR"]
@@ -67,7 +69,7 @@ def list_limits(db=Depends(get_db)):
                               FROM approval_limits ORDER BY document_type, role""")) or []
     if isinstance(rows, dict):
         rows = [rows]
-    return {"limits": rows, "roles": LIMITABLE_ROLES, "document_types": DOC_TYPES}
+    return {"limits": rows, "roles": LIMITABLE_ROLES, "document_types": DOC_TYPES, "enforced": ENFORCED}
 
 
 @router.put("/approval-limits", dependencies=[Depends(require_admin)])
@@ -82,7 +84,12 @@ def set_limits(data: dict, db=Depends(get_db)):
         if role not in LIMITABLE_ROLES or dt not in DOC_TYPES:
             continue
         raw = it.get("max_amount")
-        amt = None if raw in (None, "", "null") else round(float(raw), 3)
+        try:
+            amt = None if raw in (None, "", "null") else round(float(raw), 3)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Plafond invalide")
+        if amt is not None and not 0 <= amt < 1e12:
+            raise HTTPException(400, "Plafond invalide")
         exe(db, """INSERT INTO approval_limits (role, document_type, max_amount)
                    VALUES (%s,%s,%s)
                    ON CONFLICT (role, document_type)

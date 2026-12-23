@@ -12,6 +12,7 @@ import { api } from '../../../lib/api'
 import { FIELD_BY_KEY, HIDDEN_KEYS, SECTIONS, type Kind } from './settingsSchema'
 import { SigningCertificateCard } from './SigningCertificateCard'
 import { TtnConnectionCard } from './TtnConnectionCard'
+import { ApprovalLimitsCard } from './ApprovalLimitsCard'
 import { DocumentLookCard } from './DocumentLookCard'
 import { ColumnsPicker } from './ColumnsPicker'
 import { useUnsavedGuard } from '../../../lib/useDraft'
@@ -223,7 +224,7 @@ export function SettingsPage() {
           ))}
         </form>
       )}
-      <div className="mt-6 space-y-6"><SigningCertificateCard admin={admin} /><TtnConnectionCard admin={admin} /></div>
+      <div className="mt-6 space-y-6"><ApprovalLimitsCard admin={admin} /><SigningCertificateCard admin={admin} /><TtnConnectionCard admin={admin} /></div>
       {/* At the bottom and always in reach: the page is long. */}
       {admin && (
         <div className="sticky bottom-0 z-30 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-line bg-surface py-3">

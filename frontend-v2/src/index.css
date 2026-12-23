@@ -54,6 +54,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--c-accent); }
    (pagination, filters, form fields, small icon buttons). In the base layer, so a utility can still
    override it; desktops keep their density. Switches, checkboxes and radios keep their own size. */
 @layer base {
+  /* Browsers centre column titles by default; the text under them is not. */
+  th { text-align: start; }
   @media (max-width: 639px) {
     :is(main, [role="dialog"]) :is(button:not([role="switch"]), select, textarea,
       input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="color"], [aria-hidden="true"])) {

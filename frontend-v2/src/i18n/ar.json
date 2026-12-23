@@ -5263,5 +5263,18 @@
   "po.addDate": "إضافة تاريخ التسليم",
   "po.dateSaved": "تم حفظ تاريخ التسليم.",
   "po.chase": "تذكير المزود",
-  "po.chaseSend": "إرسال التذكير"
+  "po.chaseSend": "إرسال التذكير",
+  "lim.title": "سقف الموافقة على الفواتير",
+  "lim.desc": "فوق هذا المبلغ شامل الأداءات، ينتظر إرسال الفاتورة موافقة شخص يسمح له سقفه بذلك. اتركه فارغا لعدم التحديد. المدير العام بلا سقف.",
+  "lim.role": "{{role}}: حتى (د.ت)",
+  "lim.none": "بلا حد",
+  "lim.save": "حفظ السقوف",
+  "lim.saved": "تم حفظ السقوف.",
+  "lim.bad": "أدخل مبلغا موجبا أو اتركه فارغا.",
+  "notif.approbation.title": "{{n}} طلب موافقة",
+  "notif.approbation.detail": "المبلغ يتجاوز سقف صاحب الطلب",
+  "notif.approbation_ok.title": "{{numero}}: تمت الموافقة",
+  "notif.approbation_ok.detail": "من طرف {{who}}. يمكنك الآن إرسالها.",
+  "notif.approbation_non.title": "{{numero}}: رُفضت الموافقة",
+  "notif.approbation_non.detail": "من طرف {{who}}. السبب: {{motif}}"
 }

@@ -5263,5 +5263,18 @@
   "po.addDate": "Add a delivery date",
   "po.dateSaved": "Delivery date saved.",
   "po.chase": "Chase the supplier",
-  "po.chaseSend": "Send the reminder"
+  "po.chaseSend": "Send the reminder",
+  "lim.title": "Invoice approval limits",
+  "lim.desc": "Above this amount incl. tax, sending an invoice waits for someone whose limit allows it. Leave empty for no limit. The administrator has no limit.",
+  "lim.role": "{{role}}: up to (TND)",
+  "lim.none": "No limit",
+  "lim.save": "Save the limits",
+  "lim.saved": "Limits saved.",
+  "lim.bad": "Enter a positive amount or leave empty.",
+  "notif.approbation.title": "{{n}} approval request(s)",
+  "notif.approbation.detail": "Amount above the requester’s limit",
+  "notif.approbation_ok.title": "{{numero}}: approved",
+  "notif.approbation_ok.detail": "By {{who}}. You can now send it.",
+  "notif.approbation_non.title": "{{numero}}: approval refused",
+  "notif.approbation_non.detail": "By {{who}}. Reason: {{motif}}"
 }

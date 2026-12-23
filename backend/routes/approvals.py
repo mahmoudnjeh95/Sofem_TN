@@ -66,18 +66,24 @@ def require_or_request_approval(db, user, document_type, document_id,
     document_type = (document_type or "").upper()
     if _within_authority(db, role, document_type, amount):
         return
-    appr = q(db, """SELECT id FROM approval_requests
+    appr = q(db, """SELECT id, amount FROM approval_requests
                     WHERE document_type=%s AND document_id=%s AND action=%s AND statut='APPROVED'
                     ORDER BY id DESC LIMIT 1""",
              (document_type, document_id, action), fetch_one=True)
-    if appr:
+    # An approval covers the amount that was shown to the approver: raised since, it is asked again.
+    if appr and float(amount or 0) <= float(appr["amount"] or 0) + EPS:
         exe(db, "UPDATE approval_requests SET statut='CONSUMED', updated_at=CURRENT_TIMESTAMP WHERE id=%s",
             (appr["id"],))
         return
+    if appr:
+        exe(db, "UPDATE approval_requests SET statut='CONSUMED', updated_at=CURRENT_TIMESTAMP WHERE id=%s", (appr["id"],))
     existing = q(db, """SELECT id FROM approval_requests
                         WHERE document_type=%s AND document_id=%s AND action=%s AND statut='PENDING'
                         LIMIT 1""", (document_type, document_id, action), fetch_one=True)
-    if not existing:
+    if existing:
+        exe(db, "UPDATE approval_requests SET amount=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s AND amount IS DISTINCT FROM %s",
+            (amount, existing["id"], amount))
+    else:
         exe(db, """INSERT INTO approval_requests
                    (document_type, document_id, document_numero, action, amount,
                     statut, requested_by, requested_by_nom, requested_role)

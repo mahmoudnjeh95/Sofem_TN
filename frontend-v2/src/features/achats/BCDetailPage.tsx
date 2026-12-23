@@ -79,8 +79,8 @@ export function BCDetailPage() {
       {late && b.statut !== 'DRAFT' && <EmailDocument path={`/api/achats/bc/${id}/email`} email={b.fournisseur_email} openLabel={t('po.chase')} sendLabel={t('po.chaseSend')} extra={{ relance: true }} />}
       <section aria-label={t('po.lines')} className="rounded-xl border border-line bg-surface p-5">
         <table className="stack-phone w-full text-start">
-          <thead><tr className="text-sm text-muted"><th className={th}>{t('po.description')}</th><th className={`${th} text-end`}>{t('po.qty')}</th><th className={th}>{t('po.unit')}</th></tr></thead>
-          <tbody>{(b.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-end">{l.quantite}</td><td className="py-2 text-muted">{l.unite}</td></tr>)}</tbody>
+          <thead><tr className="text-sm text-muted"><th className={th}>{t('po.description')}</th><th className={`${th} text-end`}>{t('po.qty')}</th><th className={`${th} ps-4`}>{t('po.unit')}</th></tr></thead>
+          <tbody>{(b.lignes ?? []).map((l, i) => <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.description}</td><td className="num py-2 text-end">{l.quantite}</td><td className="py-2 ps-4 text-muted">{l.unite}</td></tr>)}</tbody>
         </table>
         <p className="mt-3 text-sm text-muted">{t('po.priceHint')}</p>
       </section>

@@ -38,6 +38,7 @@ NOTIF_AUDIENCE = {
     "maintenance": {"CHEF_ATELIER"},
     "atelier":     {"SUPERVISOR", "CHEF_ATELIER"},   # messages sent from the operator screen
     "charges":     {"FINANCE"},                      # recurring charges not yet generated this month
+    "approbation": {"SUPERVISOR", "FINANCE"},        # requests above someone's ceiling
     "contrats":    {"FINANCE"},                      # fixed-term contracts ending within 30 days
 }
 
@@ -320,7 +321,38 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
     except Exception as e:
         logger.error(f"operator message notifs: {e}")
 
+    try:
+        apv = q(db, f"SELECT COUNT(*) n, {_REF} FROM approval_requests WHERE statut='PENDING' AND requested_by IS DISTINCT FROM %s",
+                ((user or {}).get("id"),), fetch_one=True)
+        if apv and apv["n"] > 0:
+            notifs.append({"type": "approbation", "level": "warning", "icon": "da", "ref": apv["ref"],
+                           "title": f"{apv['n']} demande(s) d'approbation", "params": {"n": apv["n"]},
+                           "detail": "Montant au-dessus du plafond du demandeur"})
+    except Exception as e:
+        logger.error(f"approval notifs: {e}")
+
     notifs = notifications_for_role(notifs, (user or {}).get("role"))
+
+    # Answers to the caller's own requests: theirs alone, whatever the role. "Approved" stays until the action is done.
+    try:
+        for a in q(db, """SELECT id, document_type, document_id, document_numero, statut, decided_by_nom, motif
+                          FROM approval_requests a
+                          WHERE requested_by=%s AND decided_at > CURRENT_TIMESTAMP - INTERVAL '30 days'
+                            AND (statut='APPROVED' OR statut='REJECTED')
+                            AND NOT EXISTS (SELECT 1 FROM approval_requests n WHERE n.document_type=a.document_type
+                                            AND n.document_id=a.document_id AND n.action=a.action AND n.id > a.id)
+                          ORDER BY decided_at DESC LIMIT 10""", ((user or {}).get("id"),)) or []:
+            ok = a["statut"] == "APPROVED"
+            num = a["document_numero"] or f"{a['document_type']}#{a['document_id']}"
+            notifs.insert(0, {
+                "type": "approbation_ok" if ok else "approbation_non", "level": "info" if ok else "danger", "icon": "da",
+                "doc_id": a["document_id"], "doc_type": a["document_type"], "ref": str(a["id"]),
+                "title": f"{num} : approbation {'accordée' if ok else 'refusée'}",
+                "params": {"numero": num, "who": a["decided_by_nom"] or "—", "motif": a["motif"] or "—"},
+                "detail": f"Par {a['decided_by_nom'] or '—'}" + ("" if ok else f" : {a['motif'] or 'sans motif'}"),
+            })
+    except Exception as e:
+        logger.error(f"approval answer notifs: {e}")
     return {
         "total":        len(notifs),
         "danger":       sum(1 for n in notifs if n['level'] == 'danger'),
