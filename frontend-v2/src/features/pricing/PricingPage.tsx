@@ -149,7 +149,7 @@ export function PricingPage() {
                 <button type="button" onClick={() => copy(current)} className="rounded-md border border-line px-3 py-2 font-medium hover:border-accent">{t('pricing.copy')}</button>
                 <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('pricing.delete')}</button>
               </div>
-              <ConfirmDialog open={asking} title={t('pricing.delete')} message={t('pricing.deleteAsk')} confirmLabel={t('pricing.confirmDelete')} onCancel={() => setAsking(false)}
+              <ConfirmDialog open={asking} title={t('pricing.delete')} message={t('pricing.deleteAsk')} confirmLabel={t('pricing.confirmDelete')} confirmDisabled={del.isPending} onCancel={() => setAsking(false)}
                 onConfirm={async () => { try { await del.mutateAsync(current.id); setAsking(false); setOpen(false) } catch (err) { setAsking(false); setErrMsg((err as Error).message) } }} />
             </div>
           </div>

@@ -27,7 +27,13 @@ const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 p
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
 const th = 'pb-2 font-medium'
 
+/** Remounted for each record: a message, a reason or an open dialog never carries over to another one. */
 export function FactureDetailPage() {
+  const id = useParams().id
+  return <FactureDetail key={id} />
+}
+
+function FactureDetail() {
   const { t, i18n } = useT()
   const id = Number(useParams().id)
   const navigate = useNavigate()
@@ -71,7 +77,7 @@ export function FactureDetailPage() {
         subtitle={f.client_name}
         actions={
           <>
-            {draft && <button type="button" className={primary} onClick={() => setConfirmIssue(true)}>{t('invoices.issue')}</button>}
+            {draft && <button type="button" className={primary} onClick={() => { setIssueDate(''); setConfirmIssue(true) }}>{t('invoices.issue')}</button>}
             {collecting && f.client_id != null && Number(f.reste_a_payer) > 0.001 && <button type="button" className={primary} onClick={() => setPayOpen(true)}>{t('invoices.recordPayment')}</button>}
             {canCredit && <button type="button" className={btn} onClick={() => setCreditOpen(true)}>{t('credit.create')}</button>}
             {f.client_id != null && f.source !== 'ACOMPTE' && <Link to={`/sales/invoices/new?client=${f.client_id}`} className={btn}>{t('invoices.newForCustomer')}</Link>}
@@ -178,7 +184,7 @@ export function FactureDetailPage() {
       {draft && (
         <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('invoices.deleteDraft')}</button>
-          <ConfirmDialog open={asking} title={t('invoices.deleteDraft')} message={t('invoices.deleteAsk')} confirmLabel={t('invoices.confirm')} onCancel={() => setAsking(false)}
+          <ConfirmDialog open={asking} title={t('invoices.deleteDraft')} message={t('invoices.deleteAsk')} confirmLabel={t('invoices.confirm')} confirmDisabled={del.isPending} onCancel={() => setAsking(false)}
             onConfirm={async () => { if (await run(() => del.mutateAsync())) navigate('/sales/invoices'); else setAsking(false) }} />
         </section>
       )}

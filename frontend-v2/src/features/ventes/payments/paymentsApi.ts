@@ -1,8 +1,13 @@
 import { api } from '../../../lib/api'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 
 export const METHODES = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
 export const FINANCE_ROLES = ['ADMIN', 'MANAGER', 'FINANCE']
+/** A cheque or a bill is deposited on its due date: both payment forms ask for it. */
+export const NEEDS_DUE_DATE = ['CHEQUE', 'TRAITE']
+/** Everything a customer payment changes: balances, open invoices offered by the forms, plans, treasury, accounts. */
+export const PAYMENT_KEYS = ['encaissements', 'factures', 'factures-stats', 'creances', 'commandes', 'venc-open', 'echeanciers', 'trs', 'acct', 'comptes', 'client-situation'] as const
+export const refreshPayments = (qc: QueryClient) => { for (const k of PAYMENT_KEYS) void qc.invalidateQueries({ queryKey: [k] }) }
 export const r3 = (n: number) => Math.round(n * 1000) / 1000
 
 export type Avoir = {

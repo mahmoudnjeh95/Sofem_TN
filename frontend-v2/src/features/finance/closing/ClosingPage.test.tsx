@@ -107,3 +107,17 @@ test('shows the forbidden explanation on 403', async () => {
   renderWithProviders(<AuthProvider><ClosingPage /></AuthProvider>)
   expect((await screen.findAllByRole('alert'))[0]).toBeInTheDocument()
 })
+
+test('each check links to the page where it is fixed', async () => {
+  const u = userEvent.setup()
+  const checks = {
+    '3 facture(s) client en brouillon dans les mois précédents': '/sales/invoices',
+    '1 employé(s) actif(s) sans fiche de paie ce mois': '/finance/payroll',
+    '2 mouvement(s) bancaire(s) du mois non rapproché(s)': '/finance/accounts',
+    '1 caisse(s) sans arrêté ce mois': '/finance/accounts',
+  }
+  setup('MANAGER', { 'GET /api/cloture/2025-09': preview('2025-09', {}, Object.keys(checks).slice(0, 2), Object.keys(checks).slice(2)) })
+  await u.click(await screen.findByRole('row', { name: /^2025-09/ }))
+  await screen.findByText('1 caisse(s) sans arrêté ce mois')
+  for (const [text, to] of Object.entries(checks)) expect(screen.getByRole('link', { name: `Voir : ${text}` })).toHaveAttribute('href', to)
+})

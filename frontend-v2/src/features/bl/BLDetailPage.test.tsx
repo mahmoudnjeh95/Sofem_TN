@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes } from 'react-router-dom'
 import { isoToday } from '../../lib/dates'
 import { fail, mockApi, renderWithProviders } from '../../test/mockApi'
 import { BL_OF, BL_OF_OPEN, BL_STOCK } from './blFixtures'
@@ -235,4 +235,39 @@ test('a delivered, not yet invoiced note offers "Créer la facture" for its cust
   mockApi({ 'GET /api/bl/10/detail': { ...BL_STOCK, statut: 'LIVRE', client_id: 5, facture_numero: null } })
   mount()
   expect(await screen.findByRole('link', { name: 'Créer la facture' })).toHaveAttribute('href', '/sales/invoices/new?client=5')
+})
+
+test('the cancel confirmation cannot be sent twice', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'POST /api/bl/10/annuler-stock': () => new Promise(() => {}) })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Annuler le BL' }))
+  await u.type(screen.getByLabelText('Motif d’annulation (obligatoire)'), 'erreur de client')
+  const ok = screen.getByRole('button', { name: 'Confirmer l’annulation' })
+  await u.click(ok)
+  await waitFor(() => expect(ok).toBeDisabled())
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+})
+test('the reason typed for one note is not kept when the dialog or another note is opened', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/bl/10/detail': BL_STOCK, 'GET /api/bl/12/detail': { ...BL_STOCK, id: 12, numero: 'BL-0012' } })
+  renderWithProviders(<><Link to="/sales/delivery/12">autre</Link><Routes><Route path="/sales/delivery/:id" element={<BLDetailPage />} /></Routes></>, '/sales/delivery/10')
+  await u.click(await screen.findByRole('button', { name: 'Annuler le BL' }))
+  await u.type(screen.getByLabelText('Motif d’annulation (obligatoire)'), 'erreur de client')
+  await u.click(screen.getByRole('button', { name: 'Annuler' }))
+  await u.click(screen.getByRole('button', { name: 'Annuler le BL' }))
+  expect(screen.getByLabelText('Motif d’annulation (obligatoire)')).toHaveValue('')
+  await u.type(screen.getByLabelText('Motif d’annulation (obligatoire)'), 'encore')
+  await u.click(screen.getByRole('button', { name: 'Annuler' }))
+  await u.click(screen.getByRole('link', { name: 'autre' }))
+  await screen.findByRole('heading', { name: /BL-0012/ })
+  await u.click(screen.getByRole('button', { name: 'Annuler le BL' }))
+  expect(screen.getByLabelText('Motif d’annulation (obligatoire)')).toHaveValue('')
+})
+test.each([['FINANCE', false], ['WAREHOUSE_MANAGER', false], ['SUPERVISOR', true], ['CHEF_ATELIER', true], ['MANAGER', true]])('the production delivery form is offered only to roles the server accepts: %s', async (role, shown) => {
+  localStorage.setItem('role', role)
+  mockApi({ 'GET /api/bl/11/detail': BL_OF_OPEN })
+  mount(11)
+  await screen.findByRole('heading', { name: /BL-0011/ })
+  expect(!!screen.queryByRole('button', { name: 'Marquer comme livré' })).toBe(shown)
 })

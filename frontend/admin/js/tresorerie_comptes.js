@@ -335,7 +335,7 @@ async function tcCreerDepuis(lid) {
 async function _tcEcheancier() {
   const j = _tc.jours || 60;
   const e = await api(`/api/tresorerie/echeancier?jours=${j}`);
-  const tl = { FACTURE_CLIENT: 'Facture client', CHEQUE_CLIENT: 'Chèque client', TRAITE_CLIENT: 'Traite client', FACTURE_FOURNISSEUR: 'Facture fournisseur', EFFET_EMIS: 'Effet émis', TRAITE_FOURNISSEUR: 'Traite fournisseur' };
+  const tl = { FACTURE_CLIENT: 'Facture client', CHEQUE_CLIENT: 'Chèque client', TRAITE_CLIENT: 'Traite client', ECHEANCE_CLIENT: 'Échéance client', FACTURE_FOURNISSEUR: 'Facture fournisseur', EFFET_EMIS: 'Effet émis', TRAITE_FOURNISSEUR: 'Traite fournisseur' };
   const max = Math.max(1, ...e.semaines.map(s => Math.max(s.entrees, s.sorties)));
   const list = (rows, color) => rows.map(r => `<tr style="border-bottom:1px solid var(--border)"><td ${_tcTD(r.echeance < new Date().toISOString().slice(0, 10) ? 'color:var(--red)' : '')}>${_tcD(r.echeance)}</td>
     <td ${_tcTD()}>${escapeHtml(tl[r.type] || r.type)}</td><td ${_tcTD()}>${_tcEsc(r.tiers || '')}</td><td ${_tcTD("font-family:'IBM Plex Mono',monospace;font-size:10px")}>${_tcEsc(r.ref || '')}</td>

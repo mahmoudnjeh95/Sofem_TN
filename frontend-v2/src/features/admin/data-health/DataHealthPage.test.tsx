@@ -42,3 +42,17 @@ test('lists open logins of operators who left and hourly operators without a rat
   expect(screen.getByRole('heading', { name: /sans taux/ })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '#5' })).toHaveAttribute('href', '/people/operators')
 })
+
+test('lists issued invoices without a definitive number and payments that disagree with their cheque', async () => {
+  mockApi({ 'GET /api/admin/data-health': { ...base,
+    factures_numero_provisoire: { total: 1, lignes: [{ id: 9, numero: 'PROV-000009', client_nom: 'ACME', date_facture: '2026-03-01', statut: 'ENVOYEE' }] },
+    paiements_statut_incoherent: { total: 1, lignes: [{ id: 4, numero: 'ENC-2026-004', client_nom: 'Sotex', methode: 'CHEQUE', montant: 500, date_paiement: '2026-03-02', statut: 'RECU', effet_numero: 'CH-77', effet_statut: 'REFUSE' }] },
+  } })
+  renderWithProviders(<DataHealthPage />)
+  expect(await screen.findByRole('link', { name: 'PROV-000009' })).toHaveAttribute('href', '/sales/invoices/9')
+  expect(screen.getByRole('heading', { name: /Factures émises sans numéro définitif/ })).toHaveTextContent('(1)')
+  expect(screen.getByRole('heading', { name: /Règlements en désaccord avec leur chèque ou traite/ })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'ENC-2026-004' })).toHaveAttribute('href', '/sales/payments')
+  expect(screen.getByText('Règlement : Reçu · CH-77 : Refusé')).toBeInTheDocument()
+  expect(screen.queryByRole('button')).toBeNull()
+})

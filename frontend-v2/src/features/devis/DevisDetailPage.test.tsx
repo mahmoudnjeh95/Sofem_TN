@@ -207,3 +207,14 @@ test('a status change sends the version on screen; if someone else saved first t
   doc = mk('ENVOYE', { version: 4 })                                               // what the other person saved
   await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/devis/3').length).toBeGreaterThan(1))
 })
+
+test('deleting cannot be confirmed twice', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/devis/3': mk('BROUILLON'), 'DELETE /api/devis/3': () => new Promise(() => {}) })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Supprimer le devis' }))
+  const ok = screen.getByRole('button', { name: 'Confirmer la suppression' })
+  await u.click(ok)
+  await waitFor(() => expect(ok).toBeDisabled())
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})

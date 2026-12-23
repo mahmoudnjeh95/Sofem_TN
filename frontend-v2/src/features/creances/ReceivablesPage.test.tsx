@@ -84,9 +84,13 @@ test('records the payment with the exact body, then confirms and refreshes', asy
   await u.type(dlg().getByLabelText('Banque'), 'BIAT')
   await u.type(dlg().getByLabelText('Référence (n° chèque, virement…)'), 'CHQ-77')
   await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
+  expect(await dlg().findByRole('alert')).toHaveTextContent('Indiquez la date d’échéance du chèque ou de la traite.')
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  await u.type(dlg().getByLabelText('Échéance du chèque ou de la traite'), '15/01/2027')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
   expect(await screen.findByText('Règlement enregistré')).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
-    methode: 'CHEQUE', montant: 350, devise: 'TND', client_id: 5, date_paiement: isoToday(), banque: 'BIAT', reference: 'CHQ-77', notes: null,
+    methode: 'CHEQUE', montant: 350, devise: 'TND', client_id: 5, date_paiement: isoToday(), banque: 'BIAT', date_echeance: '2027-01-15', reference: 'CHQ-77', notes: null,
     affectations: [{ facture_id: 21, montant_affecte: 300 }, { facture_id: 22, montant_affecte: 50 }],
   })
   await waitFor(() => expect(calls.filter((c) => c.path === '/api/creances/summary').length).toBeGreaterThanOrEqual(2))

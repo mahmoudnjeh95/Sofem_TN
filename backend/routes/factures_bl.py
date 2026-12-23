@@ -205,15 +205,33 @@ def _dmy(v) -> str:
     return f"{v[8:10]}/{v[5:7]}/{v[0:4]}" if len(v) == 10 else v
 
 
-_ACOMPTES_LIBRES_SQL = """
-    SELECT f.id, f.numero, f.date_facture, f.montant_ht, f.montant_tva, f.montant_ttc, f.commande_id,
+# Invoice deducting the down payment `f`: a live one, unless it was itself credited in full (the
+# deduction went back with the credit note). Only one can exist at a time.
+DEDUCTION_ACOMPTE_SQL = """(SELECT g.numero FROM facture_lignes fl JOIN factures g ON g.id = fl.facture_id
+    WHERE fl.acompte_facture_id = f.id AND g.statut <> 'ANNULEE'
+      AND NOT EXISTS (SELECT 1 FROM avoir_lignes al JOIN avoirs av ON av.id = al.avoir_id
+                      WHERE al.facture_ligne_id = fl.id AND av.statut = 'VALIDE')
+    ORDER BY g.id LIMIT 1)"""
+
+
+def _avoirs_sql(col):
+    """Already credited on invoice `f` (``col``: an amount column of avoirs)."""
+    return f"COALESCE((SELECT SUM(av.{col}) FROM avoirs av WHERE av.facture_id = f.id AND av.statut = 'VALIDE'), 0)"
+
+
+# Amounts are what is left of the down payment once its own credit notes are taken off
+_ACOMPTES_LIBRES_SQL = f"""
+    SELECT * FROM (
+    SELECT f.id, f.numero, f.date_facture, f.montant_ht - {_avoirs_sql('montant_ht')} AS montant_ht,
+           f.montant_tva - {_avoirs_sql('montant_tva')} AS montant_tva,
+           f.montant_ttc - {_avoirs_sql('montant_ttc')} AS montant_ttc, f.commande_id,
            f.statut, cc.numero AS commande_numero,
            COALESCE((SELECT MAX(taux_tva) FROM facture_lignes WHERE facture_id = f.id), f.taux_tva) AS taux_tva
     FROM factures f LEFT JOIN commandes_client cc ON cc.id = f.commande_id
     WHERE f.source = 'ACOMPTE' AND f.client_id = %s AND f.statut NOT IN ('BROUILLON','ANNULEE')
-      AND NOT EXISTS (SELECT 1 FROM facture_lignes fl JOIN factures g ON g.id = fl.facture_id
-                      WHERE fl.acompte_facture_id = f.id AND g.statut <> 'ANNULEE')
-    ORDER BY f.date_facture, f.id
+      AND {DEDUCTION_ACOMPTE_SQL} IS NULL
+    ) x WHERE x.montant_ht > 0
+    ORDER BY x.date_facture, x.id
 """
 
 
@@ -293,8 +311,8 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
             # Lock the down-payments, then look again: another invoice may have deducted one meanwhile.
             ids = sorted(a["id"] for a in chosen)
             cur.execute("SELECT id FROM factures WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (ids,))
-            again, _libres = _pick_acomptes(cur, bls, data.acompte_ids)
-            if sorted(a["id"] for a in again) != ids:
+            chosen, _libres = _pick_acomptes(cur, bls, data.acompte_ids)
+            if sorted(a["id"] for a in chosen) != ids:
                 raise HTTPException(409, "Un acompte vient d'être déduit sur une autre facture : recommencez")
         lignes, tot, recap = _build_lines(cur, bls, cfg, regime, chosen)
         cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
@@ -370,6 +388,9 @@ def _commande_a_facturer(cur, cmd_id, cfg, lock=False):
     if (cc.get("statut") or "").upper() == "ANNULEE":
         raise HTTPException(409, "Commande annulée")
     tva_def, _, _ = company_rates(cfg)
+    if lock:
+        # The invoice of a single OF (factures.create_facture_from_of) takes the same lock
+        cur.execute("SELECT id FROM ordres_fabrication WHERE commande_id=%s ORDER BY id FOR UPDATE", (cmd_id,))
     cur.execute(f"""
         SELECT o.id, o.numero, o.statut, o.produit_id, COALESCE(o.quantite_facturee, o.quantite) AS quantite,
                COALESCE(o.produit_prix_snapshot, 0) AS pu, p.nom AS produit_nom, p.unite,
@@ -460,6 +481,10 @@ def create_facture_from_commande(cmd_id: int, request: Request, data: FactureFro
         if chosen:
             ids = sorted(a["id"] for a in chosen)
             cur.execute("SELECT id FROM factures WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (ids,))
+            # Then look again: another invoice may have deducted one, or a credit note been made, meanwhile
+            chosen, _ = _acomptes_commande(cur, cc, data.acompte_ids)
+            if sorted(a["id"] for a in chosen) != ids:
+                raise HTTPException(409, "Un acompte vient d'être déduit sur une autre facture : recommencez")
         lignes, tot, recap = _lines_from(rows, cfg, regime, chosen, what="de la commande")
         cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
         client = cur.fetchone() or {}
@@ -641,8 +666,8 @@ def list_acomptes(commande_id: Optional[int] = None, client_id: Optional[int] = 
     rows = q(db, f"""
         SELECT f.id, f.numero, f.date_facture, f.statut, f.montant_ht, f.montant_tva, f.montant_ttc,
                f.montant_paye, f.commande_id, cc.numero AS commande_numero,
-               (SELECT g.numero FROM facture_lignes fl JOIN factures g ON g.id = fl.facture_id
-                 WHERE fl.acompte_facture_id = f.id AND g.statut <> 'ANNULEE' LIMIT 1) AS deduit_sur
+               {_avoirs_sql('montant_ht')} AS montant_avoir_ht,
+               {DEDUCTION_ACOMPTE_SQL} AS deduit_sur
         FROM factures f LEFT JOIN commandes_client cc ON cc.id = f.commande_id
         WHERE f.source = 'ACOMPTE' AND {where}
         ORDER BY f.date_facture, f.id
@@ -686,8 +711,8 @@ def create_acompte(data: AcompteCreate, request: Request, user=Depends(get_curre
         ht = ht.quantize(Decimal("0.001"))
         if ht <= 0:
             raise HTTPException(400, "Montant d'acompte nul")
-        cur.execute("""SELECT COALESCE(SUM(montant_ht), 0) AS s FROM factures
-                       WHERE source='ACOMPTE' AND commande_id=%s AND statut<>'ANNULEE'""", (cmd["id"],))
+        cur.execute(f"""SELECT COALESCE(SUM(f.montant_ht - {_avoirs_sql('montant_ht')}), 0) AS s FROM factures f
+                        WHERE f.source='ACOMPTE' AND f.commande_id=%s AND f.statut<>'ANNULEE'""", (cmd["id"],))
         deja = D(cur.fetchone()["s"])
         if cmd_ht > 0 and deja + ht > cmd_ht + Decimal("0.001"):
             raise HTTPException(400, f"Les acomptes dépasseraient le montant HT de la commande "

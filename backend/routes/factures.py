@@ -228,9 +228,9 @@ def factures_stats(db=Depends(get_db)):
             COALESCE(SUM(montant_avoir) FILTER (WHERE statut<>'ANNULEE'), 0)                    AS total_avoir,
             COALESCE(SUM(montant_retenue) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_retenue,
             COALESCE(SUM(montant_abandon) FILTER (WHERE statut<>'ANNULEE'), 0)                  AS total_abandon,
-            COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut<>'ANNULEE'), 0)       AS total_du,
-            -- same rule as the receivables aging (creances.py): not cancelled, balance due, due date passed
-            COUNT(*) FILTER (WHERE statut<>'ANNULEE' AND montant_ttc - montant_paye > 0.001
+            COALESCE(SUM(montant_ttc - montant_paye) FILTER (WHERE statut NOT IN ('ANNULEE','BROUILLON')), 0) AS total_du,
+            -- same rule as the receivables aging (creances.py): issued, not cancelled, balance due, due date passed
+            COUNT(*) FILTER (WHERE statut NOT IN ('ANNULEE','BROUILLON') AND montant_ttc - montant_paye > 0.001
                              AND date_echeance < CURRENT_DATE)                                  AS en_retard
         FROM factures
     """, fetch_one=True)
@@ -334,6 +334,8 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
                            user=Depends(get_current_user), db=Depends(get_db)):
     """Create a persisted sales invoice from a completed OF."""
     data = data or {}
+    # Two clicks at once: the second waits here, then sees the invoice of the first
+    q(db, "SELECT id FROM ordres_fabrication WHERE id=%s FOR UPDATE", (of_id,), fetch_one=True)
     of = get_of_data(of_id, db)  # raises 404 if OF missing; pulls frozen snapshot prices
     if of.get("statut") != "COMPLETED":
         raise HTTPException(400, "Facture disponible uniquement pour les OFs terminés")

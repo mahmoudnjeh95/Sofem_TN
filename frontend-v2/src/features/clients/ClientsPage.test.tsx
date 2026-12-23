@@ -130,3 +130,15 @@ test('a customer in VAT suspension needs its certificate number', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent("numéro de l'attestation est obligatoire")
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
+
+test('deactivating a customer cannot be confirmed twice', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/clients': CLIENTS, 'GET /api/clients/5': DETAIL5, 'DELETE /api/clients/5': () => new Promise(() => {}) })
+  renderWithProviders(<ClientsPage />)
+  await u.click(await screen.findByRole('button', { name: 'Modifier Delta Mécanique' }))
+  await u.click(await screen.findByRole('button', { name: 'Désactiver' }))
+  const ok = screen.getByRole('button', { name: 'Confirmer la désactivation' })
+  await u.click(ok)
+  await waitFor(() => expect(ok).toBeDisabled())
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
