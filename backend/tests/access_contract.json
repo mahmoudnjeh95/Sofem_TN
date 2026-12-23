@@ -1268,6 +1268,12 @@
   "QUALITY_MANAGER",
   "SUPERVISOR"
  ],
+ "GET /api/of/operateurs-occupes": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
  "GET /api/of/{of_id}": [
   "ADMIN",
   "CHEF_ATELIER",

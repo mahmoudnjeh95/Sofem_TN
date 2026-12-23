@@ -106,6 +106,19 @@ def create_auto_bl(db, of_id, quantite, destinataire=None, adresse=None,
 
 # ── Stock ──────────────────────────────────────────────────────────────────
 
+def pending_da_block(db, of_id, settings=None):
+    """Why production cannot start yet, or None. Only when negative stock is not allowed (then a shortage never
+    blocks): the OF waits for its purchase requests. Same answer from the OF and from its first operation."""
+    settings = load_settings(db) if settings is None else settings
+    if setting_on(settings, "stock_negatif_autorise"):
+        return None
+    n = q(db, "SELECT COUNT(*) n FROM demandes_achat WHERE of_id = %s AND statut IN ('PENDING', 'ORDERED')",
+          (of_id,), fetch_one=True)["n"]
+    if not n:
+        return None
+    return {"message": f"Démarrage bloqué — {n} DA(s) en attente de réception", "pending_das": n, "statut": "APPROVED"}
+
+
 def deduct_stock_at_start(db, of, user=None, settings=None):
     """Take the OF's materials out of stock when production starts.
 
@@ -140,12 +153,18 @@ def deduct_stock_at_start(db, of, user=None, settings=None):
         if q(db, "SELECT 1 FROM mouvements_stock WHERE of_id=%s AND materiau_id=%s AND type='SORTIE' LIMIT 1",
              (of_id, mid), fetch_one=True):
             continue
-        apres = avant - qte if setting_on(settings, "stock_negatif_autorise") else max(0.0, avant - qte)
+        # Without negative stock only what is there leaves; the movement says that quantity, so that
+        # cancelling the OF puts back exactly what was taken.
+        requis = qte
+        if not setting_on(settings, "stock_negatif_autorise"):
+            qte = min(requis, max(0.0, avant))
+        apres = avant - qte
+        motif = f"Sortie stock — OF {numero} démarré" + (f" (requis {requis:g}, stock insuffisant)" if qte < requis else "")
         exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (apres, mid))
         exe(db, """
             INSERT INTO mouvements_stock (materiau_id, of_id, type, quantite, stock_avant, stock_apres, motif)
             VALUES (%s, %s, 'SORTIE', %s, %s, %s, %s)
-        """, (mid, of_id, qte, avant, apres, f"Sortie stock — OF {numero} démarré"))
+        """, (mid, of_id, qte, avant, apres, motif))
         done.append({"materiau_nom": b.get("nom") or "Matériau", "quantite": qte,
                      "unite": b.get("unite") or "pcs", "stock_avant": avant, "stock_apres": apres})
     if done:
