@@ -670,6 +670,10 @@ def qa_fix_checks():
         got = r.json().get("pin") if r.status_code == 200 else None
         check("a manager trying the admin's PIN gets no 'already used' answer; the server assigns another PIN",
               r.status_code == 200 and got and got != "4821" and len(got) == 4, f"{r.status_code} {r.text[:120]}")
+        # Its PIN is random: free it, so it can never be one of the fixed PINs used below (e.g. the "wrong" one).
+        cx = psycopg2.connect(uri); cx.autocommit = True
+        cx.cursor().execute("UPDATE users SET actif=FALSE WHERE pin_lookup=%s", (__import__("pin_policy").pin_lookup(got or ""),))
+        cx.close()
         op2 = c.post("/api/operateurs", headers=H, json={"nom": "Op", "prenom": "Deux", "specialite": "X"}).json().get("id")
         r = c.post(f"/api/operateurs/{op2}/create-user", headers=HM, json={"role": "ADMIN"})
         check("a manager cannot create an ADMIN account (403)", r.status_code == 403, f"{r.status_code} {r.text[:100]}")
