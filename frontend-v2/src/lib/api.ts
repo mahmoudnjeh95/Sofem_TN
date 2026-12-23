@@ -53,6 +53,11 @@ export function getSession(): Session | null {
     username: localStorage.getItem('username') || undefined,
   }
 }
+/** Who is signed in, '' for nobody: tells one person's drafts and cached data from another's. */
+export const userKey = (s: Session | null): string => (s ? (s.username || [s.prenom, s.nom].filter(Boolean).join('.')).trim().toLowerCase() : '')
+/** Did another tab change the session? (key of a `storage` event; null = everything was cleared) */
+export const isSessionKey = (k: string | null) => k === null || k === COOKIE_MARK || (KEYS as readonly string[]).includes(k)
+
 export function saveSession(s: Session) {
   for (const k of KEYS) {
     if (k === 'token' && !s.token) localStorage.removeItem('token')      // cookie session: nothing readable to keep
@@ -268,13 +273,20 @@ export async function mfaSetupFinish(setupToken: string, code: string): Promise<
   return { session: sessionFrom(r), backupCodes: r.backup_codes }
 }
 
+/** Changing one's own password ends every older session. The server renews this one: by cookie, or (bearer sessions) with a new token to store. */
+export function keepSession(r: { token?: string } | undefined) {
+  if (r?.token && localStorage.getItem('token')) localStorage.setItem('token', r.token)
+}
+
 /** The signed-in user changes their own password. */
-export function changePassword(currentPassword: string, newPassword: string) {
-  return api<{ message: string }>('/api/auth/password/change', {
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const r = await api<{ message: string; token?: string }>('/api/auth/password/change', {
     method: 'POST',
     noAuthRedirect: true,
     body: { current_password: currentPassword, new_password: newPassword },
   })
+  keepSession(r)
+  return r
 }
 
 export function logout() {

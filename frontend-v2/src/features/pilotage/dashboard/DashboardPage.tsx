@@ -7,7 +7,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AlertTriangle, CheckCheck, CheckCircle2, ChevronRight, Clock, Factory, FileText, Receipt, RefreshCw, Boxes, PackagePlus, type LucideIcon } from 'lucide-react'
 import { Stat, StatGrid } from '../../../components/Stat'
 import { useBadgeCounts } from '../../../app/useNavBadges'
-import { visibleGroups } from '../../../app/nav'
+import { canOpen, visibleGroups } from '../../../app/nav'
 import type { Devis } from '../../devis/devisApi'
 import { prefersReducedMotion } from '../../../lib/motion'
 import { useAuth } from '../../../auth/authContext'
@@ -20,8 +20,8 @@ import { capFirst, money, fmtDate, dateLocale } from '../../../lib/format'
 import { addDays, isoToday } from '../../../lib/dates'
 import type { CreanceSummary } from '../../creances/creancesApi'
 
-type Dash = { ordres_actifs: number; urgents: number; taux_completion: number; alertes_stock: number; en_retard: number; graphique: { mois: string; total: number | string }[] }
-type OF = { id: number; numero: string; statut: string; priorite?: string | null; produit_nom?: string | null; client_nom?: string | null; date_echeance?: string | null }
+type Dash = { ordres_actifs: number; urgents: number; taux_completion: number; alertes_stock: number; en_retard: number; graphique: { mois: string; total: number | string }[]; a_approuver?: number; a_surveiller?: Watch[] }
+type Watch = { id: number; numero: string; produit_nom?: string | null; client_nom?: string | null; date_echeance?: string | null; retard: boolean; urgent: boolean }
 type Mat = { id: number; nom: string; unite?: string; stock_actuel: number | string; stock_minimum: number | string; alerte?: boolean }
 type Q = { isLoading: boolean; error: unknown; refetch: () => unknown }
 type Echeance = { date: string; code: string; libelle: string; statut: 'A_VENIR' | 'EN_RETARD' | 'FAITE' | 'PASSEE'; montant?: number; estime?: boolean; lien?: string; periode?: string }
@@ -52,6 +52,10 @@ function Card({ title, to, q, rows, children }: { title: string; to?: string; q:
     </section>
   )
 }
+
+/** A link, or plain text when the reader may not open the page. */
+const MaybeLink = ({ to, className, children }: { to?: string; className: string; children: ReactNode }) =>
+  (to ? <Link to={to} className={`${className} hover:text-accent`}>{children}</Link> : <span className={className}>{children}</span>)
 
 const hourInTunis = (now: number) => Number(new Date(now).toLocaleString('en-GB', { timeZone: 'Africa/Tunis', hour: '2-digit', hour12: false })) % 24
 
@@ -144,8 +148,7 @@ export function DashboardPage() {
   const canFinance = FINANCE.includes(role)
   const canStock = STOCK.includes(role)
   // The dashboard stays live: figures refresh every minute while the page is open.
-  const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dash>('/api/dashboard'), refetchInterval: REFRESH_MS })
-  const ofs = useQuery({ queryKey: ['of', 'dashboard'], queryFn: () => api<OF[]>('/api/of?limit=100'), refetchInterval: REFRESH_MS })
+  const dash = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dash>('/api/dashboard'), refetchInterval: REFRESH_MS, staleTime: 0 })
   const mats = useQuery({ queryKey: ['materiaux', 'dashboard'], queryFn: () => api<Mat[]>('/api/materiaux'), enabled: canStock })
   const fin = useQuery({ queryKey: ['dashboard', 'finance'], queryFn: () => api<Fin>('/api/dashboard/finance'), enabled: canFinance })
   const cre = useQuery({ queryKey: ['creances', 'summary'], queryFn: () => api<CreanceSummary>('/api/creances/summary'), enabled: canFinance })
@@ -154,12 +157,10 @@ export function DashboardPage() {
   const tnd = (n: number) => money(n, 'TND', lang)
   const animate = !prefersReducedMotion()
 
-  const attention = (ofs.data ?? [])
-    .filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.statut))
-    .map((o) => ({ o, late: !!o.date_echeance && o.date_echeance.slice(0, 10) < today, urgent: o.priorite === 'URGENT' }))
-    .filter((x) => x.late || x.urgent)
-    .sort((a, b) => Number(b.late) - Number(a.late) || (a.o.date_echeance ?? '9').localeCompare(b.o.date_echeance ?? '9'))
-    .slice(0, 8)
+  // Everybody sees the figures; a link is only offered to the pages this role may open.
+  const go = (to: string) => (canOpen(to.split('?')[0], role) ? to : undefined)
+  // Chosen by the server over all the orders (late first, then urgent)
+  const attention = dash.data?.a_surveiller ?? []
   const ratio = (m: Mat) => num(m.stock_actuel) / (num(m.stock_minimum) || 1)
   const lowMats = (mats.data ?? []).filter((m) => m.alerte ?? num(m.stock_actuel) < num(m.stock_minimum)).sort((a, b) => ratio(a) - ratio(b)).slice(0, 8)
   const d = dash.data
@@ -172,11 +173,11 @@ export function DashboardPage() {
     <section aria-label={t('home.production')}>
       {dash.isLoading ? <div className="rounded-xl border border-line bg-surface"><Skeleton rows={2} /></div> : dash.error ? <QueryError error={dash.error} onRetry={() => dash.refetch()} /> : d && (
         <StatGrid cols={5} className="stagger">
-          <Stat label={t('home.kpi.actifs')} value={num(d.ordres_actifs)} to="/production/work-orders" />
-          <Stat label={t('home.kpi.urgents')} value={num(d.urgents)} to="/production/work-orders?urgent=1" tone="warning" />
+          <Stat label={t('home.kpi.actifs')} value={num(d.ordres_actifs)} to={go('/production/work-orders')} />
+          <Stat label={t('home.kpi.urgents')} value={num(d.urgents)} to={go('/production/work-orders?urgent=1')} tone="warning" />
           <Stat label={t('home.kpi.taux')} value={num(d.taux_completion)} format={(n) => `${Math.round(n * 10) / 10} %`} tone="success" />
-          <Stat label={t('home.kpi.stock')} value={num(d.alertes_stock)} to="/stock/inventory" tone="warning" />
-          <Stat label={t('home.kpi.retard')} value={num(d.en_retard)} to="/production/work-orders?late=1" tone="danger" />
+          <Stat label={t('home.kpi.stock')} value={num(d.alertes_stock)} to={go('/stock/inventory')} tone="warning" />
+          <Stat label={t('home.kpi.retard')} value={num(d.en_retard)} to={go('/production/work-orders?late=1')} tone="danger" />
         </StatGrid>
       )}
     </section>
@@ -184,13 +185,13 @@ export function DashboardPage() {
 
   return (
     <div className="max-w-7xl space-y-6">
-      <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching || ofs.isFetching}
-        onRefresh={() => { void dash.refetch(); void ofs.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
+      <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching}
+        onRefresh={() => { void dash.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
 
       {role === 'ADMIN' && <SetupCard />}
 
       <div className="grid items-start gap-6 xl:grid-cols-3">
-        <TodoCard role={role} today={today} drafts={(ofs.data ?? []).filter((o) => o.statut === 'DRAFT').length} />
+        <TodoCard role={role} today={today} drafts={num(dash.data?.a_approuver)} />
 
         <div className="space-y-6 xl:col-span-2">
           {!canFinance && production}
@@ -214,17 +215,17 @@ export function DashboardPage() {
       {canFinance && production}
 
       <div className="stagger grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <Card title={t('home.attention.of')} to="/production/work-orders" q={ofs}>
+        <Card title={t('home.attention.of')} to={go('/production/work-orders')} q={dash}>
           {attention.length === 0 ? <p className="p-5 text-muted">{t('home.attention.none')}</p> : (
             <ul className="divide-y divide-line">
-              {attention.map(({ o, late, urgent }) => (
+              {attention.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
-                  <Link to={`/production/work-orders/${o.id}`} className="min-w-0 flex-1 hover:text-accent">
+                  <MaybeLink to={go(`/production/work-orders/${o.id}`)} className="min-w-0 flex-1">
                     <span className="num font-medium">{o.numero}</span> <span className="text-muted">{o.produit_nom ?? ''}{o.client_nom ? ` · ${o.client_nom}` : ''}</span>
                     {o.date_echeance && <span className="block text-sm text-muted">{t('home.attention.due', { date: fmtDate(o.date_echeance) })}</span>}
-                  </Link>
-                  {late && <span className="rounded-md bg-danger-bg px-2 py-0.5 text-sm font-medium text-danger">{t('home.attention.late')}</span>}
-                  {urgent && <span className="rounded-md bg-warning-bg px-2 py-0.5 text-sm font-medium text-warning">{t('home.attention.urgent')}</span>}
+                  </MaybeLink>
+                  {o.retard && <span className="rounded-md bg-danger-bg px-2 py-0.5 text-sm font-medium text-danger">{t('home.attention.late')}</span>}
+                  {o.urgent && <span className="rounded-md bg-warning-bg px-2 py-0.5 text-sm font-medium text-warning">{t('home.attention.urgent')}</span>}
                 </li>
               ))}
             </ul>
@@ -232,12 +233,12 @@ export function DashboardPage() {
         </Card>
 
         {canStock && (
-          <Card title={t('home.stock.title')} to="/stock/inventory" q={mats}>
+          <Card title={t('home.stock.title')} to={go('/stock/inventory')} q={mats}>
             {lowMats.length === 0 ? <p className="p-5 text-muted">{t('home.stock.none')}</p> : (
               <ul className="divide-y divide-line">
                 {lowMats.map((m) => (
                   <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
-                    <Link to={`/stock/materials?m=${m.id}`} className="min-w-0 flex-1 truncate hover:text-accent">{m.nom}</Link>
+                    <MaybeLink to={go(`/stock/materials?m=${m.id}`)} className="min-w-0 flex-1 truncate">{m.nom}</MaybeLink>
                     <bdi dir="ltr" className="num shrink-0 text-sm text-danger">{t('home.stock.level', { actuel: num(m.stock_actuel), min: num(m.stock_minimum), unite: m.unite ?? '' })}</bdi>
                   </li>
                 ))}

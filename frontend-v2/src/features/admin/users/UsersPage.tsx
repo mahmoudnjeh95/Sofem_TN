@@ -12,7 +12,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
-import { api, ApiError } from '../../../lib/api'
+import { api, ApiError, keepSession } from '../../../lib/api'
 import { useOptimisticMutation } from '../../../lib/queries'
 import { fmtDate } from '../../../lib/format'
 import { generatePassword, passwordOk } from '../../../lib/password'
@@ -67,7 +67,7 @@ export function UsersPage() {
 
   const save = useMutation({
     mutationFn: ({ id, body }: { id: number | null; body: Record<string, unknown> }) =>
-      id === null ? api('/api/auth/users', { method: 'POST', body }) : api(`/api/auth/users/${id}`, { method: 'PUT', body }),
+      id === null ? api('/api/auth/users', { method: 'POST', body }) : api<{ token?: string }>(`/api/auth/users/${id}`, { method: 'PUT', body }).then(keepSession),
     onSuccess: refresh,
   })
 

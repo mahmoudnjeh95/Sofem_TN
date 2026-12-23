@@ -170,3 +170,11 @@ test('on a phone the calendar opens on the agenda, and the month grid is one tap
     window.matchMedia = real
   }
 })
+
+test.each([['SUPERVISOR', true, true, true], ['CHEF_ATELIER', true, true, true], ['QUALITY_MANAGER', true, false, false], ['WAREHOUSE_MANAGER', false, false, false]])(
+  '%s is asked for exactly the lists the server opens to that role', async (role, qc, maint, slot) => {
+    const calls = setup(role)
+    await ready()
+    const asked = (p: string) => calls.some((c) => c.path === p)
+    expect([asked('/api/qualite/controles'), asked('/api/maintenance'), asked('/api/planning')]).toEqual([qc, maint, slot])
+  })

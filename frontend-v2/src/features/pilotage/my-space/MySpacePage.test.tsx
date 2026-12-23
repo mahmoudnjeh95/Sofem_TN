@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
+import { nKey } from './useNotifRead'
 import { MySpacePage } from './MySpacePage'
 
 const ME = { id: 7, sub: '7', role: 'SUPERVISOR', nom: 'Trabelsi', prenom: 'Sami', operateur_id: 3, mfa_verified: true, auth_method: 'password' }
@@ -170,4 +171,10 @@ test('a notification with its values is written in the screen language', async (
   renderWithProviders(<MySpacePage />)
   expect(await screen.findByRole('link', { name: 'OF en retard — OF-9' })).toBeInTheDocument()
   expect(screen.getByText('Vis · 4 jours de retard')).toBeInTheDocument()
+})
+
+test('a count alert about other items is a new alert, even with the same count', () => {
+  const n = { type: 'da', title: '3 demandes d’achat à approuver' }
+  expect(nKey({ ...n, ref: 'aaa' })).not.toBe(nKey({ ...n, ref: 'bbb' }))
+  expect(nKey(n)).toBe('da::3 demandes d’achat à approuver')
 })

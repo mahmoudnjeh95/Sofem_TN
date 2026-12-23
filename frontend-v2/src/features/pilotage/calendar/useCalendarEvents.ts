@@ -13,9 +13,9 @@ export const SOURCES: Source[] = [
   { type: 'da', path: '/api/achats/da', params: { limit: 500 } },
   { type: 'bc', path: '/api/achats/bc', params: { limit: 500 } },
   { type: 'br', path: '/api/achats/br', params: { limit: 500 } },
-  { type: 'qc', path: '/api/qualite/controles', roles: ['ADMIN', 'MANAGER', 'QUALITY_MANAGER'] },
-  { type: 'maint', path: '/api/maintenance', roles: ['ADMIN', 'MANAGER', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER'] },
-  { type: 'slot', path: '/api/planning', roles: ['ADMIN', 'MANAGER', 'CHEF_ATELIER'] },
+  { type: 'qc', path: '/api/qualite/controles', roles: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'QUALITY_MANAGER', 'CHEF_ATELIER'] },
+  { type: 'maint', path: '/api/maintenance', roles: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER'] },
+  { type: 'slot', path: '/api/planning', roles: ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER'] },
 ]
 
 const allowed = (s: Source, role: string) => !s.roles || s.roles.includes(role)

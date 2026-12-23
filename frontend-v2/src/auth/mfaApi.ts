@@ -6,9 +6,10 @@ export type MfaStatus = { enabled: boolean; required: boolean; grace_until: stri
 
 export const mfaStatus = () => api<MfaStatus>('/api/auth/mfa/status')
 export const mfaEnroll = () => api<MfaStart>('/api/auth/mfa/enroll', { method: 'POST' })
-export const mfaConfirm = async (code: string) => (await api<{ backup_codes: string[] }>('/api/auth/mfa/confirm', { method: 'POST', body: { code } })).backup_codes
-export const mfaDisable = (code: string) => api('/api/auth/mfa/disable', { method: 'POST', body: { code } })
-export const mfaNewBackupCodes = async (code: string) => (await api<{ backup_codes: string[] }>('/api/auth/mfa/backup-codes', { method: 'POST', body: { code } })).backup_codes
+// A wrong code answers 401: `noAuthRedirect` shows it instead of treating the session as expired.
+export const mfaConfirm = async (code: string) => (await api<{ backup_codes: string[] }>('/api/auth/mfa/confirm', { method: 'POST', noAuthRedirect: true, body: { code } })).backup_codes
+export const mfaDisable = (code: string) => api('/api/auth/mfa/disable', { method: 'POST', noAuthRedirect: true, body: { code } })
+export const mfaNewBackupCodes = async (code: string) => (await api<{ backup_codes: string[] }>('/api/auth/mfa/backup-codes', { method: 'POST', noAuthRedirect: true, body: { code } })).backup_codes
 /** While signing in (no session yet): the signed setup token stands in for the session. */
 export const mfaSetupStart = (setupToken: string) => api<MfaStart>('/api/auth/mfa/setup/start', { method: 'POST', noAuthRedirect: true, body: { setup_token: setupToken } })
 export const MFA_STATUS_KEY = ['mfa-status']

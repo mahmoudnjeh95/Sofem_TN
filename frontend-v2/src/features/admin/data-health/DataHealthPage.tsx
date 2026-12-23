@@ -13,6 +13,7 @@ export type DataHealth = {
   clients_doublons: Dups; fournisseurs_doublons: Dups
   clients_sans_mf: Block; fournisseurs_sans_mf: Block
   factures_sans_client: Block; factures_sans_lignes: Block
+  operateurs_partis_compte_ouvert?: Block; operateurs_sans_taux?: Block
   resume: { problemes: number; erreurs: string[] }
 }
 
@@ -62,6 +63,8 @@ export function DataHealthPage() {
       {block(t('dh.supplierNoMf', { defaultValue: 'Fournisseurs sans matricule fiscal' }), d?.fournisseurs_sans_mf, () => '/purchasing/suppliers')}
       {block(t('dh.invNoClient', { defaultValue: 'Factures émises sans client' }), d?.factures_sans_client, (id) => `/sales/invoices/${id}`)}
       {block(t('dh.invNoLines', { defaultValue: 'Factures émises sans lignes' }), d?.factures_sans_lignes, (id) => `/sales/invoices/${id}`)}
+      {block(t('dh.leftOpenLogin'), d?.operateurs_partis_compte_ouvert, () => '/admin/users')}
+      {block(t('dh.noHourlyRate'), d?.operateurs_sans_taux, () => '/people/operators')}
     </div>
   )
 }

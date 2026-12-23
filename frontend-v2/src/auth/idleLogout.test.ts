@@ -34,3 +34,39 @@ test('warns one minute before, and activity takes the warning back', () => {
   stop()
   vi.useRealTimers()
 })
+
+describe('several tabs', () => {
+  const KEY = 'sofem-last-activity'
+  beforeEach(() => { localStorage.clear(); vi.useFakeTimers() })
+  test('work in another tab keeps this one signed in, and the delay runs from that work', () => {
+    const onIdle = vi.fn(), onWarn = vi.fn()
+    const stop = watchIdle(10, onIdle, onWarn)
+    vi.advanceTimersByTime(8 * 60_000)
+    localStorage.setItem(KEY, String(Date.now()))           // the other tab
+    vi.advanceTimersByTime(8 * 60_000)
+    expect(onIdle).not.toHaveBeenCalled()
+    expect(onWarn).not.toHaveBeenCalledWith(true)
+    vi.advanceTimersByTime(60_000)
+    expect(onWarn).toHaveBeenLastCalledWith(true)
+    vi.advanceTimersByTime(60_000)
+    expect(onIdle).toHaveBeenCalledTimes(1)
+    stop()
+  })
+  test('activity in another tab takes the warning back at once', () => {
+    const onWarn = vi.fn()
+    const stop = watchIdle(10, vi.fn(), onWarn)
+    vi.advanceTimersByTime(9 * 60_000)
+    expect(onWarn).toHaveBeenLastCalledWith(true)
+    localStorage.setItem(KEY, String(Date.now()))
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+    expect(onWarn).toHaveBeenLastCalledWith(false)
+    stop()
+  })
+  test('activity here is told to the other tabs', () => {
+    const stop = watchIdle(10, vi.fn())
+    vi.advanceTimersByTime(5 * 60_000)
+    window.dispatchEvent(new Event('keydown'))
+    expect(Number(localStorage.getItem(KEY))).toBe(Date.now())
+    stop()
+  })
+})

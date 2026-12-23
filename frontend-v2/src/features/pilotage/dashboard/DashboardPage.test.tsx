@@ -7,13 +7,13 @@ import { fail, mockApi } from '../../../test/mockApi'
 import { DashboardPage } from './DashboardPage'
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
-const DASH = { ordres_actifs: 12, urgents: 2, taux_completion: 62.5, alertes_stock: 3, en_retard: 1, graphique: [{ mois: 'Oct 2026', total: 8 }, { mois: 'Nov 2026', total: 11 }] }
-const OFS = [
-  { id: 7, numero: 'OF-0007', statut: 'IN_PROGRESS', priorite: 'NORMALE', produit_nom: 'Axe 120', client_nom: 'Delta', date_echeance: day(-3) },
-  { id: 8, numero: 'OF-0008', statut: 'APPROVED', priorite: 'URGENT', produit_nom: 'Bague', date_echeance: day(5) },
-  { id: 9, numero: 'OF-0009', statut: 'COMPLETED', priorite: 'URGENT', produit_nom: 'Fini', date_echeance: day(-9) },
-  { id: 10, numero: 'OF-0010', statut: 'DRAFT', priorite: 'NORMALE', date_echeance: day(9) },
-]
+const DASH = {
+  ordres_actifs: 12, urgents: 2, taux_completion: 62.5, alertes_stock: 3, en_retard: 1, graphique: [{ mois: 'Oct 2026', total: 8 }, { mois: 'Nov 2026', total: 11 }],
+  a_approuver: 1, a_surveiller: [
+    { id: 7, numero: 'OF-0007', statut: 'IN_PROGRESS', priorite: 'NORMAL', produit_nom: 'Axe 120', client_nom: 'Delta', date_echeance: day(-3), retard: true, urgent: false },
+    { id: 8, numero: 'OF-0008', statut: 'APPROVED', priorite: 'URGENT', produit_nom: 'Bague', client_nom: null, date_echeance: day(5), retard: false, urgent: true },
+  ],
+}
 const MATS = [
   { id: 1, nom: 'Tôle S355', unite: 'm²', stock_actuel: 12, stock_minimum: 20, alerte: true },
   { id: 2, nom: 'Bronze', unite: 'kg', stock_actuel: 80, stock_minimum: 30, alerte: false },
@@ -25,7 +25,7 @@ const CAL = { echeances: [
   { date: '2026-12-28', code: 'ACOMPTE_IS', libelle: '3e acompte provisionnel IS 2026', statut: 'A_VENIR' },
   { date: '2026-10-15', code: 'CNSS', libelle: 'CNSS — trimestre 07-09/2026', statut: 'PASSEE', montant: 900 },
 ] }
-const base = { 'GET /api/tva/calendrier': CAL, 'GET /api/dashboard': DASH, 'GET /api/dashboard/finance': FIN, 'GET /api/of': OFS, 'GET /api/materiaux': MATS, 'GET /api/creances/summary': CRE }
+const base = { 'GET /api/tva/calendrier': CAL, 'GET /api/dashboard': DASH, 'GET /api/dashboard/finance': FIN, 'GET /api/materiaux': MATS, 'GET /api/creances/summary': CRE }
 
 function setup(role: string) {
   localStorage.setItem('token', 't')
@@ -40,20 +40,19 @@ beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 
 test('shows KPIs, attention orders linking to the detail, low stock and receivables', async () => {
-  mockApi(base)
+  const calls = mockApi(base)
   setup('ADMIN')
   expect(await screen.findByText('62.5 %')).toBeInTheDocument()
   expect(screen.getByText('Ordres actifs')).toBeInTheDocument()
   expect(await screen.findByRole('link', { name: /OF-0007/ })).toHaveAttribute('href', '/production/work-orders/7')
   expect(screen.getByRole('link', { name: /OF-0008/ })).toBeInTheDocument()
-  expect(screen.queryByText('OF-0009')).toBeNull()
-  expect(screen.queryByText('OF-0010')).toBeNull()
+  expect(calls.some((c) => c.path === '/api/of')).toBe(false)     // counted by the server, not on the 100 newest orders
   expect(await screen.findByText('Tôle S355')).toBeInTheDocument()
   expect(screen.queryByText('Bronze')).toBeNull()
   expect(await screen.findByText('Delta Mécanique')).toBeInTheDocument()
 })
 test('a failing widget does not blank the page', async () => {
-  mockApi({ ...base, 'GET /api/of': () => fail(500, 'boom') })
+  mockApi({ ...base, 'GET /api/materiaux': () => fail(500, 'boom') })
   setup('ADMIN')
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   expect(await screen.findByText('62.5 %')).toBeInTheDocument()
@@ -63,7 +62,7 @@ test('operators neither call nor see receivables and stock widgets', async () =>
   const calls = mockApi(base)
   setup('OPERATOR')
   expect(await screen.findByText('62.5 %')).toBeInTheDocument()
-  await screen.findByRole('link', { name: /OF-0007/ })
+  await screen.findByText('OF-0007')
   expect(calls.some((c) => c.path.includes('creances') || c.path.includes('materiaux'))).toBe(false)
 })
 test('finance roles see the money figures: invoiced this month, last month, collected, cash', async () => {
@@ -132,7 +131,7 @@ describe('the to-do list per role, when some counts are refused (403)', () => {
     mockApi({ ...base, ...counts })
     setup('OPERATOR')
     const todo = await screen.findByRole('region', { name: 'À faire' })
-    await screen.findByRole('link', { name: /OF-0007/ })
+    await screen.findByText('OF-0007')
     for (const re of [/en retard de paiement/, /brouillon/, /Devis expirant/, /stock minimum/, /approbation/]) expect(within(todo).queryByRole('link', { name: re })).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -159,4 +158,16 @@ test('others do not see the setup card', async () => {
   setup('MANAGER')
   expect(await screen.findByText('62.5 %')).toBeInTheDocument()
   expect(calls.some((c) => c.path === '/api/settings/setup')).toBe(false)
+})
+
+test.each([
+  ['FINANCE', ['/production/work-orders', '/stock/inventory', '/stock/materials']],
+  ['QUALITY_MANAGER', ['/stock/inventory', '/stock/materials']],
+  ['WAREHOUSE_MANAGER', ['/production/work-orders']],
+])('%s sees the figures without links to pages that role cannot open', async (role, closed) => {
+  mockApi(base)
+  setup(role)
+  await screen.findByText('OF-0007'); await screen.findByText('Tôle S355'); await screen.findByText('62.5 %')
+  const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href') ?? '')
+  for (const c of closed) expect(hrefs.filter((h) => h.startsWith(c))).toEqual([])
 })

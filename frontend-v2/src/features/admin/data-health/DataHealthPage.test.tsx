@@ -30,3 +30,15 @@ test('reports skipped checks and the all-clear state', async () => {
   expect(await screen.findByText('Aucun problème détecté')).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('factures_sans_lignes')
 })
+
+test('lists open logins of operators who left and hourly operators without a rate', async () => {
+  mockApi({ 'GET /api/admin/data-health': { ...base,
+    operateurs_partis_compte_ouvert: { total: 1, lignes: [{ id: 21, numero: 'asalah', nom: 'Ali Ben Salah' }] },
+    operateurs_sans_taux: { total: 1, lignes: [{ id: 5, nom: 'Sami Trabelsi' }] } } })
+  renderWithProviders(<DataHealthPage />)
+  expect(await screen.findByRole('link', { name: 'asalah' })).toHaveAttribute('href', '/admin/users')
+  expect(screen.getByText('Ali Ben Salah')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /Comptes ouverts d’opérateurs partis/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /sans taux/ })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '#5' })).toHaveAttribute('href', '/people/operators')
+})

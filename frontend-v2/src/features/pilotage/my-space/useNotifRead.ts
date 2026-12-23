@@ -3,13 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../lib/api'
 import { useOptimisticMutation } from '../../../lib/queries'
 
-export type NotifKey = { type: string; doc_id?: number; title: string }
+export type NotifKey = { type: string; doc_id?: number; title: string; ref?: string | null }
 export const LEGACY_READ_KEY = 'me.readNotifs'
 export const LUES_KEY = ['me', 'notifications', 'lues'] as const
 type Lues = { keys: string[] }
 
-/** Stable key of a derived notification (also the server's notif_key). */
-export const nKey = (n: NotifKey) => `${n.type}:${n.doc_id ?? ''}:${n.title}`
+/** Stable key of a derived notification (also the server's notif_key). `ref` identifies the items behind a count, so other items are a new alert. */
+export const nKey = (n: NotifKey) => `${n.type}:${n.doc_id ?? ''}:${n.title}${n.ref ? `:${n.ref}` : ''}`
 
 function legacyKeys(): string[] {
   try {

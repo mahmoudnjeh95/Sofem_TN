@@ -202,7 +202,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
   const ask = useConfirm()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines'), enabled: mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'FINANCE']) })
   const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string; specialite?: string | null }[]>('/api/operateurs') })
-  const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types'), enabled: mayRead(['ADMIN', 'MANAGER', 'CHEF_ATELIER']) })
+  const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types'), enabled: mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER']) })
   // Who is on a running operation elsewhere, so that one person is not given two jobs at once.
   const running = useQuery({ queryKey: ['of', 'busy'], queryFn: () => api<{ id: number; numero: string; operations?: { statut: string; operateur_ids?: string | null }[] }[]>('/api/of', { params: { statut: 'IN_PROGRESS', limit: 200 } }), retry: false })
   const busy = new Map((Array.isArray(running.data) ? running.data : []).flatMap((o) => (o.operations ?? []).filter((x) => x.statut === 'IN_PROGRESS').flatMap((x) => (x.operateur_ids ?? '').split(',').filter(Boolean).map((w) => [Number(w), o.numero] as [number, string]))))

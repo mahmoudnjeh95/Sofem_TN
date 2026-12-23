@@ -18,7 +18,7 @@ type F = { nom: string; description: string; ordre: string; actif: 'ACTIF' | 'IN
 type Body = { nom?: string; description?: string; ordre?: number; actif?: boolean }
 
 const FORM = 'opt-form'
-const KEY = ['operation-types']
+const KEY = ['operation-types']   // the active ones, shared by the pickers; this page keeps the whole list under [...KEY, 'all']
 const statusOf = (o: OpType) => (o.actif ? 'ACTIF' : 'INACTIF')
 const empty = (nextOrdre: number): F => ({ nom: '', description: '', ordre: String(nextOrdre), actif: 'ACTIF' })
 const fromType = (o: OpType): F => ({ nom: o.nom, description: o.description ?? '', ordre: String(o.ordre), actif: o.actif ? 'ACTIF' : 'INACTIF' })
@@ -26,7 +26,7 @@ const fromType = (o: OpType): F => ({ nom: o.nom, description: o.description ?? 
 export function OperationTypesPage() {
   const { t } = useT()
   const qc = useQueryClient()
-  const { data, isLoading, error, refetch } = useQuery({ queryKey: KEY, queryFn: () => api<OpType[]>('/api/operation-types/all') })
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: [...KEY, 'all'], queryFn: () => api<OpType[]>('/api/operation-types/all') })
   const [open, setOpen] = useState(false)
   const [cur, setCur] = useState<OpType | null>(null)
   const [f, setF] = useState<F>(empty(1))
