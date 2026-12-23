@@ -7,6 +7,7 @@ Called automatically when all operations are done
 import json
 import logging
 from datetime import datetime
+from routes.of.costs import marge_pct
 from database import q, exe
 
 logger = logging.getLogger(__name__)
@@ -228,8 +229,8 @@ def capture_of_snapshot(db, of_id, user_id=None):
                 round(total_material_cost + total_operation_cost, 2),
                 round(product_line_total - (total_material_cost + total_operation_cost), 2),
                 round(product_line_total - (total_material_cost + total_operation_cost), 2),
-                round(((product_line_total - (total_material_cost + total_operation_cost)) / product_line_total * 100), 2) if product_line_total else 0,
-                round(((product_line_total - (total_material_cost + total_operation_cost)) / product_line_total * 100), 2) if product_line_total else 0,
+                marge_pct(product_line_total - (total_material_cost + total_operation_cost), product_line_total),
+                marge_pct(product_line_total - (total_material_cost + total_operation_cost), product_line_total),
                 user_id
             ))
         

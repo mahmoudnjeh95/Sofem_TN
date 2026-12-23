@@ -135,7 +135,8 @@ def get_purchase_chain(kind: str, doc_id: int, db=Depends(get_db)):
 
     # 1. The purchase orders this document belongs to.
     if kind == "da":
-        bc_sql, bc_params = "da_id=%s", (doc_id,)
+        # ordered directly, or through a price request (the link is then on the order line)
+        bc_sql, bc_params = "da_id=%s OR id IN (SELECT bc_id FROM bc_lignes WHERE da_id=%s)", (doc_id, doc_id)
     elif kind == "dp":
         bc_sql, bc_params = "demande_prix_id=%s", (doc_id,)
     elif kind == "bc":
@@ -149,7 +150,8 @@ def get_purchase_chain(kind: str, doc_id: int, db=Depends(get_db)):
     bc_ids = [b["id"] for b in bcs]
 
     # 2. Upstream (requests) and downstream (receipts, invoices) of those orders.
-    da_ids = sorted({b["da_id"] for b in bcs if b.get("da_id")})
+    by_line = _rows(db, "SELECT DISTINCT da_id FROM bc_lignes WHERE bc_id = ANY(%s) AND da_id IS NOT NULL", (bc_ids,)) if bc_ids else []
+    da_ids = sorted({b["da_id"] for b in [*bcs, *by_line] if b.get("da_id")})
     dp_ids = sorted({b["demande_prix_id"] for b in bcs if b.get("demande_prix_id")})
     das = _rows(db, "SELECT id, numero, statut FROM demandes_achat WHERE id = ANY(%s) ORDER BY id", (da_ids,)) if da_ids else []
     dps = _rows(db, "SELECT id, numero, statut FROM demandes_prix WHERE id = ANY(%s) ORDER BY id", (dp_ids,)) if dp_ids else []

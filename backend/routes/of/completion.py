@@ -12,6 +12,7 @@ from routes.of.of_completed import (
     get_facture_data_from_snapshot,
     get_fiche_data_from_snapshot
 )
+from routes.of.costs import marge_pct
 import logging
 
 logger = logging.getLogger("sofem-of-completion")
@@ -121,7 +122,7 @@ def complete_of(
         sous_traitance = snapshot.get("cost_sous_traitance", 0)
         total_actual_cost = actual_material_cost + actual_labor_cost + sous_traitance
         actual_margin = montant_vente_ht - total_actual_cost
-        actual_margin_pct = (actual_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
+        actual_margin_pct = marge_pct(actual_margin, montant_vente_ht)
         
         # 4. UPDATE of_invoice_snapshot with actual costs
         exe(db, """

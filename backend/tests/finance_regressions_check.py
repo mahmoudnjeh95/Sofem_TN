@@ -96,6 +96,9 @@ class App:
     def put(self, path, body=None, **k):
         return self.req("PUT", path, body or {}, **k)
 
+    def delete(self, path, **k):
+        return self.req("DELETE", path, **k)
+
     def get(self, path, **k):
         return self.req("GET", path, **k)
 

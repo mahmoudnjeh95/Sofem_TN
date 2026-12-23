@@ -1,15 +1,16 @@
 """SOFEM MES v6.0 — OF Operations (dynamic étapes)"""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from typing import List
-from datetime import datetime, date
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from typing import List, Optional
+from datetime import datetime, date, timedelta
 import logging
 from database import get_db, q, exe, serialize, log_change, atomic
 from auth import require_any_role, get_current_user
-from routes.of.access import load_of_for, user_role
+from routes.of.access import load_of_for, user_numeric_id, user_role
 from models import OperationCreate, OperationUpdate
 from routes.settings import get_all_settings
 from routes.of import workflow_rules as rules
+from routes.of.costs import marge_pct
 from routes.of.snapshot_capture import capture_of_snapshot
 
 logger = logging.getLogger(__name__)
@@ -84,13 +85,42 @@ def add_operation(of_id: int, data: OperationCreate, user=Depends(get_current_us
     return {"id": op_id, "message": "Opération ajoutée"}
 
 
+# An action typed offline may be sent much later: beyond one day its time is no longer trusted.
+_DIFFERE_MAX = timedelta(hours=24)
+
+
+def moment_action(op: dict, differe_secondes=None, now: datetime = None) -> datetime:
+    """When the action happened. `differe_secondes`: how long it waited on the phone before being sent (an age, so a
+    phone set to a wrong hour changes nothing). Used only if recent, not in the future and not before the
+    operation's previous event; otherwise the server's time."""
+    now = now or datetime.now()
+    if not differe_secondes or not 0 < differe_secondes <= _DIFFERE_MAX.total_seconds():
+        return now
+    quand = now - timedelta(seconds=differe_secondes)
+    avant = [op[k] for k in ("debut", "fin", "pause_debut", "dernier_evenement") if op.get(k)]
+    return now if avant and quand < max(avant) else quand
+
+
+def _first_time(db, user, action: str, of_id: int, op_id: int) -> bool:
+    """Remember an action (with the update itself: a refused one may be sent again). False when already done,
+    e.g. the answer was lost and the phone sends it again after someone else moved the operation on.
+    Kept with the Idempotency-Keys of the POST requests, which are cleaned after 48 h."""
+    return bool(q(db, """
+        INSERT INTO idempotency_keys (user_id, idem_key, method, path, request_hash, state)
+        VALUES (%s, %s, 'PUT', %s, '', 'done') ON CONFLICT DO NOTHING RETURNING 1 AS ok
+    """, (user_numeric_id(user) or 0, f"op:{action}", f"/api/of/{of_id}/operations/{op_id}"), fetch_one=True))
+
+
 @router.put("/{op_id}")
 @atomic
 def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                      user=Depends(require_any_role), db=Depends(get_db),
-                     request: Request = None):
+                     action: Optional[str] = Query(None, max_length=100), request: Request = None):
+    """`action`: the client's id for this action, the same on every retry: it is then carried out once."""
+    q(db, "SELECT id FROM of_operations WHERE id=%s AND of_id=%s FOR UPDATE", (op_id, of_id))
     op = _get_op(db, of_id, op_id)
     before_op = serialize(dict(op))  # snapshot for the audit trail
+    quand = moment_action(op, data.differe_secondes)
     if data.statut is not None and data.statut != op.get("statut"):
         of_statut = (q(db, "SELECT statut FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True) or {}).get("statut")
         if of_statut == "DRAFT":
@@ -143,17 +173,22 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                 raise HTTPException(409,
                     "L'opération précédente doit être démarrée avant de démarrer celle-ci")
 
+    if action and not _first_time(db, user, action, of_id, op_id):
+        return {"message": "Action déjà enregistrée"}
+
     fields, params = [], []
 
     if data.pause is not None:
         if op.get("statut") != "IN_PROGRESS":
             raise HTTPException(400, "Seule une opération en cours peut être mise en pause")
         if data.pause and not op.get("pause_debut"):
-            fields.append("pause_debut=%s"); params.append(datetime.now())
+            fields.append("pause_debut=%s"); params.append(quand)
+            fields.append("dernier_evenement=%s"); params.append(quand)
         elif not data.pause and op.get("pause_debut"):
-            secs = max(0, int((datetime.now() - op["pause_debut"]).total_seconds()))
+            secs = max(0, int((quand - op["pause_debut"]).total_seconds()))
             fields.append("pause_debut=NULL")
             fields.append("pause_secondes=%s"); params.append(int(op.get("pause_secondes") or 0) + secs)
+            fields.append("dernier_evenement=%s"); params.append(quand)
 
     if data.operation_nom is not None and role != "OPERATOR":
         fields.append("nom=%s"); params.append(data.operation_nom)
@@ -167,20 +202,24 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
             raise HTTPException(400, "Les pièces rebutées dépassent la quantité de l'OF")
         fields.append("quantite_rebut=%s"); params.append(data.quantite_rebut)
 
-    if data.statut is not None:
+    # The same status sent again (a retry, a double tap) leaves the recorded times alone
+    if data.statut is not None and data.statut != op.get("statut"):
         fields.append("statut=%s"); params.append(data.statut)
+        if data.statut in ("IN_PROGRESS", "COMPLETED"):
+            fields.append("dernier_evenement=%s"); params.append(quand)
         if data.statut == "IN_PROGRESS":
-            fields.append("debut=%s"); params.append(datetime.now())
+            fields.append("debut=%s"); params.append(quand)
+            fields.append("pause_debut=NULL"); fields.append("pause_secondes=0")   # a new run counts its own pauses
         elif data.statut == "COMPLETED":
-            fields.append("fin=%s"); params.append(datetime.now())
+            fields.append("fin=%s"); params.append(quand)
             # Auto-calc duration if not overridden
             fields.append("pause_debut=NULL")
             if data.duree_reelle is None and op.get("debut"):
                 try:
                     paused = int(op.get("pause_secondes") or 0)
                     if op.get("pause_debut"):
-                        paused += int((datetime.now() - op["pause_debut"]).total_seconds())
-                    dur = max(0, int(((datetime.now() - op["debut"]).total_seconds() - paused) / 60))
+                        paused += int((quand - op["pause_debut"]).total_seconds())
+                    dur = max(0, int(((quand - op["debut"]).total_seconds() - paused) / 60))
                     fields.append("duree_reelle=%s"); params.append(dur)
                 except (TypeError, AttributeError) as e:
                     logger.warning(f"Error calculating operation duration: {e}")
@@ -319,7 +358,7 @@ def recompute_actual_costs(db, of_id: int):
             overhead_pct = 0.0
         actual_total   = round((actual_material_cost + actual_labor_cost) * (1 + overhead_pct / 100), 3) + sous_traitance
         margin         = montant_ht - actual_total
-        margin_pct     = (margin / montant_ht * 100) if montant_ht > 0 else 0
+        margin_pct     = marge_pct(margin, montant_ht)
 
         exe(db, """
             UPDATE of_invoice_snapshot
@@ -367,6 +406,11 @@ def _sync_of_after_op_change(db, of_id: int, status_changed: bool = True):
         target = "IN_PROGRESS" if rules.quality_block(db, of_row, settings) else "COMPLETED"
     elif any(s in ("IN_PROGRESS", "COMPLETED") for s in statuts):
         target = "IN_PROGRESS"
+    if target and of_row.get("statut") == "APPROVED":
+        # The first operation starts the OF: same condition as starting the OF itself
+        block = rules.pending_da_block(db, of_id, settings)
+        if block:
+            raise HTTPException(409, block["message"])
     if target:
         exe(db, "UPDATE ordres_fabrication SET statut=%s WHERE id=%s", (target, of_id))
         if of_row.get("statut") not in ("IN_PROGRESS", "COMPLETED"):

@@ -13,6 +13,7 @@ Read-only and additive — purely aggregates existing tables. Used to answer
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, serialize
+from routes.achats.suivi import SQL_INCOMING
 from auth import require_any_role
 
 logger = logging.getLogger("sofem-atp")
@@ -21,8 +22,6 @@ router = APIRouter(prefix="/api/atp", tags=["atp"])
 # OF statuses that no longer reserve material (terminal). Mixed FR/EN exist in the
 # codebase, so we exclude a broad set to avoid over-reserving.
 _OF_DONE = ("TERMINE", "TERMINEE", "ANNULE", "ANNULEE", "CANCELLED", "COMPLETED", "LIVRE")
-# BC statuses still expected to bring stock in.
-_BC_OPEN = ("DRAFT", "ENVOYE")
 
 _BASE = f"""
     SELECT m.id, m.code, m.nom, m.unite, m.stock_minimum,
@@ -34,11 +33,7 @@ _BASE = f"""
                      FROM of_bom ob
                      JOIN ordres_fabrication o ON o.id = ob.of_id
                      WHERE ob.materiau_id = m.id
-                       AND o.statut NOT IN {_OF_DONE}), 0) AS reserved,
-           COALESCE((SELECT SUM(bl.quantite) FROM bc_lignes bl
-                     JOIN bons_commande bc ON bc.id = bl.bc_id
-                     WHERE bl.materiau_id = m.id
-                       AND bc.statut IN {_BC_OPEN}), 0) AS incoming
+                       AND o.statut NOT IN {_OF_DONE}), 0) AS reserved,{SQL_INCOMING} AS incoming
     FROM materiaux m
 """
 

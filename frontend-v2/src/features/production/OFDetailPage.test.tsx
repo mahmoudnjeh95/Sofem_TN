@@ -418,8 +418,9 @@ test('nothing changes until the step is confirmed', async () => {
 })
 test('an operator already on a running operation elsewhere is marked busy when assigning', async () => {
   const u = userEvent.setup()
-  mockApi({ ...base(), 'GET /api/of': [{ id: 3, numero: 'OF-2026-0003', operations: [{ statut: 'IN_PROGRESS', operateur_ids: '2' }] }] })
+  const calls = mockApi({ ...base(), 'GET /api/of/operateurs-occupes': [{ operateur_id: 2, ofs: ['OF-2026-0003', 'OF-2026-0005'] }] })
   page()
   await u.click((await screen.findAllByRole('button', { name: /opérateurs/i }))[0])
-  expect((await screen.findAllByText('occupé : OF-2026-0003')).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText('occupé : OF-2026-0003, OF-2026-0005')).length).toBeGreaterThan(0)
+  expect(calls.find((c) => c.path === '/api/of/operateurs-occupes')!.url).toContain('hors_of=7')   // this order's own crew is not "busy elsewhere"
 })

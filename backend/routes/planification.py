@@ -126,7 +126,9 @@ def update_planning(pid: int, data: PlanningUpdate, conn=Depends(get_db)):
     cur = q(conn, "SELECT * FROM planning_production WHERE id=%s", (pid,), fetch_one=True)
     if not cur:
         raise HTTPException(404, "Créneau introuvable")
-    changes = data.dict(exclude_none=True)
+    # A link or a text sent empty is removed; the dates, type and status of a slot are never empty
+    vidables = {"titre", "of_id", "machine_id", "operateur_id", "maintenance_id", "bl_id", "bc_id", "notes"}
+    changes = {k: v for k, v in data.dict(exclude_unset=True).items() if v is not None or k in vidables}
     if not changes:
         raise HTTPException(400, "Aucune donnée")
     merged = {**cur, **changes}

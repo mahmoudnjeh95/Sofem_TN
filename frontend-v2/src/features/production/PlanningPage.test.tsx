@@ -124,3 +124,13 @@ test('clicking a free spot on a machine row starts a slot for that machine and d
   expect(screen.queryByRole('button', { name: 'Planifier OF-7' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Planifier OF-9' })).toBeInTheDocument()
 })
+test('fields emptied while editing are sent as empty', async () => {
+  const u = user()
+  const calls = mockApi({ ...base, 'GET /api/planning': [{ ...ROWS[0], machine_id: null, machine_nom: null, notes: 'Attendre la tôle' }], 'PUT /api/planning/1': { message: 'ok' } })
+  renderWithProviders(<PlanningPage />)
+  await u.click(await screen.findByRole('button', { name: /OF-7 · Axe/ }))
+  await u.clear(dlg().getByLabelText('Titre'))
+  await u.clear(dlg().getByLabelText('Notes'))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ titre: null, notes: null, machine_id: null, of_id: 7, operateur_id: 1 }))
+})

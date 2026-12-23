@@ -182,3 +182,18 @@ test('a link to one material opens it', async () => {
   await new Promise((r) => setTimeout(r, 50))
   expect(screen.queryByRole('dialog')).toBeNull()   // closing must not reopen it
 })
+test('a decimal quantity counted by scan is saved as typed, comma or dot', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/materiaux/mouvement': { stock_avant: 12, stock_apres: 12.5 } })
+  renderWithProviders(<MateriauxPage />)
+  await screen.findByText('Tôle acier S355')
+  await u.click(screen.getByRole('button', { name: /Inventaire \/ réception par scan/ }))
+  await u.type(dlg().getByLabelText('Scanner ou saisir un code'), 'M-002{Enter}')
+  const qty = dlg().getByLabelText(/Tôle acier S355 Compté/)
+  for (const [typed, n] of [['12.05', 12.05], ['12,5', 12.5]] as const) {
+    await u.clear(qty); await u.type(qty, typed); await u.tab()
+    expect(qty).toHaveValue(String(n))
+  }
+  await u.click(dlg().getByRole('button', { name: /Enregistrer \(1\)/ }))
+  await waitFor(() => expect(calls.find((c) => c.path === '/api/materiaux/mouvement')?.body).toMatchObject({ materiau_id: 2, type: 'AJUSTEMENT', quantite: 12.5 }))
+})

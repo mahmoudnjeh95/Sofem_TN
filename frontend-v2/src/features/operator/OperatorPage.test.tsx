@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { AuthProvider } from '../../auth/AuthProvider'
 import { ThemeProvider } from '../../lib/theme'
@@ -247,4 +248,52 @@ test('an action queued by one operator is neither sent nor dropped when a collea
   expect(loadQueue()).toHaveLength(1)
   expect(await flushQueue(async (q) => { sent.push(q.path) })).toMatchObject({ sent: 1, left: 0 })
   expect(loadQueue()).toHaveLength(0)
+})
+
+test('actions done offline show on the card at once, then are sent once each with their age', async () => {
+  const u = userEvent.setup()
+  let online = false
+  const calls = mockApi({ ...base, 'PUT /api/of/7/operations/71': () => { if (!online) throw new TypeError('Failed to fetch'); return { message: 'ok' } } })
+  view()
+  const card = () => screen.getByRole('article', { name: 'Fraisage' })
+  await screen.findByText('Fraisage')
+  await u.click(within(card()).getByRole('button', { name: 'Démarrer' }))
+  expect(await within(card()).findByText('En attente d’envoi')).toBeInTheDocument()
+  await u.click(within(card()).getByRole('button', { name: 'Pause' }))
+  expect(await within(card()).findByRole('button', { name: 'Reprendre' })).toBeInTheDocument()
+  // The next job is no longer locked behind it
+  expect(within(screen.getByRole('article', { name: 'Contrôle final' })).getByRole('button', { name: 'Démarrer' })).toBeInTheDocument()
+  // Ten minutes later the network is back
+  localStorage.setItem('sofem-opd-queue', JSON.stringify(loadQueue().map((x) => ({ ...x, at: x.at - 600_000 }))))
+  const before = calls.filter((c) => c.method === 'PUT').length
+  online = true
+  await u.click(screen.getByRole('button', { name: 'Envoyer maintenant' }))
+  await waitFor(() => expect(screen.queryByText('En attente d’envoi')).toBeNull())
+  const puts = calls.filter((c) => c.method === 'PUT')
+  const sent = puts.slice(before)
+  expect(sent.map((c) => c.body)).toEqual([{ statut: 'IN_PROGRESS', differe_secondes: expect.any(Number) }, { pause: true, differe_secondes: expect.any(Number) }])
+  for (const c of sent) expect(Math.abs(c.body.differe_secondes - 600)).toBeLessThan(5)
+  const action = (c: { url: string }) => new URL(c.url, 'http://x').searchParams.get('action')
+  expect(action(sent[0])).toBe(action(puts[0]))   // same id as the first attempt: the server carries it out once
+  expect(action(sent[1])).not.toBe(action(sent[0]))
+})
+
+test('an expired session or a failing server keeps the waiting actions', async () => {
+  enqueue({ path: '/api/of/7/operations/71', method: 'PUT', body: { statut: 'IN_PROGRESS' } })
+  mockApi({ ...base, 'PUT /api/of/7/operations/71': () => fail(503, 'Maintenance') })
+  view()
+  expect(await screen.findByText(/elles sont conservées : Maintenance/)).toBeInTheDocument()
+  expect(loadQueue()).toHaveLength(1)
+})
+
+test('the action is kept even when the browser itself says it is offline', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'PUT /api/of/7/operations/71': () => { throw new TypeError('Failed to fetch') } })
+  view()
+  await screen.findByText('Fraisage')
+  onlineManager.setOnline(false)
+  try {
+    await u.click(within(screen.getByRole('article', { name: 'Fraisage' })).getByRole('button', { name: 'Démarrer' }))
+    await waitFor(() => expect(loadQueue()).toHaveLength(1))
+  } finally { onlineManager.setOnline(true) }
 })

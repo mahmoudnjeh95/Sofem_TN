@@ -127,3 +127,12 @@ test('banner flags machines due by running hours', async () => {
   renderWithProviders(<MaintenancePage />)
   expect(await screen.findByTestId('hours-banner')).toHaveTextContent('0 en retard, 1 sous 50 h')
 })
+test('fields emptied while editing are sent as empty', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'PUT /api/maintenance/1': { message: 'ok' } })
+  renderWithProviders(<MaintenancePage />)
+  await u.click(await screen.findByText('Roulement tour'))
+  await u.clear(dlg().getByLabelText('Description'))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ description: null, technicien_id: 2, date_planifiee: '2026-12-01' }))
+})

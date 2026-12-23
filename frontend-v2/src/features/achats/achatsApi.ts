@@ -10,7 +10,7 @@ export type BCPayload = { fournisseur: string; da_id: number | null; date_livrai
 export const useBCList = () => useQuery({ queryKey: ['bc'], queryFn: () => api<BC[]>('/api/achats/bc') })
 export const useBC = (id: number) => useQuery({ queryKey: ['bc', id], queryFn: () => api<BC>(`/api/achats/bc/${id}`), enabled: Number.isFinite(id) })
 
-const refresh = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['bc', 'br', 'da', 'materiaux']) qc.invalidateQueries({ queryKey: [k] }) }
+const refresh = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['bc', 'br', 'da', 'mrp', 'materiaux']) qc.invalidateQueries({ queryKey: [k] }) }
 export function useCreateBC() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: BCPayload) => api<{ id: number; bc_numero: string }>('/api/achats/bc', { method: 'POST', body: b }), onSuccess: () => refresh(qc) })
@@ -87,7 +87,7 @@ export type DA = {
 }
 export type DAPayload = { materiau_id?: number; description: string; objet?: string; quantite: number; unite: string; urgence: string; notes?: string }
 export const useDAList = () => useQuery({ queryKey: ['da'], queryFn: () => api<DA[]>('/api/achats/da') })
-const refreshDA = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['da', 'bc', 'br']) qc.invalidateQueries({ queryKey: [k] }) }
+const refreshDA = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['da', 'bc', 'br', 'mrp']) qc.invalidateQueries({ queryKey: [k] }) }
 export function useCreateDA() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (b: DAPayload) => api<{ id: number; da_numero: string }>('/api/achats/da', { method: 'POST', body: b }), onSuccess: () => refreshDA(qc) })
@@ -105,9 +105,9 @@ export type DPOffre = { ligne_id: number; fournisseur_id: number; prix_unitaire:
 export type DPLigne = { id: number; materiau_id?: number | null; description: string; quantite: number; unite?: string | null; dernier_prix_min?: number | null; offres: Record<string, DPOffre>; meilleur_fournisseur_id?: number | null; meilleur_prix?: number | null }
 export type DP = { id: number; numero: string; objet?: string | null; statut: string; date_limite?: string | null; notes?: string | null; nb_lignes?: number; nb_fournisseurs?: number; nb_reponses?: number; fournisseurs?: string | null }
 export type DPDetail = DP & { lignes: DPLigne[]; fournisseurs: { fournisseur_id: number; nom: string }[]; bcs: { id: number; numero: string; fournisseur?: string; statut?: string }[] }
-export type DPCreateBody = { objet?: string; date_limite?: string; notes?: string; fournisseur_ids: number[]; lignes: { materiau_id: number | null; description: string; quantite: number; unite: string }[] }
+export type DPCreateBody = { objet?: string; date_limite?: string; notes?: string; fournisseur_ids: number[]; lignes: { da_id?: number; materiau_id: number | null; description: string; quantite: number; unite: string }[] }
 const DPBASE = '/api/achats/demandes-prix'
-const refreshDP = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['rfq', 'bc']) qc.invalidateQueries({ queryKey: [k] }) }
+const refreshDP = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['rfq', 'bc', 'da', 'mrp']) qc.invalidateQueries({ queryKey: [k] }) }
 export const useDPList = () => useQuery({ queryKey: ['rfq'], queryFn: () => api<DP[]>(DPBASE) })
 export const useDPDetail = (id: number) => useQuery({ queryKey: ['rfq', id], queryFn: () => api<DPDetail>(`${DPBASE}/${id}`), enabled: Number.isFinite(id) })
 export function useCreateDP() {

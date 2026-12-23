@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from routes.pagination import paged_query, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
 from auth import require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
 
 # Same readers as the delivery-note screens (routes/ventes_stock.BL_READ_ROLES)
@@ -20,6 +20,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
+from routes.annulation import cancel_keeping_notes
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
 from pdf_facture import fit as _fit_pdf
@@ -542,11 +543,6 @@ def cancel_bl(
     user_id = user.get("id")
     user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip()
 
-    numero = cancel_document(
-        db,
-        table="bons_livraison",
-        doc_id=bl_id,
-        reason=data.reason
-    )
+    numero = cancel_keeping_notes(db, "bons_livraison", bl_id, data.reason)
 
     return {"message": f"BL {numero} annulé", "numero": numero}
