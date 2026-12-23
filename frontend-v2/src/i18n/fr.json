@@ -5256,5 +5256,12 @@
   "prices.useFor": "Reprendre {{price}} pour {{name}}",
   "prices.changed": "Prix changés depuis le devis copié",
   "prices.changedLine": "{{name}} : {{old}} sur ce devis, {{now}} aujourd’hui",
-  "prices.useAll": "Tout mettre à jour"
+  "prices.useAll": "Tout mettre à jour",
+  "po.late": "En retard",
+  "po.delivery": "Livraison",
+  "po.changeDate": "Changer la date",
+  "po.addDate": "Ajouter une date de livraison",
+  "po.dateSaved": "Date de livraison enregistrée.",
+  "po.chase": "Relancer le fournisseur",
+  "po.chaseSend": "Envoyer la relance"
 }

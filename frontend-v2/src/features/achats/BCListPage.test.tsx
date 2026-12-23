@@ -41,3 +41,10 @@ test('403 explains the missing access', async () => {
   mount()
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+test('late orders are marked; the alert opens the list on them alone', async () => {
+  mockApi({ 'GET /api/achats/bc': [{ ...BC_LIST[0], date_livraison_prevue: '2020-01-05', statut: 'ENVOYE' }, { ...BC_LIST[1], date_livraison_prevue: '2020-01-05' }] })
+  renderWithProviders(<Routes><Route path="/purchasing/orders" element={<BCListPage />} /></Routes>, '/purchasing/orders?late=1')
+  expect(await screen.findByText('BC-0014')).toBeInTheDocument()
+  expect(bodyRows()).toHaveLength(1) // BC-0015 is received: not late
+  expect(within(bodyRows()[0]).getByText(/En retard/)).toBeInTheDocument()
+})

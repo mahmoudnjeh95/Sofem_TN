@@ -2857,6 +2857,11 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "PUT /api/achats/bc/{bc_id}/livraison": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "PUT /api/achats/bc/{bc_id}/statut": [
   "ADMIN",
   "MANAGER",

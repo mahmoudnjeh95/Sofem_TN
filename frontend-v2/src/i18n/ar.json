@@ -5256,5 +5256,12 @@
   "prices.useFor": "استعمال {{price}} لـ {{name}}",
   "prices.changed": "أسعار تغيّرت منذ العرض المنسوخ",
   "prices.changedLine": "{{name}}: {{old}} في هذا العرض، {{now}} اليوم",
-  "prices.useAll": "تحديث الكل"
+  "prices.useAll": "تحديث الكل",
+  "po.late": "متأخر",
+  "po.delivery": "التسليم",
+  "po.changeDate": "تغيير التاريخ",
+  "po.addDate": "إضافة تاريخ التسليم",
+  "po.dateSaved": "تم حفظ تاريخ التسليم.",
+  "po.chase": "تذكير المزود",
+  "po.chaseSend": "إرسال التذكير"
 }

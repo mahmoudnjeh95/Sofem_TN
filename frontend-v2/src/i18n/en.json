@@ -5256,5 +5256,12 @@
   "prices.useFor": "Use {{price}} for {{name}}",
   "prices.changed": "Prices changed since the copied quote",
   "prices.changedLine": "{{name}}: {{old}} on this quote, {{now}} today",
-  "prices.useAll": "Update all"
+  "prices.useAll": "Update all",
+  "po.late": "Late",
+  "po.delivery": "Delivery",
+  "po.changeDate": "Change the date",
+  "po.addDate": "Add a delivery date",
+  "po.dateSaved": "Delivery date saved.",
+  "po.chase": "Chase the supplier",
+  "po.chaseSend": "Send the reminder"
 }

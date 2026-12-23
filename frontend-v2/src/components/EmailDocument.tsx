@@ -6,7 +6,7 @@ import { api } from '../lib/api'
 import { inputCls } from './Field'
 
 /** "Send by e-mail": the address is prefilled, the server attaches the PDF. `after` runs once it is accepted. */
-export function EmailDocument({ path, email, after, sendLabel }: { path: string; email?: string | null; after?: () => Promise<unknown>; sendLabel?: string }) {
+export function EmailDocument({ path, email, after, sendLabel, openLabel, extra }: { path: string; email?: string | null; after?: () => Promise<unknown>; sendLabel?: string; openLabel?: string; extra?: Record<string, unknown> }) {
   const { t } = useT()
   const [to, setTo] = useState<string | null>(null)   // null: closed
   const [busy, setBusy] = useState(false)
@@ -18,7 +18,7 @@ export function EmailDocument({ path, email, after, sendLabel }: { path: string;
     if (!address || busy) return
     setBusy(true); setErr('')
     try {
-      await api(path, { method: 'POST', body: { to: address } })
+      await api(path, { method: 'POST', body: { to: address, ...extra } })
       setTo(null); setSent(address)
       await after?.()
     } catch (x) { setErr((x as Error).message) }
@@ -27,7 +27,7 @@ export function EmailDocument({ path, email, after, sendLabel }: { path: string;
   const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
   return (
     <div className="mb-4 space-y-3">
-      {to === null && <button type="button" className={btn} onClick={() => { setSent(''); setErr(''); setTo(email ?? '') }}><Mail size={16} aria-hidden />{t('mail.send')}</button>}
+      {to === null && <button type="button" className={btn} onClick={() => { setSent(''); setErr(''); setTo(email ?? '') }}><Mail size={16} aria-hidden />{openLabel ?? t('mail.send')}</button>}
       {to !== null && (
         <form onSubmit={send} className="flex flex-wrap items-end gap-3 rounded-xl border border-accent bg-surface p-4">
           <label className="min-w-64 flex-1 text-sm font-medium">{t('mail.to')}<input type="email" required autoFocus value={to} onChange={(e) => setTo(e.target.value)} className={`${inputCls} mt-1`} /></label>

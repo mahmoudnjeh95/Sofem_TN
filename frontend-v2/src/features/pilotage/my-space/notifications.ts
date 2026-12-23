@@ -8,7 +8,7 @@ export function notifLink(n: Notif): string {
     case 'retard': case 'soon': case 'urgent': return n.doc_id ? `/production/work-orders/${n.doc_id}` : '/production/work-orders'
     case 'stock': return '/stock/materials'
     case 'da': return '/purchasing/requests'
-    case 'bc': return '/purchasing/orders'
+    case 'bc': return '/purchasing/orders?late=1'
     case 'br': return '/purchasing/receipts'
     case 'nc': return '/production/non-conformities'
     case 'maintenance': return '/production/maintenance'
