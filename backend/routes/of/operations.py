@@ -1,12 +1,12 @@
 """SOFEM MES v6.0 — OF Operations (dynamic étapes)"""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from typing import List
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from typing import List, Optional
 from datetime import datetime, date, timedelta
 import logging
 from database import get_db, q, exe, serialize, log_change, atomic
 from auth import require_any_role, get_current_user
-from routes.of.access import load_of_for, user_role
+from routes.of.access import load_of_for, user_numeric_id, user_role
 from models import OperationCreate, OperationUpdate
 from routes.settings import get_all_settings
 from routes.of import workflow_rules as rules
@@ -101,11 +101,22 @@ def moment_action(op: dict, differe_secondes=None, now: datetime = None) -> date
     return now if avant and quand < max(avant) else quand
 
 
+def _first_time(db, user, action: str, of_id: int, op_id: int) -> bool:
+    """Remember an action (with the update itself: a refused one may be sent again). False when already done,
+    e.g. the answer was lost and the phone sends it again after someone else moved the operation on.
+    Kept with the Idempotency-Keys of the POST requests, which are cleaned after 48 h."""
+    return bool(q(db, """
+        INSERT INTO idempotency_keys (user_id, idem_key, method, path, request_hash, state)
+        VALUES (%s, %s, 'PUT', %s, '', 'done') ON CONFLICT DO NOTHING RETURNING 1 AS ok
+    """, (user_numeric_id(user) or 0, f"op:{action}", f"/api/of/{of_id}/operations/{op_id}"), fetch_one=True))
+
+
 @router.put("/{op_id}")
 @atomic
 def update_operation(of_id: int, op_id: int, data: OperationUpdate,
                      user=Depends(require_any_role), db=Depends(get_db),
-                     request: Request = None):
+                     action: Optional[str] = Query(None, max_length=100), request: Request = None):
+    """`action`: the client's id for this action, the same on every retry: it is then carried out once."""
     q(db, "SELECT id FROM of_operations WHERE id=%s AND of_id=%s FOR UPDATE", (op_id, of_id))
     op = _get_op(db, of_id, op_id)
     before_op = serialize(dict(op))  # snapshot for the audit trail
@@ -161,6 +172,9 @@ def update_operation(of_id: int, op_id: int, data: OperationUpdate,
             if prev and prev["statut"] not in ("IN_PROGRESS", "COMPLETED"):
                 raise HTTPException(409,
                     "L'opération précédente doit être démarrée avant de démarrer celle-ci")
+
+    if action and not _first_time(db, user, action, of_id, op_id):
+        return {"message": "Action déjà enregistrée"}
 
     fields, params = [], []
 

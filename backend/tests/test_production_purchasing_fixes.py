@@ -514,6 +514,20 @@ def test_the_same_action_received_twice_counts_once(s):
     assert _ago(s.one("of_operations", op, "fin")) > 3000
 
 
+def test_a_retried_action_never_undoes_what_came_after(s):
+    o, op = s.of_op()
+    url = f"/api/of/{o}/operations/{op}"
+    ok(s.a.put(f"{url}?action=a-1", {"statut": "IN_PROGRESS"}))
+    ok(s.a.put(url, {"statut": "COMPLETED"}))                          # the chief finishes it
+    ok(s.a.put(f"{url}?action=a-1", {"statut": "IN_PROGRESS", "differe_secondes": 60}))
+    assert s.one("of_operations", op) == "COMPLETED"
+    # a refused action is not remembered: it may be sent again
+    refused(s.a.put(f"{url}?action=a-2", {"pause": True}), 400)
+    ok(s.a.put(url, {"statut": "IN_PROGRESS"}))
+    ok(s.a.put(f"{url}?action=a-2", {"pause": True}))
+    assert s.one("of_operations", op, "pause_debut") is not None
+
+
 # ── 17, 20. Maintenance and planning ─────────────────────────────────────────
 
 def test_saving_an_old_maintenance_order_does_not_return_the_machine_to_service(s):
