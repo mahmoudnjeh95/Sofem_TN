@@ -21,7 +21,7 @@ export const useClientAvances = (clientId: number | null) =>
 export const useComptes = (enabled: boolean) =>
   useQuery({ queryKey: ['comptes'], queryFn: () => api<{ comptes: Compte[] }>('/api/tresorerie/comptes'), enabled })
 
-const KEYS = ['retenues', 'abandons', 'remboursements', 'factures', 'factures-stats', 'creances', 'avoirs', 'encaissements']
+const KEYS = ['retenues', 'abandons', 'remboursements', 'factures', 'factures-stats', 'creances', 'avoirs', 'encaissements', 'commandes', 'venc-open', 'acct', 'comptes', 'client-situation']
 function useRefresh() {
   const qc = useQueryClient()
   return () => { for (const k of KEYS) qc.invalidateQueries({ queryKey: [k] }) }

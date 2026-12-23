@@ -152,19 +152,51 @@ test('a cash receipt rejects a zero amount and posts the valid one', async () =>
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ montant: 75, devise: 'TND', date_recu: '2026-11-22' })
 })
 
-test('a deposit batch lists received instruments and posts the selected ids with the total', async () => {
+const COMPTES = { comptes: [
+  { id: 1, code: 'CA', nom: 'Caisse', type: 'CAISSE', actif: true, par_defaut: true }, { id: 2, code: 'BIAT', nom: 'BIAT courant', type: 'BANQUE', actif: true, par_defaut: false },
+  { id: 3, code: 'STB', nom: 'STB', type: 'BANQUE', actif: true, par_defaut: true }, { id: 4, code: 'OLD', nom: 'Ancien compte', type: 'BANQUE', actif: false, par_defaut: false },
+], total_caisse: 0, total_banque: 0, total: 0, periode_cloturee_au: null }
+const TO_DEPOSIT = [
+  { ...CHEQUES[0], id: 11, numero: 'CH-LATE', statut: 'A_SOUMETTRE', date_echeance: '2027-03-01', client_name: 'Beta SARL', banque: 'Amen Bank', montant: 300 },
+  { ...CHEQUES[0], id: 12, numero: 'CH-SOON', statut: 'A_SOUMETTRE', date_echeance: '2027-01-15', montant: 200 },
+  { ...CHEQUES[0], id: 13, numero: 'CH-BUSY', statut: 'A_SOUMETTRE', date_echeance: '2027-01-10', remise_en_cours: 'BATCH-001' },
+  ...CHEQUES, // CH-001 received without a due date, CH-002 already at the bank
+]
+test('a deposit lists what is still in hand, soonest due first, and sends the chosen items and bank account', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ ...base, 'POST /api/tresorerie/batches': { id: 4 } })
+  const supplier = { ...LETTRES[0], id: 8, numero: 'LC-FOUR', destination_type: 'SUPPLIER', fournisseur_id: 5 }
+  const calls = mockApi({ ...base, 'GET /api/tresorerie/cheques': TO_DEPOSIT, 'GET /api/tresorerie/lettres-change': [...LETTRES, supplier], 'GET /api/tresorerie/comptes': COMPTES, 'POST /api/tresorerie/batches': { id: 4 } })
   page()
   await u.click(await screen.findByRole('tab', { name: 'Remises en banque' }))
   await u.click(await screen.findByRole('button', { name: 'Nouvelle remise' }))
+  await dlg().findByLabelText(/CH-SOON/)
+  const names = dlg().getAllByRole('checkbox').map((c) => c.closest('label')!.textContent!)
+  expect(names.map((n) => n.match(/(CH|LC)-\w+/)![0])).toEqual(['CH-SOON', 'CH-LATE', 'CH-001', 'LC-001'])
+  expect(names[1]).toMatch(/Beta SARL/); expect(names[1]).toMatch(/Amen Bank/); expect(names[1]).toMatch(/01\/03\/2027/)
   await u.type(dlg().getByLabelText('Date de remise'), '2026-11-25')
-  await u.click(await dlg().findByLabelText(/CH-001/))
+  await u.click(dlg().getByLabelText(/CH-SOON/))
   await u.click(dlg().getByLabelText(/LC-001/))
-  expect(dlg().getByTestId('batch-total')).toHaveTextContent(money(750))
+  expect(dlg().getByTestId('batch-total')).toHaveTextContent(money(450))
+  expect(await dlg().findByLabelText('Compte bancaire')).toHaveValue('STB')
+  await u.click(dlg().getByLabelText('Compte bancaire'))
+  expect(screen.queryByRole('option', { name: /Caisse|Ancien compte/ })).toBeNull()
+  await u.click(await screen.findByRole('option', { name: /BIAT courant/ }))
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
-  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ date_soumis: '2026-11-25', montant_total: 750, devise: 'TND', cheque_ids: [1], lettre_ids: [7] })
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ date_soumis: '2026-11-25', devise: 'TND', cheque_ids: [12], lettre_ids: [7], compte_id: 2 })
+})
+test('the bank account is asked for when there is no default one', async () => {
+  const u = userEvent.setup()
+  const comptes = { ...COMPTES, comptes: COMPTES.comptes.map((c) => ({ ...c, par_defaut: false })) }
+  const calls = mockApi({ ...base, 'GET /api/tresorerie/comptes': comptes, 'POST /api/tresorerie/batches': { id: 4 } })
+  page()
+  await u.click(await screen.findByRole('tab', { name: 'Remises en banque' }))
+  await u.click(await screen.findByRole('button', { name: 'Nouvelle remise' }))
+  await u.click(await dlg().findByLabelText(/CH-001/))
+  await dlg().findByLabelText('Compte bancaire')
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  expect(await dlg().findByText('Choisissez le compte bancaire de la remise.')).toBeInTheDocument()
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
 
 test('a planned batch is submitted to the bank with its reference', async () => {
@@ -181,15 +213,16 @@ test('a planned batch is submitted to the bank with its reference', async () => 
   expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ reference_banque: 'REM-77' })
 })
 
-test('a FINANCE user only gets flows, cheques and cash, and no manager endpoint is called', async () => {
+test('a FINANCE user gets every tab the server allows, but not the manager dashboard', async () => {
   setRole('FINANCE')
+  const u = userEvent.setup()
   const calls = mockApi(base)
   page()
   await screen.findByTestId('kpi-net')
-  expect(screen.getByRole('tab', { name: 'Chèques' })).toBeInTheDocument()
-  expect(screen.queryByRole('tab', { name: 'Lettres de change' })).toBeNull()
-  expect(screen.queryByRole('tab', { name: 'Remises en banque' })).toBeNull()
-  expect(calls.some((c) => c.path === '/api/tresorerie/dashboard' || c.path === '/api/tresorerie/batches')).toBe(false)
+  for (const name of ['Chèques', 'Lettres de change', 'Espèces', 'Remises en banque']) expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+  await u.click(screen.getByRole('tab', { name: 'Remises en banque' }))
+  expect(await screen.findByText('BATCH-001')).toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/api/tresorerie/dashboard')).toBe(false)
 })
 
 test('links to the accounts page instead of rebuilding it', async () => {

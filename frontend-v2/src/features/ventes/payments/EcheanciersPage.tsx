@@ -16,7 +16,7 @@ import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
-import { METHODES, r3, useOpenInvoices, type Plan, type PlanDetail, type PlanLigne } from './paymentsApi'
+import { METHODES, r3, refreshPayments, useOpenInvoices, type Plan, type PlanDetail, type PlanLigne } from './paymentsApi'
 import { useConfirm } from '../../../components/confirmContext'
 import { DateInput } from '../../../components/DateInput'
 
@@ -108,7 +108,7 @@ function PlanForm({ onDone }: { onDone: () => void }) {
       if (notes.trim()) body.notes = notes.trim()
       return api('/api/echeanciers', { method: 'POST', body })
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['echeanciers'] }); qc.invalidateQueries({ queryKey: ['factures'] }) },
+    onSuccess: () => refreshPayments(qc),
   })
   async function generate() {
     setMsg('')
@@ -181,7 +181,7 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
   const [editing, setEditing] = useState<number | null>(null)
   const [confirm, setConfirm] = useState(false)
   const ask = useConfirm()
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['echeanciers'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['encaissements'] }) }
+  const refresh = () => refreshPayments(qc)
   const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); if (after) after(); else void refetch() } catch (x) { setMsg(err(x)) } }
   const cash = useMutation({ mutationFn: (lid: number) => api(`/api/echeanciers/${id}/lignes/${lid}/encaisser`, { method: 'POST', body: {} }) })
   const cancel = useMutation({ mutationFn: () => api(`/api/echeanciers/${id}`, { method: 'DELETE' }) })

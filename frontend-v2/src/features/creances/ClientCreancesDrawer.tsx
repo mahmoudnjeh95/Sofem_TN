@@ -19,6 +19,7 @@ import { RetenueDrawer } from '../ventes/adjustments/RetenuesPage'
 import type { Retenue } from '../ventes/adjustments/adjustApi'
 import { certificatsAttendus } from '../ventes/adjustments/adjustLogic'
 import { StatusBadge } from '../../components/StatusBadge'
+import { NEEDS_DUE_DATE } from '../ventes/payments/paymentsApi'
 import { DateInput } from '../../components/DateInput'
 
 const METHODS = ['VIREMENT', 'CHEQUE', 'ESPECES', 'TRAITE']
@@ -129,11 +130,13 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
   const [methode, setMethode] = useState('VIREMENT')
   const [montant, setMontant] = useState(initialAmount ? fmtNum(initialAmount).replace(/[\s\u202f\u00a0]/g, '') : '')
   const [date, setDate] = useState(isoToday())
+  const [echeance, setEcheance] = useState('')
   const [banque, setBanque] = useState('')
   const [reference, setReference] = useState('')
   const [notes, setNotes] = useState('')
   const [locked, setLocked] = useState<Record<number, number>>({})
   const [error, setError] = useState('')
+  const needsDue = NEEDS_DUE_DATE.includes(methode)
   const total = parseNumber(montant) ?? 0
   const alloc = useMemo(() => allocate(total, factures.map((f) => ({ id: f.id, reste: available(f) })), locked), [total, factures, locked])
   const methodOptions = METHODS.map((m) => ({ value: m, label: t(`receivables.method.${m}`) }))
@@ -148,11 +151,12 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
   async function submit() {
     setError('')
     if (total <= 0) return setError(t('receivables.needAmount'))
+    if (needsDue && !echeance) return setError(t('venc.enc.needDueDate'))
     const bad = factures.find((f) => (alloc.amounts[f.id] ?? 0) > available(f) + 0.001)
     if (bad) return setError(t('receivables.overBalance', { numero: bad.numero }))
     if (alloc.over > 0.001) return setError(t('receivables.overAllocated', { amount: fmt(alloc.over) }))
     const body = {
-      methode, montant: total, devise: 'TND', client_id: clientId, date_paiement: date || isoToday(), banque: banque.trim() || null,
+      methode, montant: total, devise: 'TND', client_id: clientId, date_paiement: date || isoToday(), ...(needsDue ? { date_echeance: echeance } : {}), banque: banque.trim() || null,
       reference: reference.trim() || null, notes: notes.trim() || null,
       affectations: factures.filter((f) => (alloc.amounts[f.id] ?? 0) > 0).map((f) => ({ facture_id: f.id, montant_affecte: alloc.amounts[f.id] })),
     }
@@ -176,6 +180,7 @@ export function PaymentForm({ clientId, factures, onDone, onBack, fmt, initialAm
         <Field label={t('receivables.method')} htmlFor="pay-method"><SmartSelect id="pay-method" options={methodOptions} value={methode} onChange={(v) => setMethode(v === null ? 'VIREMENT' : String(v))} /></Field>
         <Field label={t('receivables.amount')} htmlFor="pay-amount"><input id="pay-amount" inputMode="decimal" value={montant} onChange={(e) => { setMontant(e.target.value); setLocked({}) }} className={`${inputCls} num`} /></Field>
         <Field label={t('receivables.payDate')} htmlFor="pay-date"><DateInput id="pay-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        {needsDue && <Field label={t('venc.enc.instrumentDue')} htmlFor="pay-due"><DateInput id="pay-due" value={echeance} onChange={(e) => setEcheance(e.target.value)} className={inputCls} /></Field>}
         <Field label={t('receivables.bank')} htmlFor="pay-bank"><input id="pay-bank" value={banque} onChange={(e) => setBanque(e.target.value)} className={inputCls} /></Field>
         <Field label={t('receivables.reference')} htmlFor="pay-ref" className="sm:col-span-2"><input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>
       </div>

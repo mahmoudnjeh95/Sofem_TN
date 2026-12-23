@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import type { Retenue } from '../ventes/adjustments/adjustApi'
+import { refreshPayments } from '../ventes/payments/paymentsApi'
 
 export type CreanceRow = {
   client_id: number; client_nom: string; nb_factures: number; total_facture: number; total_paye: number; total_du: number
@@ -19,7 +20,7 @@ export type ClientCreances = {
   retenues?: Retenue[]
 }
 export type PaymentBody = {
-  methode: string; montant: number; devise: string; client_id: number; date_paiement: string; banque: string | null; reference: string | null; notes: string | null; confirmer_doublon?: boolean
+  methode: string; montant: number; devise: string; client_id: number; date_paiement: string; date_echeance?: string; banque: string | null; reference: string | null; notes: string | null; confirmer_doublon?: boolean
   affectations: { facture_id: number; montant_affecte: number }[]
 }
 export type ReminderBody = { client_id: number; niveau: number; canal: string; montant_du: number; notes: string | null }
@@ -31,7 +32,7 @@ export const useClientCreances = (id: number | null) =>
 const refresh = (qc: ReturnType<typeof useQueryClient>) => { for (const k of ['creances', 'factures', 'factures-stats', 'encaissements', 'commandes']) qc.invalidateQueries({ queryKey: [k] }) }
 export function useRecordPayment() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (b: PaymentBody) => api<{ id: number; numero: string }>('/api/encaissements', { method: 'POST', body: b }), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: (b: PaymentBody) => api<{ id: number; numero: string }>('/api/encaissements', { method: 'POST', body: b }), onSuccess: () => refreshPayments(qc) })
 }
 export function useRecordReminder() {
   const qc = useQueryClient()

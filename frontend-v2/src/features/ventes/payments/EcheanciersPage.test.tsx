@@ -1,4 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { createQueryClient } from '../../../lib/queryClient'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { EcheanciersPage } from './EcheanciersPage'
@@ -99,3 +102,20 @@ test('creating: preview, a line edit that breaks the total is blocked, then fixe
   })
 })
 
+/** Every screen showing this money is refetched: the open invoices offered by the forms, plans, treasury, accounts. */
+const SEEN = [['encaissements'], ['factures', 5], ['factures-stats'], ['creances', 'summary'], ['commandes'], ['venc-open', '/api/encaissements', 99], ['echeanciers'], ['trs', 'cheques'], ['acct', 'comptes']]
+function withCache(ui: React.ReactElement) {
+  const qc = createQueryClient({ retry: false })
+  for (const k of SEEN) qc.setQueryData(k, [], { updatedAt: 1 })
+  render(<QueryClientProvider client={qc}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>)
+  return () => SEEN.filter((k) => { const s = qc.getQueryState(k); return s && !s.isInvalidated && s.dataUpdateCount < 2 }).map((k) => k[0])
+}
+
+test('collecting an instalment refreshes every screen that shows the money', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'POST /api/echeanciers/1/lignes/13/encaisser': DETAIL })
+  const stale = withCache(<EcheanciersPage />)
+  await u.click(await screen.findByText('ECH-2026-001'))
+  await u.click(await dlg().findByRole('button', { name: 'Encaisser 3' }))
+  await waitFor(() => expect(stale()).toEqual([]))
+})

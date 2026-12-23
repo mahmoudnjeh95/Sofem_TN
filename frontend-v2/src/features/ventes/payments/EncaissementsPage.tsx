@@ -15,7 +15,7 @@ import { money, fmtDate } from '../../../lib/format'
 import { useClients } from '../../../lib/queries'
 import { AllocGrid } from './AllocGrid'
 import { allocBody, allocTotal, type Amounts } from './alloc'
-import { METHODES, r3, useOpenInvoices, type Encaissement, type EncaissementDetail } from './paymentsApi'
+import { METHODES, NEEDS_DUE_DATE, r3, refreshPayments, useOpenInvoices, type Encaissement, type EncaissementDetail } from './paymentsApi'
 import { DateInput } from '../../../components/DateInput'
 import { allocate } from '../../creances/receivablesLogic'
 
@@ -74,12 +74,14 @@ function EncForm({ onDone }: { onDone: () => void }) {
   const [methode, setMethode] = useState('VIREMENT')
   const [montant, setMontant] = useState('')
   const [date, setDate] = useState(isoToday())
+  const [echeance, setEcheance] = useState('')
   const [reference, setReference] = useState('')
   const [banque, setBanque] = useState('')
   const [notes, setNotes] = useState('')
   const [amounts, setAmounts] = useState<Amounts>({})
   const [msg, setMsg] = useState('')
   const inv = useOpenInvoices(clientId)
+  const needsDue = NEEDS_DUE_DATE.includes(methode)
   const invoices = inv.data?.factures ?? []
   const clientOptions = useMemo(() => (clients.data ?? []).map((c) => ({ value: c.id, label: c.nom })), [clients.data])
   const methodOptions = METHODES.map((v) => ({ value: v, label: t(`venc.method.${v}`) }))
@@ -94,16 +96,18 @@ function EncForm({ onDone }: { onDone: () => void }) {
       const body: Record<string, unknown> = { methode, montant: total, date_paiement: date, affectations: allocBody(invoices, shown) }
       if (confirmDup) body.confirmer_doublon = true
       if (clientId) body.client_id = clientId
+      if (needsDue) body.date_echeance = echeance
       if (reference.trim()) body.reference = reference.trim()
       if (banque.trim()) body.banque = banque.trim()
       if (notes.trim()) body.notes = notes.trim()
       return api('/api/encaissements', { method: 'POST', body })
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['encaissements'] }),
+    onSuccess: () => refreshPayments(qc),
   })
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setMsg('')
     if (total <= 0) return setMsg(t('venc.enc.needAmount'))
+    if (needsDue && !echeance) return setMsg(t('venc.enc.needDueDate'))
     if (alloc - total > 0.0005) return setMsg(t('venc.enc.overAllocated'))
     try { await save.mutateAsync(false); onDone() } catch (x) {
       // same cheque / bill number already recorded: ask before recording it a second time
@@ -121,6 +125,7 @@ function EncForm({ onDone }: { onDone: () => void }) {
         <Field label={t('venc.enc.method')} htmlFor="en-methode"><SmartSelect id="en-methode" options={methodOptions} value={methode} onChange={(v) => setMethode(v === null ? 'VIREMENT' : String(v))} /></Field>
         <Field label={t('venc.amount')} htmlFor="en-montant"><input id="en-montant" inputMode="decimal" value={montant} onChange={(e) => setMontant(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.date')} htmlFor="en-date"><DateInput id="en-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        {needsDue && <Field label={t('venc.enc.instrumentDue')} htmlFor="en-due"><DateInput id="en-due" value={echeance} onChange={(e) => setEcheance(e.target.value)} className={inputCls} /></Field>}
         <Field label={t('venc.enc.reference')} htmlFor="en-ref"><input id="en-ref" value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.bank')} htmlFor="en-banque"><input id="en-banque" value={banque} onChange={(e) => setBanque(e.target.value)} className={inputCls} /></Field>
         <Field label={t('venc.notes')} htmlFor="en-notes" className="sm:col-span-2"><input id="en-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field>
@@ -151,7 +156,7 @@ function EncPanel({ enc, onGone }: { enc: Encaissement; onGone: () => void }) {
   const [statut, setStatut] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'statut' | 'delete' | null>(null)
   const [reason, setReason] = useState('')
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['encaissements'] }); qc.invalidateQueries({ queryKey: ['factures'] }); qc.invalidateQueries({ queryKey: ['creances'] }) }
+  const refresh = () => refreshPayments(qc)
   const run = async (fn: () => Promise<unknown>, after?: () => void) => { setMsg(''); try { await fn(); refresh(); if (after) after(); else void detail.refetch() } catch (x) { setMsg(err(x)) } }
   const setStatus = useMutation({ mutationFn: (s: string) => api(`/api/encaissements/${enc.id}/statut`, { method: 'PUT', body: { statut: s } }) })
   const reconcile = useMutation({ mutationFn: (v: boolean) => api(`/api/encaissements/${enc.id}/rapprocher`, { method: 'PUT', body: { rapproche: v } }) })
