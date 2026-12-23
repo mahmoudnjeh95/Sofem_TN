@@ -398,6 +398,8 @@ def test_ordering_from_a_price_request_orders_its_purchase_requests(s):
     d1, d2 = s.da(m1), s.da(m2)
     dp = _rfq(s, [(d1, m1), (d2, m2)], sup)
     assert s.one("demandes_achat", d1) in ("DRAFT", "PENDING"), "asking prices is not ordering"
+    assert {x["id"] for x in ok(s.a.get(f"/api/document-chain/achat/dp/{dp}"))["das"]} == {d1, d2}
+    assert [x["id"] for x in ok(s.a.get(f"/api/document-chain/achat/da/{d1}"))["dps"]] == [dp]
     go = lambda: s.a.post(f"/api/achats/demandes-prix/{dp}/commander", {})
     rs = together(go, go)
     assert sorted(r.status_code for r in rs) == [201, 409]
