@@ -60,9 +60,9 @@ export function MaintenancePage() {
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = { type_maintenance: f.type, titre: f.titre.trim(), priorite: f.priorite, duree_estimee: Math.round(parseNumber(f.duree) ?? 0) }
-      if (f.desc.trim()) body.description = f.desc.trim()
-      if (f.tech !== null) body.technicien_id = f.tech
-      if (f.date) body.date_planifiee = f.date
+      // A field emptied while editing is sent as null, or the old value would silently stay
+      const optional = { description: f.desc.trim() || null, technicien_id: f.tech, date_planifiee: f.date || null }
+      for (const [k, v] of Object.entries(optional)) if (v !== null || cur) body[k] = v
       const cost = parseNumber(f.cost); if (cost !== undefined) body.cout_estime = cost
       if (cur) {
         body.statut = f.statut

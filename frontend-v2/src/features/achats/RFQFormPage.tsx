@@ -13,13 +13,13 @@ import { DateInput } from '../../components/DateInput'
 import { DraftBanner } from '../../components/DraftBanner'
 import { useDraft } from '../../lib/useDraft'
 
-type Line = { materiau_id: number | null; description: string; quantite?: number; unite?: string }
+type Line = { /** Purchase request this line answers: marked ordered with it. */ da_id?: number; materiau_id: number | null; description: string; quantite?: number; unite?: string }
 const rules: AutoRule<Line>[] = [{
   source: 'materiau_id', clears: ['description', 'unite'],
   fills: (id, ctx: { materiaux: Materiau[] }) => { const m = ctx.materiaux.find((x) => x.id === id); return m ? { description: m.nom, unite: m.unite ?? undefined } : {} },
 }]
 /** A purchase request handed over by "Ask for prices": it becomes the first line. */
-type FromDA = { materiau_id: number | null; description: string; quantite: number; unite: string; objet: string }
+type FromDA = { da_id?: number; materiau_id: number | null; description: string; quantite: number; unite: string; objet: string }
 const newLine = (): AutoState<Line> => ({ values: { materiau_id: null, description: '', quantite: 1 }, touched: new Set(), auto: new Set() })
 
 export function RFQFormPage() {
@@ -47,7 +47,7 @@ export function RFQFormPage() {
     if (ids.length) setPicked((s) => [...new Set([...s, ...ids])])
   }
   const [lines, setLines] = useState<AutoState<Line>[]>(() => requested.length
-    ? requested.map((r) => ({ values: { materiau_id: r.materiau_id, description: r.description, quantite: r.quantite, unite: r.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }))
+    ? requested.map((r) => ({ values: { da_id: r.da_id, materiau_id: r.materiau_id, description: r.description, quantite: r.quantite, unite: r.unite }, touched: new Set<keyof Line>(['materiau_id', 'description', 'quantite', 'unite']), auto: new Set<keyof Line>() }))
     : [newLine()])
   const [error, setError] = useState('')
   const draft = useDraft({ objet, limite, notes, picked, lines: lines.map((l) => l.values) }, { key: 'rfq:new', enabled: !fromDA, message: t('draft.leaveAsk') })
@@ -80,7 +80,7 @@ export function RFQFormPage() {
     const body: DPCreateBody = {
       ...(objet.trim() ? { objet: objet.trim() } : {}), ...(limite ? { date_limite: limite } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}),
       fournisseur_ids: [...picked].sort((a, b) => a - b),
-      lignes: valid.map((l) => ({ materiau_id: l.materiau_id, description: l.description.trim(), quantite: l.quantite as number, unite: l.unite || 'pcs' })),
+      lignes: valid.map((l) => ({ ...(l.da_id ? { da_id: l.da_id } : {}), materiau_id: l.materiau_id, description: l.description.trim(), quantite: l.quantite as number, unite: l.unite || 'pcs' })),
     }
     try { const r = await create.mutateAsync(body); draft.clear(); navigate(`/purchasing/rfq/${r.id}`) } catch (e) { setError((e as Error).message) }
   }

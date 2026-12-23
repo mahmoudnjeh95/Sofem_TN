@@ -44,14 +44,9 @@ def _check_fiscal(payload: dict, pays=None):
 
 
 def _next_code(db) -> str:
-    rows = q(db, "SELECT code FROM fournisseurs WHERE code LIKE 'FOURN-%' ORDER BY id DESC LIMIT 1")
-    last = 0
-    if rows:
-        try:
-            last = int(rows[0]["code"].split("-")[-1])
-        except (ValueError, IndexError):
-            pass
-    return f"FOURN-{str(last + 1).zfill(3)}"
+    # Highest number in use: a code typed by hand (FOURN-ACIER) must not restart the series at 001
+    row = q(db, "SELECT MAX(SUBSTRING(code FROM '^FOURN-([0-9]{1,9})$')::int) AS n FROM fournisseurs", fetch_one=True)
+    return f"FOURN-{str(int((row or {}).get('n') or 0) + 1).zfill(3)}"
 
 
 def _migrate(db):

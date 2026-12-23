@@ -1,6 +1,6 @@
 import { useT } from '../../../i18n'
 
-export type Notif = { type: string; level: string; doc_id?: number; title: string; params?: Record<string, string | number>; detail?: string }
+export type Notif = { type: string; level: string; doc_id?: number; ref?: string | null; title: string; params?: Record<string, string | number>; detail?: string }
 export type Notifs = { total: number; items: Notif[]; refreshed_at?: string }
 
 export function notifLink(n: Notif): string {

@@ -210,11 +210,12 @@ class Annulation(BaseModel):
 
 
 def _credited_by_line(cur, facture_id):
-    """Per invoice line: goods already credited (qty) and HT already credited."""
+    """Per invoice line: goods already credited (qty) and amounts already credited."""
     cur.execute("""
         SELECT al.facture_ligne_id,
                COALESCE(SUM(al.quantite) FILTER (WHERE al.action_stock IN ('REMETTRE','PERTE')), 0) AS qte_retour,
-               COALESCE(SUM(al.montant_ht), 0) AS ht
+               COALESCE(SUM(al.montant_ht), 0) AS ht,
+               COALESCE(SUM(al.montant_fodec), 0) AS fodec, COALESCE(SUM(al.montant_tva), 0) AS tva
         FROM avoir_lignes al JOIN avoirs av ON av.id = al.avoir_id
         WHERE av.facture_id = %s AND av.statut = 'VALIDE' AND al.facture_ligne_id IS NOT NULL
         GROUP BY al.facture_ligne_id
@@ -261,6 +262,23 @@ def avoir_preparation(facture_id: int, db=Depends(get_db)):
             "sans_lignes": not lignes,
             "ht_max": float(max(Decimal(0), D(f["montant_ht"]) - ht_deja)),
             "ttc_max": float(max(Decimal(0), D(f["montant_ttc"]) - D(f["timbre"]) - deja))}
+
+
+def _reste_ligne(fl, d):
+    """What is left to credit on an invoice line, from its stored amounts: the credit note that
+    completes a line gives back exactly what was invoiced (the VAT of an invoice is balanced per
+    rate, so recomputing it line by line can differ by a millime)."""
+    ht = D(fl["montant_ht"]) - D(d.get("ht"))
+    fodec = D(fl["montant_fodec"]) - D(d.get("fodec"))
+    tva = D(fl["montant_tva"]) - D(d.get("tva"))
+    return {"montant_ht": ht, "montant_fodec": fodec, "montant_tva": tva, "montant_ttc": ht + fodec + tva}
+
+
+def _deduction_en_cours(cur, facture_id):
+    """(number of the live invoice deducting this down payment or None)."""
+    from routes.factures_bl import DEDUCTION_ACOMPTE_SQL
+    cur.execute(f"SELECT {DEDUCTION_ACOMPTE_SQL} AS n FROM factures f WHERE f.id=%s", (facture_id,))
+    return (cur.fetchone() or {}).get("n")
 
 
 def _lots_to_return(cur, bl_ligne_id, qte: Decimal):
@@ -324,6 +342,10 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
                                      f"({f['date_facture'].strftime('%d/%m/%Y')})")
         if day > date.today():
             raise HTTPException(400, "Un avoir ne peut pas être daté dans le futur")
+        deduit = _deduction_en_cours(cur, f["id"]) if f.get("source") == "ACOMPTE" else None
+        if deduit:
+            raise HTTPException(409, f"Cet acompte est déduit sur la facture {deduit} : le client l'a déjà récupéré. "
+                                     f"Établissez l'avoir sur {deduit}")
         # The AV series stays chronological: never dated before the last credit note of its year
         cur.execute("""SELECT numero, date_avoir FROM avoirs WHERE numero ~ %s
                        ORDER BY date_avoir DESC, id DESC LIMIT 1""", (f"^AV-{day.year}-[0-9]+$",))
@@ -359,6 +381,9 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
                 if amt["montant_ht"] > D(fl["montant_ht"]) - D(d.get("ht")) + EPS:
                     raise HTTPException(409, f"« {fl['designation']} »: avoir de {amt['montant_ht']} HT > "
                                              f"{D(fl['montant_ht']) - D(d.get('ht'))} encore créditable")
+                reste_l = _reste_ligne(fl, d)
+                if abs(amt["montant_ht"] - reste_l["montant_ht"]) <= EPS:
+                    amt = reste_l
                 mat = None
                 if action == "REMETTRE":
                     if not fl.get("bl_ligne_id"):
@@ -368,6 +393,18 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
                 lignes.append({"fl": fl, "qte": qte, "pu": pu, "action": action, "amt": amt, "bl": mat,
                                "remise": D(fl["remise_pct"]), "taux": D(fl["taux_tva"]),
                                "fodec": bool(fl["soumis_fodec"])})
+                # (one line given twice in the same credit note counts the first time)
+                done[fl["id"]] = {"qte_retour": D(d.get("qte_retour")) + (qte if action in ("REMETTRE", "PERTE") else 0),
+                                  "ht": D(d.get("ht")) + amt["montant_ht"], "fodec": D(d.get("fodec")) + amt["montant_fodec"],
+                                  "tva": D(d.get("tva")) + amt["montant_tva"]}
+            # Everything sold on the invoice is now credited: the down payments it deducted go back too
+            if lignes and all(D(fl["montant_ht"]) - D(done.get(i, {}).get("ht")) <= EPS
+                              for i, fl in flines.items() if D(fl["montant_ht"]) > 0):
+                for i, fl in sorted(flines.items()):
+                    if D(fl["montant_ht"]) < 0 and i not in done:
+                        lignes.append({"fl": fl, "qte": D(fl["quantite"]), "pu": D(fl["prix_unitaire_ht"]), "action": "AUCUN",
+                                       "amt": _reste_ligne(fl, {}), "bl": None, "remise": D(fl["remise_pct"]),
+                                       "taux": D(fl["taux_tva"]), "fodec": bool(fl["soumis_fodec"])})
         else:
             ht = D(data.montant_ht)
             if ht <= 0:
@@ -376,6 +413,11 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
                 Decimal(0) if f.get("source") == "OUVERTURE" else D(f["taux_tva"]))
             fodec = D(f.get("montant_fodec")) > 0
             amt = line_amounts(Decimal(1), ht, 0, taux, fodec, fodec_rate)
+            cur.execute("""SELECT COALESCE(SUM(montant_ht),0) AS ht, COALESCE(SUM(montant_fodec),0) AS fodec,
+                                  COALESCE(SUM(montant_tva),0) AS tva FROM avoirs WHERE facture_id=%s AND statut='VALIDE'""", (f["id"],))
+            reste_l = _reste_ligne(f, cur.fetchone())
+            if abs(amt["montant_ht"] - reste_l["montant_ht"]) <= EPS and (data.taux_tva is None or taux == D(f["taux_tva"])):
+                amt = reste_l
             lignes.append({"fl": None, "qte": Decimal(1), "pu": ht, "action": "AUCUN", "amt": amt, "bl": None,
                            "remise": Decimal(0), "taux": taux, "fodec": fodec,
                            "designation": (data.designation or f"Avoir sur facture {f['numero']}").strip()})
@@ -516,6 +558,25 @@ def affecter_avoir(avoir_id: int, data: AvoirAffecter, request: Request,
     return {"ok": True, "montant": float(r3(m)), "disponible": float(avoir_disponible(db, avoir_id))}
 
 
+def _check_avoir_acompte(cur, a):
+    """Cancelling a credit note must not make a down payment count twice: refused when the down
+    payment it credited is deducted since, or when the deduction it gave back was used again."""
+    cur.execute("SELECT numero, source FROM factures WHERE id=%s", (a["facture_id"],))
+    f = cur.fetchone() or {}
+    deduit = _deduction_en_cours(cur, a["facture_id"]) if f.get("source") == "ACOMPTE" else None
+    if deduit:
+        raise HTTPException(409, f"L'acompte {f['numero']} est déduit sur la facture {deduit} : cet avoir ne peut plus être annulé")
+    cur.execute("""SELECT DISTINCT ac.id, ac.numero FROM avoir_lignes al JOIN facture_lignes fl ON fl.id = al.facture_ligne_id
+                   JOIN factures ac ON ac.id = fl.acompte_facture_id WHERE al.avoir_id=%s ORDER BY ac.id""", (a["id"],))
+    for ac in cur.fetchall():
+        cur.execute("SELECT numero FROM avoirs WHERE facture_id=%s AND statut='VALIDE' ORDER BY id LIMIT 1", (ac["id"],))
+        credite = (cur.fetchone() or {}).get("numero")
+        usage = _deduction_en_cours(cur, ac["id"]) or credite
+        if usage:
+            raise HTTPException(409, f"L'acompte {ac['numero']} rendu par cet avoir a été réutilisé depuis ({usage}) : "
+                                     "cet avoir ne peut plus être annulé")
+
+
 @router_avoirs.post("/{avoir_id}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
 def annuler_avoir(avoir_id: int, data: Annulation, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
@@ -533,6 +594,9 @@ def annuler_avoir(avoir_id: int, data: Annulation, request: Request,
             raise HTTPException(409, f"L'avoir {a['numero']} est déjà soumis à El Fatoora (TTN) : il ne peut plus être "
                                      "annulé. Établissez une nouvelle facture pour le corriger ; si le marquage « soumis » "
                                      "est une erreur, retirez-le d'abord dans E-Facture.")
+        from routes.tresorerie_comptes import check_periode
+        check_periode(db, a["date_avoir"], "L'annulation de cet avoir")
+        _check_avoir_acompte(cur, a)
         cur.execute("SELECT 1 FROM remboursements_clients WHERE avoir_id=%s AND statut='VALIDE'", (avoir_id,))
         if cur.fetchone():
             raise HTTPException(409, "Cet avoir a été remboursé: annulez d'abord le remboursement")
@@ -782,6 +846,10 @@ def annuler_retenue(rid: int, data: Annulation, request: Request, user=Depends(g
     r = q(db, "SELECT * FROM retenues_clients WHERE id=%s", (rid,), fetch_one=True)
     if not r or r["statut"] == "ANNULE":
         raise HTTPException(404, "Retenue introuvable ou déjà annulée")
+    if r["statut"] == "RECU":
+        # A certificate received belongs to its month; a retenue still expected is only a forecast
+        from routes.tresorerie_comptes import check_periode
+        check_periode(db, r.get("date_certificat") or r.get("created_at"), "L'annulation de cette retenue")
     with tx(db) as cur:
         cur.execute("UPDATE retenues_clients SET statut='ANNULE', notes=COALESCE(notes,'') || %s WHERE id=%s",
                     (f"\n[ANNULÉE] {data.motif}", rid))
@@ -845,6 +913,8 @@ def annuler_abandon(aid: int, data: Annulation, request: Request, user=Depends(g
     a = q(db, "SELECT * FROM abandons_creances WHERE id=%s", (aid,), fetch_one=True)
     if not a or a["statut"] != "VALIDE":
         raise HTTPException(404, "Abandon introuvable ou déjà annulé")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, a["created_at"], "L'annulation de cet abandon")
     with tx(db) as cur:
         cur.execute("UPDATE abandons_creances SET statut='ANNULE', motif = motif || %s WHERE id=%s",
                     (f"\n[ANNULÉ] {data.motif}", aid))
@@ -922,6 +992,8 @@ def annuler_remboursement(rid: int, data: Annulation, request: Request, user=Dep
     r = q(db, "SELECT * FROM remboursements_clients WHERE id=%s", (rid,), fetch_one=True)
     if not r or r["statut"] != "VALIDE":
         raise HTTPException(404, "Remboursement introuvable ou déjà annulé")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, r["date_remboursement"], "L'annulation de ce remboursement")
     with tx(db) as cur:
         cur.execute("UPDATE remboursements_clients SET statut='ANNULE', notes=COALESCE(notes,'') || %s WHERE id=%s",
                     (f"\n[ANNULÉ] {data.motif}", rid))

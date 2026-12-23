@@ -263,6 +263,7 @@ class OperationCreate(BaseModel):
 
 class OperationUpdate(BaseModel):
     pause: Optional[bool] = None            # True: pause the running operation, False: resume
+    differe_secondes: Optional[float] = None  # typed offline: seconds between the action and its sending
     operation_nom: Optional[str] = None
     machine_id: Optional[int] = None
     statut: Optional[str] = None
@@ -450,7 +451,7 @@ class BLCreate(BaseModel):
     notes: Optional[str] = None
 
 class BLUpdate(BaseModel):
-    statut: Optional[str] = None
+    # no status here: delivering and cancelling have their own endpoints and checks
     date_livraison: Optional[date] = None
     notes: Optional[str] = None
 

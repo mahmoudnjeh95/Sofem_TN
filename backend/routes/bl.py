@@ -6,7 +6,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from routes.pagination import paged_query, limit_param, offset_param, sort_param, dir_param, order_by, escape_like
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic
 from auth import require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
 
 # Same readers as the delivery-note screens (routes/ventes_stock.BL_READ_ROLES)
@@ -20,6 +20,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
+from routes.annulation import cancel_keeping_notes
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
 from pdf_facture import fit as _fit_pdf
@@ -184,13 +185,17 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
     if kind and kind.get("type_bl") == "STOCK":
         raise HTTPException(400, "BL de stock: utilisez « Valider la livraison » (sortie de stock par lot)")
     bl = q(db, """
-        SELECT bl.id, bl.of_id, bl.numero,
+        SELECT bl.id, bl.of_id, bl.numero, bl.statut,
                COALESCE(bl.quantite, o.quantite, 0) AS target
         FROM bons_livraison bl LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
-        WHERE bl.id=%s
+        WHERE bl.id=%s FOR UPDATE OF bl
     """, (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL introuvable")
+    if bl.get("statut") in ("ANNULE", "CANCELLED"):
+        raise HTTPException(409, f"BL {bl['numero']} annulé : il ne peut plus être livré")
+    if bl.get("statut") in ("LIVRE", "LIVRE_PARTIEL"):
+        raise HTTPException(409, f"BL {bl['numero']} déjà livré : le reste d'une livraison partielle est sur son propre BL")
 
     target = float(bl.get("target") or 0)
     eps = 0.001
@@ -200,8 +205,8 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
         statut = 'LIVRE'
     else:
         ql = float(data.quantite_livree)
-        if ql < 0:
-            ql = 0
+        if ql <= 0:
+            raise HTTPException(400, "Quantité livrée requise (supérieure à 0)")
         if target > 0:
             ql = min(ql, target)
         # Complete only when the BL's full quantity has been delivered
@@ -538,11 +543,6 @@ def cancel_bl(
     user_id = user.get("id")
     user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip()
 
-    numero = cancel_document(
-        db,
-        table="bons_livraison",
-        doc_id=bl_id,
-        reason=data.reason
-    )
+    numero = cancel_keeping_notes(db, "bons_livraison", bl_id, data.reason)
 
     return {"message": f"BL {numero} annulé", "numero": numero}

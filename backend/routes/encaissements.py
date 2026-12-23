@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, exe, serialize, log_activity, atomic
 from validation import num
 from auth import require_roles_decorator, get_current_user
-from routes.tresorerie import _recompute_facture_paid
+from routes.tresorerie import _recompute_facture_paid, check_not_refunded
 from safe import swallow_audit
 
 logger = logging.getLogger("sofem-encaissements")
@@ -117,7 +117,8 @@ STATUT_TRANSITIONS = {
 
 def _check_duplicate_instrument(db, client_id, methode, reference, banque, confirmed=False):
     """A cheque or bill number already recorded for this customer (and bank) is most likely
-    a double entry: refuse (409) unless the user confirms it is a different instrument."""
+    a double entry: refuse (409) unless the user confirms it is a different instrument. One
+    that bounced or was cancelled can be presented again: that is a new payment."""
     ref = (reference or "").strip()
     if confirmed or methode not in ("CHEQUE", "TRAITE") or not ref:
         return
@@ -126,7 +127,7 @@ def _check_duplicate_instrument(db, client_id, methode, reference, banque, confi
                                         = upper(regexp_replace(%s, '\\s', '', 'g'))
                      AND COALESCE(client_id,0)=COALESCE(%s,0)
                      AND upper(COALESCE(banque,'')) = upper(COALESCE(%s,''))
-                     AND statut NOT IN ('ANNULE','REJETE','IMPAYE')
+                     AND statut NOT IN ('ANNULE','REFUSE')
                    ORDER BY id LIMIT 1""", (methode, ref, client_id, banque or ""), fetch_one=True)
     if dup:
         kind = "Chèque" if methode == "CHEQUE" else "Traite"
@@ -159,6 +160,19 @@ def _create_one_payment(db, user, client_id, date_paiement, ligne):
           statut, ligne.get("notes"), user.get("id"), ligne.get("compte_id") or None), fetch_one=True)
     _mirror_to_tresorerie(db, enc["id"], methode, enc)
     return enc, (statut != "EN_ATTENTE")
+
+
+def check_date_reception(db, jour=None):
+    """The day a planned payment is received (default: today): open period, not in the future."""
+    from routes.tresorerie_comptes import check_not_future, check_periode
+    jour = str(jour)[:10] if jour else datetime.now().date().isoformat()
+    try:
+        datetime.strptime(jour, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(400, "Date de réception invalide")
+    check_periode(db, jour, "L'encaissement")
+    check_not_future(jour, "L'encaissement")
+    return jour
 
 
 def _audit(db, user, action, enc_id, numero, summary):
@@ -267,7 +281,7 @@ def open_invoices(client_id: int, db=Depends(get_db)):
                (f.montant_ttc - f.montant_paye) AS reste,
                """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros
         FROM factures f
-        WHERE f.client_id = %s AND f.statut <> 'ANNULEE'
+        WHERE f.client_id = %s AND f.statut NOT IN ('ANNULEE','BROUILLON')
           AND (f.montant_ttc - f.montant_paye) > 0.001
         ORDER BY f.date_echeance NULLS LAST, f.id
     """, (client_id,)))
@@ -330,10 +344,10 @@ def create_encaissement(data: dict, user=Depends(get_current_user), db=Depends(g
 
     enc = q(db, """
         INSERT INTO encaissements (numero, methode, montant, devise, client_id, date_paiement,
-            banque, reference, statut, notes, created_by, compte_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+            date_echeance, banque, reference, statut, notes, created_by, compte_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
     """, (numero, methode, montant, data.get("devise", "TND"), client_id, date_paiement,
-          data.get("banque"), data.get("reference"), statut, data.get("notes"), user.get("id"),
+          (data.get("date_echeance") or None) if methode in ("CHEQUE", "TRAITE") else None, data.get("banque"), data.get("reference"), statut, data.get("notes"), user.get("id"),
           data.get("compte_id") or None),
         fetch_one=True)
     enc_id = enc["id"]
@@ -457,7 +471,7 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
     statut = (data.get("statut") or "").upper()
     if statut not in {"RECU", "ENCAISSE", "REFUSE", "ANNULE"}:
         raise HTTPException(400, "Statut invalide")
-    enc = q(db, "SELECT numero, statut FROM encaissements WHERE id=%s FOR UPDATE", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT numero, statut, methode, rapproche FROM encaissements WHERE id=%s FOR UPDATE", (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
     current = (enc.get("statut") or "RECU").upper()
@@ -466,6 +480,13 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
     if statut not in STATUT_TRANSITIONS.get(current, set()):
         raise HTTPException(409, f"Passage {current} → {statut} impossible"
                                  + (" : saisissez un nouveau règlement" if current in ("REFUSE", "ANNULE") else ""))
+    if statut in ("REFUSE", "ANNULE"):
+        check_not_refunded(db, enc_id)
+    if current == "EN_ATTENTE" and statut in ("RECU", "ENCAISSE") and enc.get("methode") in ("VIREMENT", "ESPECES") \
+            and not enc.get("rapproche"):
+        # A planned transfer / cash instalment: the money comes in now, not the day it was planned
+        exe(db, "UPDATE encaissements SET date_paiement=%s WHERE id=%s",
+            (check_date_reception(db, data.get("date_paiement")), enc_id))
     exe(db, "UPDATE encaissements SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s", (statut, enc_id))
     # The cheque / traite behind this payment follows: the bank and the ledger read the
     # instrument (Trésorerie), so "encaissé" here must be "encaissé" there too.
@@ -490,11 +511,16 @@ def set_statut(enc_id: int, data: dict, user=Depends(get_current_user), db=Depen
 def rapprocher(enc_id: int, data: dict = None, user=Depends(get_current_user), db=Depends(get_db)):
     """Mark a payment as reconciled against the bank statement (rapprochement bancaire)."""
     data = data or {}
-    enc = q(db, "SELECT id, numero FROM encaissements WHERE id=%s", (enc_id,), fetch_one=True)
+    enc = q(db, "SELECT id, numero, statut, methode, rapproche FROM encaissements WHERE id=%s FOR UPDATE",
+            (enc_id,), fetch_one=True)
     if not enc:
         raise HTTPException(404, "Encaissement introuvable")
     rapproche = data.get("rapproche", True)
     date_r = data.get("date_rapprochement") or (datetime.now().date().isoformat() if rapproche else None)
+    if rapproche and not enc.get("rapproche") and enc.get("statut") == "EN_ATTENTE" \
+            and enc.get("methode") in ("VIREMENT", "ESPECES"):
+        # Planned instalment seen on the statement: it was received that day
+        exe(db, "UPDATE encaissements SET date_paiement=%s WHERE id=%s", (check_date_reception(db, date_r), enc_id))
     exe(db, "UPDATE encaissements SET rapproche=%s, date_rapprochement=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
         (bool(rapproche), date_r, enc_id))
     # Rapprochement also confirms a pending payment, so recompute the invoices it clears
@@ -516,10 +542,7 @@ def delete_encaissement(enc_id: int, reason: str = None, user=Depends(get_curren
         raise HTTPException(409, "Encaissement rapproché avec le relevé bancaire : annulez d'abord le rapprochement")
     from routes.tresorerie_comptes import check_periode
     check_periode(db, enc.get("date_paiement"), "La suppression de cet encaissement")
-    rb = q(db, "SELECT COUNT(*) AS n FROM remboursements_clients WHERE encaissement_id=%s AND statut='VALIDE'",
-           (enc_id,), fetch_one=True) or {}
-    if int(rb.get("n") or 0):
-        raise HTTPException(409, "Une partie de cet encaissement a été remboursée : annulez d'abord le remboursement")
+    check_not_refunded(db, enc_id)
     factures = _list(q(db, "SELECT DISTINCT facture_id FROM encaissement_affectations WHERE encaissement_id=%s", (enc_id,)))
     exe(db, "DELETE FROM encaissements WHERE id=%s", (enc_id,))  # allocations cascade
     for r in factures:

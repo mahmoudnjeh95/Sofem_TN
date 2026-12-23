@@ -202,10 +202,10 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
   const ask = useConfirm()
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines'), enabled: mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'FINANCE']) })
   const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string; specialite?: string | null }[]>('/api/operateurs') })
-  const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types'), enabled: mayRead(['ADMIN', 'MANAGER', 'CHEF_ATELIER']) })
-  // Who is on a running operation elsewhere, so that one person is not given two jobs at once.
-  const running = useQuery({ queryKey: ['of', 'busy'], queryFn: () => api<{ id: number; numero: string; operations?: { statut: string; operateur_ids?: string | null }[] }[]>('/api/of', { params: { statut: 'IN_PROGRESS', limit: 200 } }), retry: false })
-  const busy = new Map((Array.isArray(running.data) ? running.data : []).flatMap((o) => (o.operations ?? []).filter((x) => x.statut === 'IN_PROGRESS').flatMap((x) => (x.operateur_ids ?? '').split(',').filter(Boolean).map((w) => [Number(w), o.numero] as [number, string]))))
+  const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types'), enabled: mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER']) })
+  // Who is on a running operation of another order (whoever leads it), so that one person is not given two jobs at once.
+  const running = useQuery({ queryKey: ['of', 'busy', of.id], queryFn: () => api<{ operateur_id: number; ofs: string[] }[]>('/api/of/operateurs-occupes', { params: { hors_of: of.id } }), enabled: editable, refetchInterval: 30_000, retry: false })
+  const busy = new Map((Array.isArray(running.data) ? running.data : []).map((x) => [x.operateur_id, x.ofs.join(', ')]))
   const [err, setErr] = useState('')
   const [assign, setAssign] = useState<{ op: Op; ids: number[] } | null>(null)
   const [nf, setNf] = useState<{ name: string; machine: number | null; ids: number[] }>({ name: '', machine: null, ids: [] })

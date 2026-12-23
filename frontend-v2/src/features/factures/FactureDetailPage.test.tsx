@@ -211,3 +211,26 @@ test('a cheque awaiting collection is shown, and is not offered for allocation a
   expect(note).toHaveTextContent(/301[,.]475/)
   expect(screen.getByLabelText('Montant reçu')).toHaveValue('')
 })
+
+test('deleting a draft cannot be confirmed twice', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/factures/21': FAC_DETAIL, 'DELETE /api/factures/21': () => new Promise(() => {}) })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Annuler le brouillon' }))
+  const ok = screen.getByRole('button', { name: 'Confirmer' })
+  await u.click(ok)
+  await waitFor(() => expect(ok).toBeDisabled())
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
+test('an issue date changed then abandoned is not used the next time', async () => {
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures/21': FAC_DETAIL })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Émettre la facture' }))
+  const before = (screen.getByLabelText('Date de la facture') as HTMLInputElement).value
+  await u.clear(screen.getByLabelText('Date de la facture'))
+  await u.type(screen.getByLabelText('Date de la facture'), '02/01/2026')
+  await u.click(screen.getByRole('button', { name: 'Annuler' }))
+  await u.click(screen.getByRole('button', { name: 'Émettre la facture' }))
+  expect(screen.getByLabelText('Date de la facture')).toHaveValue(before)
+})

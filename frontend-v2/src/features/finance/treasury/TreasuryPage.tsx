@@ -33,7 +33,7 @@ export function TreasuryPage() {
   const dash = useDashboard(manager)
   const fmt = (n: number) => money(Number(n) || 0, 'TND', i18n.language)
 
-  const tabs: Tab[] = ['flux', ...(finance ? (['cheques'] as Tab[]) : []), ...(manager ? (['lettres'] as Tab[]) : []), ...(finance ? (['especes'] as Tab[]) : []), ...(manager ? (['batches'] as Tab[]) : [])]
+  const tabs: Tab[] = ['flux', ...(finance ? (['cheques', 'lettres', 'especes', 'batches'] as Tab[]) : [])]
   const periodOpts = PERIODS.map((p) => ({ value: p, label: t(`trs.period.${p}`) }))
 
   const series = useMemo(() => {
@@ -115,7 +115,7 @@ export function TreasuryPage() {
               <DataTable id="trs-flux" rows={cash.data?.flux ?? []} columns={fluxCols} getRowId={(f) => `${f.date}|${f.numero}|${f.tiers}|${f.type}|${f.montant}`} exportName="tresorerie-flux"
                 facets={[{ id: 'type', label: t('trs.f.type'), accessor: (f) => f.type, format: (v) => t(`status.trs.${v}`) }, { id: 'source', label: t('trs.f.source'), accessor: (f) => f.numero, format: (v) => t(`trs.flux.src.${v}`, { defaultValue: String(v) }) }]} />
             )}
-            {tab === 'cheques' && <ChequesTab manager={manager} />}
+            {tab === 'cheques' && <ChequesTab manager={finance} />}
             {tab === 'lettres' && <LettresTab />}
             {tab === 'especes' && <EspecesTab />}
             {tab === 'batches' && <BatchesTab />}

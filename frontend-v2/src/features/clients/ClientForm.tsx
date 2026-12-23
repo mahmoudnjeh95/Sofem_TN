@@ -147,8 +147,8 @@ function ClientFormBody({ client, all, onDone, onError, error, onBusy }: Props) 
 
       {client && (
         <section className="mt-8 border-t border-line pt-4">
-          <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('customers.deactivate')}</button>
-          <ConfirmDialog open={asking} title={t('customers.deactivate')} message={t('customers.deactivateAsk')} confirmLabel={t('customers.confirmDeactivate')} onCancel={() => setAsking(false)} onConfirm={() => void confirmDeactivate()}>
+          <button type="button" onClick={() => { setReason(''); setAsking(true) }} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('customers.deactivate')}</button>
+          <ConfirmDialog open={asking} title={t('customers.deactivate')} message={t('customers.deactivateAsk')} confirmLabel={t('customers.confirmDeactivate')} confirmDisabled={deactivate.isPending} onCancel={() => setAsking(false)} onConfirm={() => void confirmDeactivate()}>
             <Field label={t('customers.reason')} htmlFor="c-reason"><input id="c-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
           </ConfirmDialog>
         </section>

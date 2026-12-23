@@ -16,6 +16,7 @@ import math
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from database import get_db, q, serialize, temp_numero, finalize_number, log_activity, transaction, atomic
+from routes.achats.suivi import SQL_INCOMING
 from auth import require_any_role, require_roles_decorator, get_current_user
 
 logger = logging.getLogger("sofem-mrp")
@@ -25,7 +26,6 @@ DA_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "CHEF_ATELIER"]
 
 EPS = 0.001
 _OF_DONE = ("TERMINE", "TERMINEE", "ANNULE", "ANNULEE", "CANCELLED", "COMPLETED", "LIVRE")
-_BC_OPEN = ("DRAFT", "ENVOYE")
 # Purchase requests asked for but not yet turned into an order (an ORDERED request is
 # already counted through its order's lines).
 _DA_OPEN = ("DRAFT", "PENDING", "EN_ATTENTE", "APPROVED")
@@ -49,10 +49,7 @@ _SQL = f"""
                          WHERE ms.of_id = o.id AND ms.materiau_id = ob.materiau_id AND ms.type = 'SORTIE'), 0), 0))
                      FROM of_bom ob
                      JOIN ordres_fabrication o ON o.id = ob.of_id
-                     WHERE ob.materiau_id = m.id AND o.statut NOT IN {_OF_DONE}), 0) AS reserved,
-           COALESCE((SELECT SUM(bl.quantite) FROM bc_lignes bl
-                     JOIN bons_commande bc ON bc.id = bl.bc_id
-                     WHERE bl.materiau_id = m.id AND bc.statut IN {_BC_OPEN}), 0) AS incoming,
+                     WHERE ob.materiau_id = m.id AND o.statut NOT IN {_OF_DONE}), 0) AS reserved,{SQL_INCOMING} AS incoming,
            COALESCE((SELECT SUM(da.quantite) FROM demandes_achat da
                      WHERE da.materiau_id = m.id AND da.statut IN {_DA_OPEN}), 0) AS requested
     FROM materiaux m

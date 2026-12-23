@@ -2,19 +2,24 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { UNSAFE_DataRouterContext, useBlocker } from 'react-router-dom'
 import { useConfirm, useHasConfirm } from '../components/confirmContext'
 import { useT } from '../i18n'
+import { getSession, userKey } from './api'
 
 const PREFIX = 'sofem-draft:'
 const DAY = 24 * 60 * 60 * 1000
 
 type Stored<T> = { v: T; at: number }
 
+/** Where a person's draft is kept. Each user has their own, so nobody is offered (or overwrites) somebody else's work on a shared
+ *  screen. A draft saved before owners existed has no name on it: nobody signed in is offered it, and it expires like the others. */
+const storageKey = (owner: string, key: string) => PREFIX + (owner ? `@${owner}:` : '') + key
+
 const readDraft = <T,>(key: string, ttl: number): Stored<T> | null => {
   try {
-    const raw = localStorage.getItem(PREFIX + key)
+    const raw = localStorage.getItem(key)
     if (!raw) return null
     const s = JSON.parse(raw) as Stored<T>
     if (typeof s?.at !== 'number' || Date.now() - s.at > ttl) {
-      localStorage.removeItem(PREFIX + key)
+      localStorage.removeItem(key)
       return null
     }
     return s
@@ -23,16 +28,16 @@ const readDraft = <T,>(key: string, ttl: number): Stored<T> | null => {
   }
 }
 const writeDraft = (key: string, v: unknown) => {
-  try { localStorage.setItem(PREFIX + key, JSON.stringify({ v, at: Date.now() })) } catch { /* storage full / disabled: drafts are best effort */ }
+  try { localStorage.setItem(key, JSON.stringify({ v, at: Date.now() })) } catch { /* storage full / disabled: drafts are best effort */ }
 }
 const dropDraft = (key: string) => {
-  try { localStorage.removeItem(PREFIX + key) } catch { /* ignore */ }
+  try { localStorage.removeItem(key) } catch { /* ignore */ }
 }
 
 /** Removes every expired draft (call once at startup). */
 export function purgeExpiredDrafts(ttl = 7 * DAY) {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) readDraft(k.slice(PREFIX.length), ttl)
+    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) readDraft(k, ttl)
   } catch { /* ignore */ }
 }
 
@@ -127,7 +132,10 @@ type Opts = {
  * draft back on return (`draft`, `restore()`, `discard()`), and guards against losing it.
  * Call `clear()` after a successful save.
  */
-export function useDraft<T>(value: T, { key, enabled = true, store = true, ready = true, ttlMs = 7 * DAY, delayMs = 600, message = 'Unsaved changes will be lost.' }: Opts) {
+export function useDraft<T>(value: T, { key: name, enabled = true, store = true, ready = true, ttlMs = 7 * DAY, delayMs = 600, message = 'Unsaved changes will be lost.' }: Opts) {
+  // The owner is the person who opened the form, even if the session ends while it is open.
+  const [owner] = useState(() => userKey(getSession()))
+  const key = storageKey(owner, name)
   const json = JSON.stringify(value)
   const [baseline, setBaseline] = useState<string | null>(ready ? json : null)
   if (ready && baseline === null) setBaseline(json)
@@ -146,6 +154,11 @@ export function useDraft<T>(value: T, { key, enabled = true, store = true, ready
     const id = setTimeout(() => writeDraft(key, JSON.parse(latest.current)), delayMs)
     return () => clearTimeout(id)
   }, [json, dirty, store, key, delayMs])
+
+  // Signed out or session expired while typing: the page goes away before the delay is over, so keep the last keystrokes now.
+  const pending = useRef(() => {})
+  useEffect(() => { pending.current = () => { if (store && dirty && live.current) writeDraft(key, JSON.parse(latest.current)) } })
+  useEffect(() => () => { if (userKey(getSession()) !== owner) pending.current() }, [owner])
 
   useUnsavedGuard(dirty, message, live)
 

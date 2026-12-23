@@ -5,7 +5,7 @@ import re
 logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_db, q, exe, serialize, log_activity, exe_id, atomic
-from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin, require_roles_decorator
+from auth import require_any_role, require_manager_or_admin, get_current_user, hash_pin, require_roles_decorator, forget_user
 
 # Operators page (nav.ts): workshop chief. Forms of production, quality and payroll read the list.
 OPERATOR_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "QUALITY_MANAGER", "FINANCE"]
@@ -17,25 +17,63 @@ from activity_logger import log_database_operation, log_with_data, log_delete
 
 router = APIRouter(prefix="/api/operateurs", tags=["operateurs"])
 
+# Someone with one of these statuses no longer works here: the shop-floor login goes with them. On leave (CONGE) keeps it.
+STATUTS_PARTIS = ("INACTIF", "RETRAITE", "SUSPENDU")
+
+
+def _close_logins(db, op_id: int, who: str, user, request) -> dict:
+    """Close the OPERATOR login(s) linked to an operator who leaves. An account with any other role is an office account
+    (it may even be the last administrator): it is left open, and the caller is told."""
+    closed, kept = [], []
+    for u in q(db, "SELECT id, username, role FROM users WHERE operateur_id=%s AND actif=TRUE ORDER BY id", (op_id,)) or []:
+        if u["role"] != "OPERATOR":
+            kept.append(u["username"])
+            continue
+        exe(db, "UPDATE users SET actif=FALSE WHERE id=%s", (u["id"],))
+        forget_user(u["id"], db)
+        closed.append(u["username"])
+        log_activity(db, "UPDATE", "USER", u["id"], u["username"], (user or {}).get("id"),
+                     f"{(user or {}).get('prenom') or ''} {(user or {}).get('nom') or ''}".strip(), user_role=(user or {}).get("role"),
+                     old_value={"actif": True}, new_value={"actif": False},
+                     changes_summary=f"Compte {u['username']} fermé : l'opérateur {who} n'est plus en activité")
+    msg = ""
+    if closed:
+        msg += f" Son compte de connexion ({', '.join(closed)}) est fermé."
+    if kept:
+        msg += f" Attention : le compte {', '.join(kept)} n'est pas un compte opérateur, il reste ouvert (page Utilisateurs)."
+    return {"comptes_fermes": closed, "comptes_ouverts": kept, "message": msg}
+
+
+def _closed_login(db, op_id: int):
+    """Username of the operator's closed shop-floor login when there is no open account, else None."""
+    row = q(db, """SELECT username FROM users u WHERE operateur_id=%s AND role='OPERATOR' AND actif=FALSE
+                   AND NOT EXISTS (SELECT 1 FROM users a WHERE a.operateur_id=u.operateur_id AND a.actif=TRUE)
+                   ORDER BY id DESC LIMIT 1""", (op_id,), fetch_one=True)
+    return row["username"] if row else None
+
 
 @router.get("", dependencies=[Depends(require_roles_decorator(OPERATOR_READ_ROLES))])
-def list_operateurs(role: str = None, db=Depends(get_db)):
+def list_operateurs(role: str = None, tous: bool = False, db=Depends(get_db)):
+    """The active operators (every picker). ``tous=true``: also those on leave, suspended, retired or inactive (Operators page)."""
     try:
         sql = """
             SELECT o.*,
                    (SELECT u.id   FROM users u WHERE u.operateur_id = o.id AND u.actif = TRUE ORDER BY u.id LIMIT 1) AS user_id,
-                   (SELECT u.role FROM users u WHERE u.operateur_id = o.id AND u.actif = TRUE ORDER BY u.id LIMIT 1) AS user_role
+                   (SELECT u.role FROM users u WHERE u.operateur_id = o.id AND u.actif = TRUE ORDER BY u.id LIMIT 1) AS user_role,
+                   (SELECT u.username FROM users u WHERE u.operateur_id = o.id AND u.role = 'OPERATOR' AND u.actif = FALSE
+                      AND NOT EXISTS (SELECT 1 FROM users a WHERE a.operateur_id = o.id AND a.actif = TRUE)
+                    ORDER BY u.id DESC LIMIT 1) AS compte_ferme
             FROM operateurs o
-            WHERE o.actif = TRUE
+            WHERE (o.actif = TRUE OR %s)
         """
-        params = []
+        params = [tous]
         if role:
             sql += " AND o.role = %s"
             params.append(role)
         sql += " ORDER BY o.nom"
-        ops = q(db, sql, params or None)
+        ops = q(db, sql, params)
     except Exception:
-        ops = q(db, "SELECT * FROM operateurs WHERE actif = TRUE ORDER BY nom")
+        ops = q(db, "SELECT * FROM operateurs WHERE (actif = TRUE OR %s) ORDER BY nom", (tous,))
     return serialize(ops)
 
 
@@ -134,14 +172,18 @@ def create_operateur(data: OperateurCreate, db=Depends(get_db), user=Depends(get
 
 @router.put("/{op_id}", dependencies=[Depends(require_roles_decorator(OPERATOR_WRITE_ROLES))])
 @log_with_data(action="UPDATE", entity_type="OPERATEUR", entity_id_param="op_id")
+@atomic
 def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Get old values for logging
-    old_op = q(db, "SELECT nom, prenom, specialite, role FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
+    old_op = q(db, "SELECT nom, prenom, specialite, role, statut, actif FROM operateurs WHERE id=%s FOR UPDATE", (op_id,), fetch_one=True)
     if not old_op:
         raise HTTPException(404, "Opérateur non trouvé")
     
     # Handle statut/actif synchronization
     data_dict = data.dict(exclude_none=True)
+    for f in ("telephone", "email"):          # sent empty: cleared
+        if f in data_dict:
+            data_dict[f] = data_dict[f].strip() or None
     
     # If statut is provided, also set actif accordingly
     if 'statut' in data_dict:
@@ -186,7 +228,18 @@ def update_operateur(op_id: int, data: OperateurUpdate, db=Depends(get_db), user
     except Exception as log_err:
         logger.warning(f"⚠️  [Operateurs] Failed to log operateur update: {log_err}")
     
-    return {"message": "Opérateur mis à jour"}
+    reply = {"message": "Opérateur mis à jour.", "comptes_fermes": [], "comptes_ouverts": [], "compte_ferme": None}
+    before = old_op.get("statut") or ("ACTIF" if old_op.get("actif") is not False else "INACTIF")
+    after = data_dict.get("statut", before)
+    if after != before and after in STATUTS_PARTIS:
+        res = _close_logins(db, op_id, f"{old_op.get('prenom')} {old_op.get('nom')}", user, request)
+        reply.update(res, message=reply["message"] + res["message"])
+    elif after != before and before in STATUTS_PARTIS:
+        # Back at work: the login is never reopened behind anyone's back
+        reply["compte_ferme"] = _closed_login(db, op_id)
+        if reply["compte_ferme"]:
+            reply["message"] += f" Son compte de connexion ({reply['compte_ferme']}) reste fermé : un administrateur peut le rouvrir (page Utilisateurs)."
+    return reply
 
 
 # Arabic letters -> Latin, the usual Tunisian spelling (enough for a login name anyone can type).
@@ -217,6 +270,8 @@ def create_user_for_operateur(
     op = q(db, "SELECT * FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
     if not op:
         raise HTTPException(404, "Opérateur introuvable")
+    if (op.get("statut") or ("ACTIF" if op.get("actif") is not False else "INACTIF")) in STATUTS_PARTIS:
+        raise HTTPException(400, "Cet opérateur n'est plus en activité : remettez-le d'abord au statut « Actif »")
 
     existing = q(db, "SELECT id FROM users WHERE operateur_id=%s AND actif=TRUE", (op_id,), fetch_one=True)
     if existing:
@@ -266,8 +321,11 @@ def create_user_for_operateur(
 
 @router.delete("/{op_id}", dependencies=[Depends(require_roles_decorator(OPERATOR_ADMIN_ROLES))])
 @log_delete(entity_type="OPERATEUR")
+@atomic
 def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     old_op = q(db, "SELECT nom, prenom FROM operateurs WHERE id=%s", (op_id,), fetch_one=True)
+    if not old_op:
+        raise HTTPException(404, "Opérateur introuvable")
     
     # Try to set statut to INACTIF (new 4-status system), fall back to actif=FALSE
     try:
@@ -292,4 +350,5 @@ def delete_operateur(op_id: int, db=Depends(get_db), user=Depends(get_current_us
     except Exception as log_err:
         logger.warning(f"⚠️  [Operateurs] Failed to log operateur deletion: {log_err}")
     
-    return {"message": "Opérateur désactivé"}
+    res = _close_logins(db, op_id, f"{old_op.get('prenom')} {old_op.get('nom')}", user, request)
+    return {**res, "message": "Opérateur désactivé." + res["message"]}

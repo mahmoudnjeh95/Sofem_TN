@@ -10,8 +10,10 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { api } from '../../../lib/api'
 import { isoToday } from '../../../lib/dates'
 import { money, fmtDate } from '../../../lib/format'
-import { TRS_KEYS, useBatches, useCheques, useLettres, type Batch } from './trsApi'
+import { TRS_KEYS, useBatches, useCheques, useLettres, type Batch, type Cheque, type Lettre } from './trsApi'
 import { DateInput } from '../../../components/DateInput'
+import { SmartSelect } from '../../../components/smart-select'
+import { useComptes } from '../accounts/api'
 import { useConfirm } from '../../../components/confirmContext'
 
 const FORM = 'trs-batch-form'
@@ -22,6 +24,15 @@ function useRefresh() {
   const qc = useQueryClient()
   return () => { for (const k of TRS_KEYS) qc.invalidateQueries({ queryKey: [k] }) }
 }
+
+type Item = { key: string; id: number; type: 'CHEQUE' | 'LETTRE'; numero: string; montant: number; client?: string; banque?: string | null; due: string }
+const inHand = (x: Cheque | Lettre) => ['A_SOUMETTRE', 'RECU'].includes(x.statut) && !x.remise_en_cours
+/** A bill passed on to a supplier is not ours to cash. */
+const forSupplier = (l: Lettre) => l.destination_type === 'SUPPLIER' || (l.fournisseur_id != null && l.client_id == null)
+const toItem = (type: Item['type']) => (x: Cheque | Lettre): Item => ({
+  key: `${type}${x.id}`, id: x.id, type, numero: x.numero, montant: Number(x.montant), banque: x.banque,
+  client: x.client_name && x.client_name !== 'Inconnu' ? x.client_name : undefined, due: (x.date_echeance ?? '').slice(0, 10),
+})
 
 function NewBatchDrawer({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
   const { t, i18n } = useT()
@@ -34,15 +45,19 @@ function NewBatchDrawer({ onOpenChange }: { onOpenChange: (o: boolean) => void }
   const [lIds, setL] = useState<number[]>([])
   const [err, setErr] = useState('')
   const [formErr, setFormErr] = useState('')
-  const items = [
-    ...(cheques.data ?? []).filter((c) => c.statut === 'RECU').map((c) => ({ key: `c${c.id}`, id: c.id, type: 'CHEQUE' as const, numero: c.numero, montant: c.montant })),
-    ...(lettres.data ?? []).filter((l) => l.statut === 'RECU').map((l) => ({ key: `l${l.id}`, id: l.id, type: 'LETTRE' as const, numero: l.numero, montant: l.montant })),
-  ]
-  const total = items.filter((i) => (i.type === 'CHEQUE' ? cIds : lIds).includes(i.id)).reduce((s, i) => s + Number(i.montant), 0)
+  const comptes = useComptes()
+  const banks = (comptes.data?.comptes ?? []).filter((c) => c.type === 'BANQUE' && c.actif)
+  const [picked, setPicked] = useState<number | null>(null)
+  const compte = picked ?? banks.find((c) => c.par_defaut)?.id ?? (banks.length === 1 ? banks[0].id : null)
+  // Soonest due first; without a due date, at the end.
+  const items = [...(cheques.data ?? []).filter(inHand).map(toItem('CHEQUE')), ...(lettres.data ?? []).filter((l) => inHand(l) && !forSupplier(l)).map(toItem('LETTRE'))]
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'))
+  const total = items.filter((i) => (i.type === 'CHEQUE' ? cIds : lIds).includes(i.id)).reduce((s, i) => s + i.montant, 0)
   const toggle = (type: 'CHEQUE' | 'LETTRE', id: number) => (type === 'CHEQUE' ? setC : setL)((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))
   const create = useMutation({
     mutationFn: () => {
-      const body: Record<string, unknown> = { date_soumis: date || isoToday(), montant_total: Math.round(total * 1000) / 1000, devise: 'TND', cheque_ids: cIds, lettre_ids: lIds }
+      const body: Record<string, unknown> = { date_soumis: date || isoToday(), devise: 'TND', cheque_ids: cIds, lettre_ids: lIds }
+      if (compte) body.compte_id = compte
       if (notes.trim()) body.notes = notes.trim()
       return api('/api/tresorerie/batches', { method: 'POST', body })
     },
@@ -51,12 +66,15 @@ function NewBatchDrawer({ onOpenChange }: { onOpenChange: (o: boolean) => void }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(''); setFormErr('')
     if (cIds.length + lIds.length === 0) return setFormErr(t('trs.batch.pickRequired'))
+    if (!compte && banks.length > 0) return setFormErr(t('trs.batch.accountRequired'))
     try { await create.mutateAsync(); onOpenChange(false) } catch (x) { setErr((x as Error).message) }
   }
   return (
     <Drawer open onOpenChange={onOpenChange} title={t('trs.batch.new')} footer={<><button type="button" onClick={() => onOpenChange(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={create.isPending} className={btn}>{create.isPending ? t('common.saving') : t('common.save')}</button></>}>
       <form id={FORM} onSubmit={submit} className="space-y-4" noValidate>
         <Field label={t('trs.batch.date')} htmlFor="tb-date"><DateInput id="tb-date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
+        {banks.length > 0 && <Field label={t('trs.batch.account')} htmlFor="tb-compte"><SmartSelect id="tb-compte" options={banks.map((c) => ({ value: c.id, label: c.nom }))} value={compte} onChange={(v) => setPicked(v === null ? null : Number(v))} /></Field>}
+        {(cheques.error || lettres.error || comptes.error) && <p role="alert" className={alertCls}>{((cheques.error ?? lettres.error ?? comptes.error) as Error).message}</p>}
         <fieldset>
           <legend className="mb-1 text-sm font-medium text-muted">{t('trs.batch.pick')}</legend>
           {items.length === 0 ? <p className="text-muted">{t('trs.batch.pickNone')}</p> : (
@@ -65,9 +83,11 @@ function NewBatchDrawer({ onOpenChange }: { onOpenChange: (o: boolean) => void }
                 <li key={i.key} className="border-b border-line last:border-0">
                   <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-2">
                     <input type="checkbox" checked={(i.type === 'CHEQUE' ? cIds : lIds).includes(i.id)} onChange={() => toggle(i.type, i.id)} />
-                    <span className="num font-medium">{i.numero}</span>
-                    <span className="text-muted">{t(`trs.batch.type.${i.type}`)}</span>
-                    <span className="num ms-auto">{money(Number(i.montant), 'TND', i18n.language)}</span>
+                    <span className="min-w-0">
+                      <span className="num font-medium">{i.numero}</span> <span className="text-muted">{t(`trs.batch.type.${i.type}`)}</span>
+                      <span className="block text-sm text-muted">{[i.client, i.banque, i.due ? t('trs.batch.due', { date: fmtDate(i.due) }) : t('trs.batch.noDue')].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <span className="num ms-auto shrink-0">{money(i.montant, 'TND', i18n.language)}</span>
                   </label>
                 </li>
               ))}
@@ -91,6 +111,8 @@ function BatchDrawer({ batch, onOpenChange }: { batch: Batch; onOpenChange: (o: 
   const [err, setErr] = useState('')
   const submitBatch = useMutation({ mutationFn: () => api(`/api/tresorerie/batches/${batch.id}/submit`, { method: 'PUT', body: { reference_banque: ref.trim(), ...(date ? { date_soumis: date } : {}) } }), onSuccess: refresh })
   const cash = useMutation({ mutationFn: () => api(`/api/tresorerie/batches/${batch.id}`, { method: 'PUT', body: { statut: 'ENCAISSE', ...(date ? { date_encaisse: date } : {}) } }), onSuccess: refresh })
+  const drop = useMutation({ mutationFn: () => api(`/api/tresorerie/batches/${batch.id}`, { method: 'DELETE' }), onSuccess: refresh })
+  const compte = useComptes().data?.comptes.find((c) => c.id === batch.compte_id)
   const ask = useConfirm()
   async function run(m: typeof submitBatch) {
     setErr('')
@@ -98,6 +120,11 @@ function BatchDrawer({ batch, onOpenChange }: { batch: Batch; onOpenChange: (o: 
     const label = t(m === submitBatch ? 'trs.batch.submit' : 'trs.batch.encaisser')
     if (!(await ask({ title: label, message: t(m === submitBatch ? 'trs.batch.submitAsk' : 'trs.batch.cashAsk', { total: money(Number(batch.montant_total), batch.devise, i18n.language) }), confirmLabel: label, tone: 'primary' }))) return
     try { await m.mutateAsync(); onOpenChange(false) } catch (x) { setErr((x as Error).message) }
+  }
+  async function cancel() {
+    setErr('')
+    if (!(await ask({ title: t('trs.batch.drop'), message: t('trs.batch.dropAsk'), confirmLabel: t('trs.batch.drop') }))) return
+    try { await drop.mutateAsync(); onOpenChange(false) } catch (x) { setErr((x as Error).message) }
   }
   return (
     <Drawer open onOpenChange={onOpenChange} title={t('trs.batch.title', { n: batch.numero })}>
@@ -107,12 +134,16 @@ function BatchDrawer({ batch, onOpenChange }: { batch: Batch; onOpenChange: (o: 
           <div><dt className="text-sm text-muted">{t('trs.batch.total')}</dt><dd className="num font-semibold">{money(Number(batch.montant_total), batch.devise, i18n.language)}</dd></div>
           <div><dt className="text-sm text-muted">{t('trs.batch.date')}</dt><dd className="num">{fmtDate(batch.date_soumis) || '—'}</dd></div>
           <div><dt className="text-sm text-muted">{t('trs.refBank')}</dt><dd>{batch.reference_banque || '—'}</dd></div>
+          <div><dt className="text-sm text-muted">{t('trs.batch.account')}</dt><dd>{compte?.nom ?? '—'}</dd></div>
         </dl>
         {batch.statut === 'PLANIFIE' && (
           <div className="space-y-3 border-t border-line pt-5">
             <Field label={t('trs.refBank')} htmlFor="tb-ref"><input id="tb-ref" value={ref} onChange={(e) => setRef(e.target.value)} className={inputCls} /></Field>
             <Field label={t('trs.dateSoumis')} htmlFor="tb-dsub"><DateInput id="tb-dsub" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
-            <button type="button" onClick={() => run(submitBatch)} disabled={submitBatch.isPending} className={btn}>{t('trs.batch.submit')}</button>
+            <div className="flex flex-wrap gap-3">
+              <button type="button" onClick={() => run(submitBatch)} disabled={submitBatch.isPending || drop.isPending} className={btn}>{t('trs.batch.submit')}</button>
+              <button type="button" onClick={() => void cancel()} disabled={submitBatch.isPending || drop.isPending} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg disabled:opacity-60">{t('trs.batch.drop')}</button>
+            </div>
           </div>
         )}
         {batch.statut === 'SOUMIS' && (

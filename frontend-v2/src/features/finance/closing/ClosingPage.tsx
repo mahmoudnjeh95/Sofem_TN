@@ -101,8 +101,8 @@ export function ClosingPage() {
 
 /** Where each check is fixed (the server sends the sentence, so it is matched on its words). */
 const FIXES: [RegExp, string][] = [
-  [/facture\(s\) client/i, '/sales/invoices'], [/charge\(s\)/i, '/finance/expenses'], [/fiche\(s\) de paie/i, '/finance/payroll'],
-  [/BL livr/i, '/sales/delivery'], [/bancaire|caisse/i, '/finance/treasury'], [/facture\(s\) fournisseur/i, '/purchasing/invoices'],
+  [/facture\(s\) client/i, '/sales/invoices'], [/charge\(s\)/i, '/finance/expenses'], [/fiche(\(s\))? de paie/i, '/finance/payroll'],
+  [/BL livr/i, '/sales/delivery'], [/bancaire|caisse/i, '/finance/accounts'], [/facture\(s\) fournisseur/i, '/purchasing/invoices'],
 ]
 function Check({ text, tone }: { text: string; tone: string }) {
   const { t } = useT()

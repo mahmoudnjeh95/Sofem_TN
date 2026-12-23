@@ -1,4 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { createQueryClient } from '../../../lib/queryClient'
 import userEvent from '@testing-library/user-event'
 import { fail, mockApi, renderWithProviders } from '../../../test/mockApi'
 import { OperationTypesPage } from './OperationTypesPage'
@@ -92,4 +95,13 @@ test('403 explains the missing access', async () => {
   mockApi({ ...base, 'GET /api/operation-types/all': () => fail(403, 'Accès refusé') })
   renderWithProviders(<OperationTypesPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
+})
+
+test('the catalogue does not reuse the short list the work order form loaded', async () => {
+  mockApi(base)
+  const qc = createQueryClient({ retry: false })
+  qc.setQueryData(['operation-types'], TYPES.filter((x) => x.actif).map(({ id, nom }) => ({ id, nom })))
+  render(<QueryClientProvider client={qc}><MemoryRouter><OperationTypesPage /></MemoryRouter></QueryClientProvider>)
+  expect(await screen.findByText('Peinture')).toBeInTheDocument()
+  expect(qc.getQueryData<unknown[]>(['operation-types'])).toHaveLength(2)      // the pickers keep the active ones only
 })

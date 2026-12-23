@@ -131,7 +131,8 @@ _SOURCES = {
     # Unified customer payments. Cheques/traites with a mirror instrument are handled by CHQ / LC.
     "ENC": """
         SELECT e.id AS source_id,
-               CASE WHEN e.methode IN ('VIREMENT','ESPECES') THEN TRUE
+               -- a planned transfer / cash instalment (EN_ATTENTE) has not reached the account yet
+               CASE WHEN e.methode IN ('VIREMENT','ESPECES') THEN (e.statut <> 'EN_ATTENTE' OR COALESCE(e.rapproche, FALSE))
                     ELSE (e.statut = 'ENCAISSE' OR e.rapproche) END AS moved,
                e.statut IN ('REFUSE','ANNULE') AS cancelled,
                CASE WHEN e.methode IN ('VIREMENT','ESPECES') THEN e.date_paiement
@@ -897,6 +898,14 @@ def echeancier(jours: int = 60, db=Depends(get_db)):
         FROM lettres_change x LEFT JOIN clients c ON c.id = x.client_id
         WHERE x.statut IN ('RECU','A_SOUMETTRE','SOUMIS') AND COALESCE(x.destination_type,'BANK') <> 'SUPPLIER'
           AND x.fa_id IS NULL AND x.client_id IS NOT NULL AND COALESCE(x.date_echeance, x.date_recu) <= %(lim)s
+        UNION ALL
+        -- transfers / cash planned in a payment plan and not received yet (their share of the invoice is taken off
+        -- above). One an older version already posted to the ledger is in the balance: not counted twice.
+        SELECT 'ECHEANCE_CLIENT', e.numero, c.nom, COALESCE(e.date_echeance, e.date_paiement), e.montant
+        FROM encaissements e LEFT JOIN clients c ON c.id = e.client_id
+        WHERE e.methode IN ('VIREMENT','ESPECES') AND e.statut = 'EN_ATTENTE' AND NOT COALESCE(e.rapproche, FALSE)
+          AND COALESCE(e.date_echeance, e.date_paiement) <= %(lim)s
+          AND NOT EXISTS (SELECT 1 FROM mouvements_tresorerie m WHERE m.source_type='ENC' AND m.source_id=e.id AND m.nature='ORIG')
     """, {"lim": limite}))
     sorties = _rows(q(db, """
         SELECT 'FACTURE_FOURNISSEUR' AS type, fa.numero AS ref, COALESCE(f.nom, fa.fournisseur) AS tiers,

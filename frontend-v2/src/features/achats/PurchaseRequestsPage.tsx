@@ -34,7 +34,9 @@ export function PurchaseRequestsPage() {
   const { data: fournisseurs = [] } = useFournisseurs()
   const create = useCreateDA()
   const [mode, setMode] = useState<'new' | 'view' | null>(null)
-  const [current, setCurrent] = useState<DA | null>(null)
+  const [opened, setCurrent] = useState<DA | null>(null)
+  // Always as the list has it: after an approval the panel must not go on offering to reject the request
+  const current = opened && (data?.find((d) => d.id === opened.id) ?? opened)
   const update = useUpdateDA(current?.id ?? 0)
   const cancel = useCancelDA(current?.id ?? 0)
   const ask = useConfirm()
@@ -63,7 +65,7 @@ export function PurchaseRequestsPage() {
   const picked = (data ?? []).filter((d) => sel.ids.includes(d.id))
   const waiting = picked.filter((d) => OPEN.includes(d.statut))
   const askable = picked.filter((d) => !CLOSED.includes(d.statut) && !d.bc?.bc_numero)
-  const asRfqLine = (d: DA) => ({ materiau_id: d.materiau_id ?? null, description: d.description ?? d.materiau_nom ?? '', quantite: Number(d.quantite), unite: d.unite ?? 'pcs', objet: d.objet ?? d.da_numero ?? d.numero ?? '' })
+  const asRfqLine = (d: DA) => ({ da_id: d.id, materiau_id: d.materiau_id ?? null, description: d.description ?? d.materiau_nom ?? '', quantite: Number(d.quantite), unite: d.unite ?? 'pcs', objet: d.objet ?? d.da_numero ?? d.numero ?? '' })
   const [bulkNote, setBulkNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   async function approveAll() {
@@ -193,7 +195,7 @@ export function PurchaseRequestsPage() {
               {fieldErr && <p className="text-danger sm:col-span-2">{fieldErr}</p>}
             </form>
             {!CLOSED.includes(current.statut) && !current.bc?.bc_numero && (
-              <Link to="/purchasing/rfq/new" state={{ fromDA: { materiau_id: current.materiau_id ?? null, description: current.description ?? current.materiau_nom ?? '', quantite: Number(current.quantite), unite: current.unite ?? 'pcs', objet: current.objet ?? current.da_numero ?? current.numero ?? '' } }} className={`${btn} inline-flex`}>{t('pr.askPrices')}</Link>
+              <Link to="/purchasing/rfq/new" state={{ fromDA: asRfqLine(current) }} className={`${btn} inline-flex`}>{t('pr.askPrices')}</Link>
             )}
             {!pending && <p className="text-sm text-muted">{t('pr.locked')}</p>}
             {pending && (
@@ -223,7 +225,7 @@ export function PurchaseRequestsPage() {
           <input id="pr-refusal" value={refusal ?? ''} onChange={(e) => setRefusal(e.target.value)} className={inputCls} />
           {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
         </ConfirmDialog>
-        <ConfirmDialog open={asking} title={t('pr.cancel')} message={t('pr.cancelAsk')} confirmLabel={t('pr.confirmCancel')} onCancel={() => setAsking(false)} onConfirm={() => void doCancel()}>
+        <ConfirmDialog open={asking} title={t('pr.cancel')} message={t('pr.cancelAsk')} confirmLabel={t('pr.confirmCancel')} confirmDisabled={cancel.isPending} onCancel={() => setAsking(false)} onConfirm={() => void doCancel()}>
           <label htmlFor="pr-reason" className="mb-1 block text-sm font-medium">{t('pr.cancelReason')}</label>
           <input id="pr-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} />
           {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}

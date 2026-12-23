@@ -762,10 +762,10 @@ def update_commande_statut(cmd_id: int, data: dict, request: Request,
         from routes.of.of import _cancel_of_cascade
         ofs = q(db, "SELECT id, numero FROM ordres_fabrication WHERE commande_id=%s AND statut IN ('DRAFT','APPROVED')",
                 (cmd_id,)) or []
-        from database import cancel_document
+        from routes.annulation import cancel_keeping_notes
         for o in ofs:
             why = f"Commande {cc['numero']} annulée — {reason}"
-            cancel_document(db, table="ordres_fabrication", doc_id=o["id"], reason=why)
+            cancel_keeping_notes(db, "ordres_fabrication", o["id"], why)
             _cancel_of_cascade(db, o["id"], o["numero"], uid, unom, why)
         bls = q(db, """UPDATE bons_livraison SET statut='ANNULE',
                          notes=COALESCE(notes,'') || %s

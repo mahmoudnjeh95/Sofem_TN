@@ -104,3 +104,18 @@ test('coming from a purchase request, the first line and the subject are prefill
   expect(within(row()).getByLabelText('Désignation')).toHaveValue('Tôle acier S355')
   expect(within(row()).getByLabelText('Quantité')).toHaveValue('30')
 })
+test('a line coming from a purchase request says which one, a line added by hand does not', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/achats/demandes-prix': { id: 5 } })
+  const state = { fromDAs: [{ da_id: 11, materiau_id: 2, description: 'Tôle acier S355', quantite: 30, unite: 'm²', objet: 'DA-2026-001' }] }
+  renderWithProviders(<Routes><Route path="/" element={<GoWithState state={state} />} /><Route path="/purchasing/rfq/new" element={<RFQFormPage />} /></Routes>)
+  await u.click(await screen.findByRole('button', { name: /Ajouter une ligne/ }))
+  await u.type(within(screen.getAllByRole('row')[2]).getByLabelText('Désignation'), 'Visserie')
+  const sup = await screen.findByRole('checkbox', { name: /Aciers du Sahel/ })
+  if (!(sup as HTMLInputElement).checked) await u.click(sup)
+  await u.click(screen.getByRole('button', { name: 'Créer la demande de prix' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+  const lignes = calls.find((c) => c.method === 'POST')!.body.lignes
+  expect(lignes[0]).toMatchObject({ da_id: 11, materiau_id: 2 })
+  expect(lignes[1]).not.toHaveProperty('da_id')
+})

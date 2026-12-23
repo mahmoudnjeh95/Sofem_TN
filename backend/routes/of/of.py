@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from concurrency import check_version
-from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, cancel_document, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id, transaction
+from database import get_db, q, exe, exe_raw, begin, commit, rollback, serialize, temp_numero, finalize_number, log_activity, create_document_snapshot, get_next_id, validate_and_get_id, atomic, exe_id, transaction
 from safe_files import validate_upload, safe_file_response, clean_filename
 from activity_logger import log_database_operation, log_status_transition, log_function_call, log_delete, log_with_data
 from auth import require_any_role, require_manager_or_admin, require_roles_decorator, get_current_user
@@ -23,7 +23,10 @@ from routes.of.access import (OF_WRITE_ROLES, can_access_of, chef_scope_sql, loa
                               check_of_transition)
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
 from routes.settings import get_all_settings
+from routes.annulation import cancel_keeping_notes
+from routes.achats.suivi import ANNULES, bcs_actifs, est_en_stock, lock_bc, sync_bc
 from routes.of import workflow_rules as rules
+from routes.of.costs import marge_pct
 from routes.variants import resolve_variant
 
 logger = logging.getLogger("sofem-of")
@@ -193,6 +196,20 @@ def list_of_chefs(user=Depends(require_any_role), db=Depends(get_db)):
 # ── LATE COUNT (menu badge) ───────────────────────────────
 # Declared before "/{of_id}", which would otherwise capture "late-count".
 
+@router.get("/operateurs-occupes")
+def busy_operators(hors_of: Optional[int] = None, user=Depends(require_any_role), db=Depends(get_db)):
+    """Who works on a running operation right now, whoever leads the OF: [{operateur_id, ofs: [numbers]}].
+    hors_of: the OF being filled in, whose own operators are not "busy elsewhere"."""
+    return serialize(q(db, """
+        SELECT oo.operateur_id, array_agg(DISTINCT o.numero ORDER BY o.numero) AS ofs
+        FROM of_operations op
+        JOIN ordres_fabrication o ON o.id = op.of_id
+        JOIN op_operateurs oo ON oo.of_operation_id = op.id
+        WHERE op.statut = 'IN_PROGRESS' AND o.statut = 'IN_PROGRESS' AND o.id IS DISTINCT FROM %s
+        GROUP BY oo.operateur_id ORDER BY oo.operateur_id
+    """, (hors_of,))) or []
+
+
 @router.get("/late-count")
 def late_of_count(user=Depends(require_any_role), db=Depends(get_db)):
     """Open work orders past their due date: same rule as `retard` on the dashboard and `isLate` on the OF list."""
@@ -230,7 +247,8 @@ def list_of(statut: Optional[str] = None, priorite: Optional[str] = None,
         LEFT JOIN of_invoice_snapshot ois ON ois.of_id = o.id
         LEFT JOIN users cp ON cp.id = o.chef_projet_id
         LEFT JOIN clients c ON c.id = o.client_id
-        LEFT JOIN bons_livraison bl ON bl.of_id = o.id
+        LEFT JOIN LATERAL (SELECT id, numero, statut FROM bons_livraison
+                           WHERE of_id = o.id ORDER BY id DESC LIMIT 1) bl ON TRUE   -- one row per OF, however many BLs
         WHERE 1=1
     """
     params = []
@@ -347,6 +365,60 @@ def get_of(of_id: int, user=Depends(require_any_role), db=Depends(get_db)):
         logger.warning(f"Cost summary failed for OF {of_id}: {e}")
 
     return redact_for_role(serialize(of), _user_role(user))
+
+
+# ── Invoice snapshot ──────────────────────────────────────
+
+def save_invoice_snapshot(db, of_id, produit, quantite, prix, sous_traitant_cout, user=None):
+    """Sales amount and estimated costs of an OF not started yet, from its saved materials (of_bom) and
+    operations. One row per OF: written at creation and duplication, rewritten when the OF is edited.
+    Returns (estimated margin, margin %)."""
+    quantite, prix = float(quantite), float(prix or 0)
+    montant_vente_ht = quantite * prix
+    materiel = float(q(db, """
+        SELECT COALESCE(SUM(ob.quantite_planifiee * COALESCE(m.prix_unitaire, 0)), 0) AS total
+        FROM of_bom ob JOIN materiaux m ON m.id = ob.materiau_id WHERE ob.of_id = %s
+    """, (of_id,), fetch_one=True)["total"])
+    main_oeuvre = 0.0
+    for o in q(db, """
+            SELECT op.nom, w.taux_horaire, w.taux_piece, w.type_taux
+            FROM of_operations op JOIN op_operateurs oo ON oo.of_operation_id = op.id
+            JOIN operateurs w ON w.id = oo.operateur_id WHERE op.of_id = %s""", (of_id,)) or []:
+        autocad = "autocad" in str(o.get("nom") or "").lower()      # a drawing is paid once, not per piece
+        if o.get("type_taux") == "PIECE":
+            main_oeuvre += float(o.get("taux_piece") or 0) * (1 if autocad else quantite)
+        elif o.get("type_taux") == "HORAIRE" and not autocad:
+            main_oeuvre += float(o.get("taux_horaire") or 0)        # estimate: 1 hour
+    sous_traitance = float(sous_traitant_cout or 0)
+    total = materiel + main_oeuvre + sous_traitance
+    marge = montant_vente_ht - total
+    pct = marge_pct(marge, montant_vente_ht)
+    try:
+        exe(db, """
+            INSERT INTO of_invoice_snapshot
+            (of_id, produit_id, produit_nom, produit_code, produit_prix_unitaire,
+             quantite_of, montant_vente_ht,
+             cost_materiel_estime, cost_main_oeuvre_estime, cost_sous_traitance,
+             cost_total_estime, marge_brute_estime, marge_pourcentage, created_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (of_id) DO UPDATE SET
+                produit_id = EXCLUDED.produit_id,
+                produit_nom = EXCLUDED.produit_nom,
+                produit_code = EXCLUDED.produit_code,
+                produit_prix_unitaire = EXCLUDED.produit_prix_unitaire,
+                quantite_of = EXCLUDED.quantite_of,
+                montant_vente_ht = EXCLUDED.montant_vente_ht,
+                cost_materiel_estime = EXCLUDED.cost_materiel_estime,
+                cost_main_oeuvre_estime = EXCLUDED.cost_main_oeuvre_estime,
+                cost_sous_traitance = EXCLUDED.cost_sous_traitance,
+                cost_total_estime = EXCLUDED.cost_total_estime,
+                marge_brute_estime = EXCLUDED.marge_brute_estime,
+                marge_pourcentage = EXCLUDED.marge_pourcentage
+        """, (of_id, produit["id"], produit.get("nom"), produit.get("code"), prix, quantite, montant_vente_ht,
+              materiel, main_oeuvre, sous_traitance, total, marge, pct, (user or {}).get("id")))
+    except Exception as e:
+        logger.warning(f"Failed to save invoice snapshot for OF {of_id}: {e}")
+    return marge, pct
 
 
 # ── CREATE OF ─────────────────────────────────────────────
@@ -485,72 +557,10 @@ def create_of_record(data: OFCreate, user, db, request=None, prix_unitaire_vente
 
     das = auto_create_das(db, of_id, numero, data.produit_id, data.quantite, data.bom_overrides)
 
-    # Save immutable invoice snapshot for this OF
-    # This data will be used when printing factures - never recalculated
-    montant_vente_ht = data.quantite * produit_prix_snapshot
+    # Sales amount and estimated costs, used by the reports and the margin (never recalculated later on)
+    estimated_margin, margin_pct = save_invoice_snapshot(
+        db, of_id, produit, data.quantite, produit_prix_snapshot, data.sous_traitant_cout, user)
 
-    # Calculate estimated material costs at OF creation — reuse the merged BOM
-    # built above (product BOM/overrides + variant extras), so variant-driven
-    # components are reflected in the cost and margin snapshot.
-
-    # Calculate material cost from BOM at creation time
-    estimated_material_cost = 0
-    for bom_item in bom_src:
-        mat = q(db, "SELECT prix_unitaire FROM materiaux WHERE id=%s", (bom_item.materiau_id,), fetch_one=True)
-        if mat:
-            estimated_material_cost += float(bom_item.quantite_requise) * float(mat.get("prix_unitaire", 0))
-    
-    # Calculate estimated labor costs from operations
-    estimated_labor_cost = 0
-    for op in data.operations:
-        for oper_id in op.operateur_ids:
-            oper = q(db, "SELECT taux_horaire, taux_piece, type_taux FROM operateurs WHERE id=%s", (oper_id,), fetch_one=True)
-            if oper:
-                if op.operation_nom and "autocad" in str(op.operation_nom).lower():
-                    # AutoCAD - pay once per operation
-                    if oper.get("type_taux") == "PIECE":
-                        estimated_labor_cost += float(oper.get("taux_piece", 0))
-                else:
-                    # Regular operation - pay per quantity
-                    if oper.get("type_taux") == "PIECE":
-                        estimated_labor_cost += data.quantite * float(oper.get("taux_piece", 0))
-                    elif oper.get("type_taux") == "HORAIRE":
-                        estimated_labor_cost += float(oper.get("taux_horaire", 0))  # Estimate 1 hour
-    
-    estimated_total_cost = estimated_material_cost + estimated_labor_cost + float(data.sous_traitant_cout or 0)
-    estimated_margin = montant_vente_ht - estimated_total_cost
-    margin_pct = (estimated_margin / montant_vente_ht * 100) if montant_vente_ht > 0 else 0
-    
-    try:
-        exe(db, """
-            INSERT INTO of_invoice_snapshot
-            (of_id, produit_id, produit_nom, produit_code, produit_prix_unitaire,
-             quantite_of, montant_vente_ht, 
-             cost_materiel_estime, cost_main_oeuvre_estime, cost_sous_traitance,
-             cost_total_estime, marge_brute_estime, marge_pourcentage, created_by)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (of_id) DO UPDATE SET
-                produit_id = EXCLUDED.produit_id,
-                produit_nom = EXCLUDED.produit_nom,
-                produit_code = EXCLUDED.produit_code,
-                produit_prix_unitaire = EXCLUDED.produit_prix_unitaire,
-                quantite_of = EXCLUDED.quantite_of,
-                montant_vente_ht = EXCLUDED.montant_vente_ht,
-                cost_materiel_estime = EXCLUDED.cost_materiel_estime,
-                cost_main_oeuvre_estime = EXCLUDED.cost_main_oeuvre_estime,
-                cost_sous_traitance = EXCLUDED.cost_sous_traitance,
-                cost_total_estime = EXCLUDED.cost_total_estime,
-                marge_brute_estime = EXCLUDED.marge_brute_estime,
-                marge_pourcentage = EXCLUDED.marge_pourcentage
-        """, (of_id, data.produit_id, produit.get("nom"), produit.get("code"),
-              produit_prix_snapshot, data.quantite, montant_vente_ht,
-              estimated_material_cost, estimated_labor_cost, data.sous_traitant_cout or 0,
-              estimated_total_cost, estimated_margin, margin_pct,
-              user.get("id") if user else None))
-        logger.info(f"OF {numero}: Invoice snapshot saved with estimated costs - Material: {estimated_material_cost}, Labor: {estimated_labor_cost}")
-    except Exception as e:
-        logger.warning(f"Failed to save invoice snapshot for OF {of_id}: {e}")
-    
     # ─ ISO 9001: Log OF creation ──────────────────────────────────────────
     # (Snapshot created above for historical pricing reference - NOT locked)
     user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip() if user else "SYSTEM"
@@ -695,17 +705,10 @@ def update_of(of_id: int, data: OFUpdate,
             })
 
     # APPROVED → IN_PROGRESS: block if pending DAs exist
-    if data.statut == "IN_PROGRESS" and of["statut"] == "APPROVED" and not negatif_ok:
-        pending_das = q(db, """
-            SELECT COUNT(*) n FROM demandes_achat
-            WHERE of_id = %s AND statut IN ('PENDING', 'ORDERED')
-        """, (of_id,), fetch_one=True)["n"]
-        if pending_das > 0:
-            raise HTTPException(409, {
-                "message": f"Démarrage bloqué — {pending_das} DA(s) en attente de réception",
-                "pending_das": pending_das,
-                "statut": "APPROVED",
-            })
+    if data.statut == "IN_PROGRESS" and of["statut"] == "APPROVED":
+        block = rules.pending_da_block(db, of_id)
+        if block:
+            raise HTTPException(409, block)
 
     # ── Build the field update list ──────────────────────────
     fields, params = [], []
@@ -833,7 +836,14 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
 
     # Get current product price (snapshot at duplication time)
     produit = q(db, "SELECT * FROM produits WHERE id=%s", (src["produit_id"],), fetch_one=True)
-    produit_prix_snapshot = float(produit.get("prix_vente_ht", 0)) if produit else 0
+    if not produit:
+        raise HTTPException(404, "Produit non trouvé")
+    # Same configuration as the source: its options, their price difference and (below) their materials
+    produit_prix_snapshot = float(produit.get("prix_vente_ht") or 0) + float(src.get("variant_price_delta") or 0)
+    quantite = data.quantite or src["quantite"]
+    selections = src.get("variant_selections")
+    if isinstance(selections, (dict, list)):
+        selections = json.dumps(selections)
 
     year = datetime.now().year
     tmp = temp_numero("OF", db)
@@ -842,12 +852,12 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
           (numero, produit_id, quantite, priorite, statut,
            chef_projet_id, client_id, plan_numero, atelier,
            date_echeance, notes, sous_traitant, sous_traitant_op, sous_traitant_cout,
-           produit_prix_snapshot)
-        VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+           produit_prix_snapshot, variant_key, variant_selections, variant_price_delta)
+        VALUES (%s,%s,%s,%s,'DRAFT',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
     """, (tmp,
           src["produit_id"],
-          data.quantite       or src["quantite"],
+          quantite,
           data.priorite       or src["priorite"],
           data.chef_projet_id if data.chef_projet_id is not None else src["chef_projet_id"],
           data.client_id      if data.client_id      is not None else src["client_id"],
@@ -856,7 +866,7 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
           data.date_echeance  or src["date_echeance"],
           data.notes          if data.notes          is not None else src["notes"],
           src["sous_traitant"], src["sous_traitant_op"], src["sous_traitant_cout"],
-          produit_prix_snapshot), fetch_one=True)
+          produit_prix_snapshot, src.get("variant_key"), selections, src.get("variant_price_delta")), fetch_one=True)
     new_id = of_row["id"] if of_row else None
     if not new_id:
         raise ValueError("Failed to create duplicate OF record")
@@ -876,16 +886,18 @@ def duplicate_of(of_id: int, data: DuplicateOverride = DuplicateOverride(), db=D
                 exe(db, "INSERT INTO op_operateurs (of_operation_id, operateur_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                     (op_id, o["operateur_id"]))
 
-    # Copy BOM
+    # Copy BOM: of_bom holds the total for the whole OF, so it follows the quantity of the copy
+    ratio = float(quantite) / float(src["quantite"] or quantite)
     for b in q(db, "SELECT * FROM of_bom WHERE of_id=%s", (of_id,)):
         exe(db, "INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee) VALUES (%s,%s,%s)",
-            (new_id, b["materiau_id"], b["quantite_planifiee"]))
+            (new_id, b["materiau_id"], round(float(b["quantite_planifiee"] or 0) * ratio, 6)))
+
+    save_invoice_snapshot(db, new_id, produit, quantite, produit_prix_snapshot, src["sous_traitant_cout"], user)
 
     # Delivery note created with the OF (setting bl_auto_creation)
     try:
         with transaction(db):
-            rules.create_auto_bl(db, new_id, q(db, "SELECT quantite FROM ordres_fabrication WHERE id=%s",
-                                               (new_id,), fetch_one=True)["quantite"])
+            rules.create_auto_bl(db, new_id, quantite)
     except Exception as e:
         logger.warning(f"Auto BL creation failed for duplicated OF {new_id}: {e}")
 
@@ -1032,23 +1044,32 @@ def _cancel_of_cascade(db, of_id: int, numero: str,
                     f"vérifier le stock et effectuer un ajustement si nécessaire"
                 )
 
-    # 4. Handle BR (Bons de Réception) - cancel any that haven't been fully invoiced
-    brs = q(db, """
-        SELECT br.id, br.numero AS br_numero, br.statut
-        FROM bons_reception br
-        JOIN bons_commande bc ON bc.id = br.bc_id
-        JOIN demandes_achat da ON da.id = bc.da_id
-        WHERE da.of_id = %s AND br.statut NOT IN ('FACTURE', 'CANCELLED', 'ANNULE')
-    """, (of_id,))
-    for br in brs:
-        exe(db, """
-            UPDATE bons_reception
-            SET statut='ANNULE'
-            WHERE id=%s
-        """, (br["id"],))
-        summary["warnings"].append(
-            f"⚠ BR {br['br_numero']} ({br['statut']}) annulé — vérifier stocks réceptionnés"
-        )
+    # 4. Receipts (BR): only those still waiting are cancelled. Goods already in stock stay there with their
+    #    receipt, which must remain so that the supplier's invoice can be entered from it.
+    bcs = q(db, """
+        SELECT bc.id, bc.numero FROM bons_commande bc JOIN demandes_achat da ON da.id = bc.da_id
+        WHERE da.of_id = %s ORDER BY bc.id
+    """, (of_id,)) or []
+    for bc in bcs:
+        lock_bc(db, bc["id"])
+        for br in q(db, f"""SELECT id, numero AS br_numero, statut, posted_to_stock FROM bons_reception
+                            WHERE bc_id=%s AND COALESCE(statut,'') NOT IN {ANNULES} ORDER BY id""", (bc["id"],)) or []:
+            if est_en_stock(br):
+                summary["warnings"].append(
+                    f"⚠ BR {br['br_numero']} : marchandises déjà en stock, réception conservée")
+                continue
+            exe(db, "UPDATE bons_reception SET statut='ANNULE' WHERE id=%s", (br["id"],))
+            summary["warnings"].append(f"⚠ BR {br['br_numero']} ({br['statut']}) annulé")
+        sync_bc(db, bc["id"])   # partly received: closed with what came in
+
+    # Requests ordered through a price request share an order with other needs: that order is kept
+    for da in das:
+        if da["da_numero"] in summary["da_cancelled"]:
+            for bc in bcs_actifs(db, da["id"]):
+                if bc["id"] not in {b["id"] for b in bcs}:
+                    summary["warnings"].append(
+                        f"⚠ DA {da['da_numero']} : commandée sur le BC {bc['bc_numero']} ({bc['fournisseur']}), "
+                        f"qui n'est pas annulé — à voir avec les achats")
 
     # 5. Reverse ALL stock movements (SORTIE, RESERVATION, DEDUCTION)
     # Net quantity still out of stock per material for this OF: exits (start, materials added
@@ -1140,12 +1161,7 @@ def cancel_of(of_id: int, data: CancelRequest,
     user_id  = user.get("id")
     user_nom = f"{user.get('prenom','')} {user.get('nom','')}".strip()
 
-    numero = cancel_document(
-        db,
-        table      = "ordres_fabrication",
-        doc_id  = of_id,
-        reason     = data.reason
-    )
+    numero = cancel_keeping_notes(db, "ordres_fabrication", of_id, data.reason)
 
     summary = _cancel_of_cascade(
         db, of_id, numero, user_id, user_nom, data.reason
@@ -1213,7 +1229,16 @@ def update_of_full(of_id: int, data: OFCreate,
         """, (data.priorite, data.chef_projet_id, data.client_id, data.plan_numero, data.atelier,
               data.date_echeance, data.notes, data.sous_traitant, data.sous_traitant_op,
               data.sous_traitant_cout, of_id))
+        _carry_subcontract_cost(db, of_id, data.sous_traitant_cout)
         return {"message": "OF en cours : en-tête mis à jour (opérations et matières inchangées)"}
+
+    product_changed = int(data.produit_id) != int(of["produit_id"])
+    qty_changed = int(data.quantite) != int(of["quantite"])
+    produit = q(db, "SELECT * FROM produits WHERE id=%s", (data.produit_id,), fetch_one=True)
+    if not produit:
+        raise HTTPException(404, "Produit non trouvé")
+    if product_changed or qty_changed:
+        _check_not_billed(db, of)
 
     exe(db, """
         UPDATE ordres_fabrication SET
@@ -1281,7 +1306,68 @@ def update_of_full(of_id: int, data: OFCreate,
                 INSERT INTO of_bom (of_id, materiau_id, quantite_planifiee) VALUES (%s,%s,%s)
             """, (of_id, b.materiau_id, b.quantite_requise))
 
+    # Price, sales amount, margin and delivery note follow the edit
+    if product_changed:
+        # Another product: its own price. The options of the previous product no longer apply.
+        prix = float(produit.get("prix_vente_ht") or 0)
+        exe(db, """UPDATE ordres_fabrication SET produit_prix_snapshot=%s, variant_key=NULL, variant_selections=NULL,
+                          variant_price_delta=0 WHERE id=%s""", (prix, of_id))
+    else:
+        prix = float(of.get("produit_prix_snapshot") or 0)     # same product: the agreed price stays
+    if product_changed or qty_changed:
+        # An ordered 12,5 m made as 13 pieces is billed 12,5; a quantity typed here is billed as typed
+        exe(db, "UPDATE ordres_fabrication SET quantite_facturee=NULL WHERE id=%s", (of_id,))
+        bls = q(db, """SELECT id, statut, quantite_livree FROM bons_livraison
+                       WHERE of_id=%s AND statut NOT IN ('ANNULE','CANCELLED') ORDER BY id FOR UPDATE""", (of_id,)) or []
+        if len(bls) == 1 and bls[0]["statut"] == "DRAFT" and not bls[0]["quantite_livree"]:
+            exe(db, "UPDATE bons_livraison SET quantite=%s WHERE id=%s", (data.quantite, bls[0]["id"]))
+        _follow_auto_order(db, of_id, produit, data.quantite)
+    save_invoice_snapshot(db, of_id, produit, data.quantite, prix, data.sous_traitant_cout, user)
+
     return {"message": "OF mis à jour complet"}
+
+
+def _follow_auto_order(db, of_id, produit, quantite):
+    """The order created from this OF (nobody typed it) follows its product, quantity and amount.
+    An order entered by sales, or already invoiced, is never touched."""
+    cmd = q(db, """
+        SELECT c.id, MIN(l.id) AS ligne_id FROM ordres_fabrication o
+        JOIN commandes_client c ON c.id = o.commande_id AND c.auto_from_of
+        JOIN commande_client_lignes l ON l.commande_id = c.id
+        WHERE o.id=%s AND NOT EXISTS (SELECT 1 FROM factures f WHERE f.commande_id = c.id AND f.statut <> 'ANNULEE')
+          AND NOT EXISTS (SELECT 1 FROM ordres_fabrication x WHERE x.commande_id = c.id AND x.id <> o.id AND x.statut <> 'CANCELLED')
+        GROUP BY c.id HAVING COUNT(*) = 1""", (of_id,), fetch_one=True)
+    if not cmd:
+        return
+    from routes.devis import resync_commande_amount
+    exe(db, "UPDATE commande_client_lignes SET produit_id=%s, designation=%s, quantite=%s WHERE id=%s",
+        (produit["id"], produit.get("nom"), quantite, cmd["ligne_id"]))
+    resync_commande_amount(db, cmd["id"])
+
+
+def _check_not_billed(db, of):
+    """Product and quantity are fixed once an invoice or a delivery exists for the OF."""
+    fac = q(db, "SELECT numero FROM factures WHERE of_id=%s AND statut<>'ANNULEE' ORDER BY id LIMIT 1", (of["id"],), fetch_one=True)
+    if fac:
+        raise HTTPException(409, f"OF déjà facturé ({fac['numero']}) : le produit et la quantité ne peuvent plus changer")
+    bl = q(db, "SELECT numero FROM bons_livraison WHERE of_id=%s AND statut IN ('LIVRE','LIVRE_PARTIEL') ORDER BY id LIMIT 1",
+           (of["id"],), fetch_one=True)
+    if bl:
+        raise HTTPException(409, f"OF déjà livré ({bl['numero']}) : le produit et la quantité ne peuvent plus changer")
+
+
+def _carry_subcontract_cost(db, of_id, cout):
+    """Subcontracting cost corrected during production: the estimated cost and margin follow (the actual ones are
+    recomputed from it at each operation and at the end)."""
+    s = q(db, "SELECT montant_vente_ht, cost_materiel_estime, cost_main_oeuvre_estime FROM of_invoice_snapshot WHERE of_id=%s",
+          (of_id,), fetch_one=True)
+    if not s:
+        return
+    cout, vente = float(cout or 0), float(s["montant_vente_ht"] or 0)
+    total = float(s["cost_materiel_estime"] or 0) + float(s["cost_main_oeuvre_estime"] or 0) + cout
+    exe(db, """UPDATE of_invoice_snapshot SET cost_sous_traitance=%s, cost_total_estime=%s, marge_brute_estime=%s,
+                      marge_pourcentage=%s WHERE of_id=%s""",
+        (cout, total, vente - total, marge_pct(vente - total, vente), of_id))
 
 
 @router.put("/{of_id}/prix-snapshot", dependencies=[Depends(require_manager_or_admin)])

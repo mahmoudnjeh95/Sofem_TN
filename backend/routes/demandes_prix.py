@@ -25,6 +25,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
 from database import get_db, log_activity, q, serialize, temp_numero
+from routes.achats.suivi import ANNULES
 from routes.creances_ext import next_numero
 from routes.ventes_stock import D, EPS, r3, tx, _rows, _user_nom
 from safe import swallow_audit
@@ -40,6 +41,7 @@ class DPLigne(BaseModel):
     description: Optional[str] = None
     quantite: float
     unite: Optional[str] = None
+    da_id: Optional[int] = None               # the purchase request this line answers
 
 
 class DPCreate(BaseModel):
@@ -82,6 +84,19 @@ def _audit(db, user, request, action, did, numero, summary):
         swallow_audit()
 
 
+def _check_da_ouverte(cur, da_id):
+    """The purchase request, locked. Refused when it is no longer to be ordered: the need would be bought twice."""
+    cur.execute("SELECT id, numero, statut FROM demandes_achat WHERE id=%s FOR UPDATE", (da_id,))
+    da = cur.fetchone()
+    if not da:
+        raise HTTPException(404, "Demande d'achat introuvable")
+    cur.execute(f"""SELECT 1 FROM bons_commande bc WHERE COALESCE(bc.statut,'') NOT IN {ANNULES}
+                    AND (bc.da_id=%s OR bc.id IN (SELECT bc_id FROM bc_lignes WHERE da_id=%s)) LIMIT 1""", (da_id, da_id))
+    if cur.fetchone() or da["statut"] not in ("DRAFT", "PENDING", "EN_ATTENTE", "APPROVED", None):
+        raise HTTPException(409, f"La demande d'achat {da['numero']} est déjà commandée ou clôturée")
+    return da
+
+
 @router.post("", status_code=201, dependencies=[Depends(require_roles_decorator(ROLES))])
 def create_dp(data: DPCreate, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     fids = sorted({int(f) for f in data.fournisseur_ids or []})
@@ -104,7 +119,9 @@ def create_dp(data: DPCreate, request: Request, user=Depends(get_current_user), 
                 desc, unite = desc or m["nom"], unite or m["unite"]
             if not desc:
                 raise HTTPException(400, f"Ligne {i}: désignation obligatoire")
-            lignes.append((l.materiau_id, desc[:500], D(l.quantite), unite))
+            if l.da_id:
+                _check_da_ouverte(cur, l.da_id)
+            lignes.append((l.materiau_id, desc[:500], D(l.quantite), unite, l.da_id))
         if not lignes:
             raise HTTPException(400, "Au moins une ligne avec une quantité")
         numero = next_numero(cur, "demandes_prix", "DP")
@@ -112,9 +129,9 @@ def create_dp(data: DPCreate, request: Request, user=Depends(get_current_user), 
                        VALUES (%s,%s,%s,%s,%s) RETURNING id""",
                     (numero, data.objet, data.date_limite, data.notes, user.get("id")))
         did = cur.fetchone()["id"]
-        for m, d, qte, u in lignes:
-            cur.execute("""INSERT INTO demande_prix_lignes (dp_id, materiau_id, description, quantite, unite)
-                           VALUES (%s,%s,%s,%s,%s)""", (did, m, d, qte, u))
+        for m, d, qte, u, da in lignes:
+            cur.execute("""INSERT INTO demande_prix_lignes (dp_id, materiau_id, description, quantite, unite, da_id)
+                           VALUES (%s,%s,%s,%s,%s,%s)""", (did, m, d, qte, u, da))
         for f in fids:
             cur.execute("INSERT INTO demande_prix_fournisseurs (dp_id, fournisseur_id) VALUES (%s,%s)", (did, f))
     _audit(db, user, request, "CREATE", did, numero, f"Demande de prix {numero}: {len(lignes)} ligne(s), {len(fids)} fournisseur(s)")
@@ -228,6 +245,13 @@ def commander(did: int, data: Commander, request: Request, user=Depends(get_curr
         raise HTTPException(400, "Aucune offre à commander")
     created = []
     with tx(db) as cur:
+        # Checked under a lock: a double click must not order twice
+        cur.execute("SELECT statut FROM demandes_prix WHERE id=%s FOR UPDATE", (did,))
+        if cur.fetchone()["statut"] != "OUVERTE":
+            raise HTTPException(409, "Demande déjà commandée ou annulée")
+        commandees = sorted({l["da_id"] for items in plan.values() for l, _ in items if l.get("da_id")})
+        for da_id in commandees:
+            _check_da_ouverte(cur, da_id)
         for fid, items in plan.items():
             cur.execute("SELECT nom FROM fournisseurs WHERE id=%s", (fid,))
             nom = cur.fetchone()["nom"]
@@ -239,11 +263,13 @@ def commander(did: int, data: Commander, request: Request, user=Depends(get_curr
                         (numero, fid, nom, data.date_livraison_prevue, r3(total), f"Demande de prix {d['numero']}", did))
             bc_id = cur.fetchone()["id"]
             for l, o in items:
-                cur.execute("""INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire, montant)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                cur.execute("""INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, prix_unitaire, montant, da_id)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (bc_id, l["materiau_id"], l["description"], l["quantite"], l["unite"], o["prix_unitaire"],
-                             r3(D(o["prix_unitaire"]) * D(l["quantite"]))))
+                             r3(D(o["prix_unitaire"]) * D(l["quantite"])), l.get("da_id")))
             created.append({"id": bc_id, "numero": numero, "fournisseur": nom, "montant": float(r3(total))})
+        if commandees:
+            cur.execute("UPDATE demandes_achat SET statut='ORDERED' WHERE id = ANY(%s)", (commandees,))
         cur.execute("UPDATE demandes_prix SET statut='COMMANDEE' WHERE id=%s", (did,))
     _audit(db, user, request, "COMMANDE", did, d["numero"], "BC: " + ", ".join(f"{c['numero']} ({c['fournisseur']})" for c in created))
     return {"ok": True, "bcs": created, "non_commandees": [l["description"] for l in d["lignes"]

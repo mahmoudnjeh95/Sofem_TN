@@ -141,6 +141,7 @@ def calcul(db, periode: str) -> dict:
     k = n("""SELECT COUNT(*) AS n FROM employes e WHERE e.actif AND COALESCE(e.date_embauche, %(du)s) <= %(au)s AND NOT EXISTS
              (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%(per)s AND s.statut <> 'ANNULE')""")
     if k: bloquants.append(f"{k} employé(s) actif(s) sans fiche de paie ce mois")
+    bloquants += _bloquants_mois_precedents(db, du)
     k = n("""SELECT COUNT(*) AS n FROM bons_livraison bl LEFT JOIN factures f ON f.id = bl.facture_id WHERE bl.type_bl='STOCK'
              AND bl.statut IN ('LIVRE','LIVRE_PARTIEL') AND bl.date_livraison BETWEEN %(du)s AND %(au)s
              AND (bl.facture_id IS NULL OR f.statut='ANNULEE')""")
@@ -173,6 +174,30 @@ def calcul(db, periode: str) -> dict:
         "encours": {"creances_clients": _f(creances.get("m")), "dettes_fournisseurs": _f(dettes.get("m"))},
         "bloquants": bloquants, "alertes": alertes,
     }
+
+
+def _bloquants_mois_precedents(db, du):
+    """Closing a month locks everything before it too: what is still open in the earlier months not
+    closed yet (after the current lock) must be settled first."""
+    from routes.tresorerie_comptes import periode_cloturee
+    lock = periode_cloturee(db)
+    p = {"debut": lock + timedelta(days=1) if lock else date(1900, 1, 1), "fin": du - timedelta(days=1)}
+    if p["debut"] > p["fin"]:
+        return []
+    p.update(per1=p["debut"].strftime("%Y-%m"), per2=p["fin"].strftime("%Y-%m"))
+    n = lambda sql: int((q(db, sql, p, fetch_one=True) or {}).get("n") or 0)
+    out = []
+    for k, quoi in (
+        (n("SELECT COUNT(*) AS n FROM factures WHERE statut='BROUILLON' AND date_facture BETWEEN %(debut)s AND %(fin)s"),
+         "facture(s) client en brouillon"),
+        (n("SELECT COUNT(*) AS n FROM charges WHERE statut IN ('BROUILLON','A_APPROUVER') AND date_charge BETWEEN %(debut)s AND %(fin)s"),
+         "charge(s) en brouillon ou en attente d'approbation"),
+        (n("SELECT COUNT(*) AS n FROM salaires WHERE statut='BROUILLON' AND periode BETWEEN %(per1)s AND %(per2)s"),
+         "fiche(s) de paie non validée(s)"),
+    ):
+        if k:
+            out.append(f"{k} {quoi} dans les mois précédents non clôturés")
+    return out
 
 
 @router.get("", dependencies=[Depends(require_roles_decorator(ROLES))])
@@ -220,6 +245,8 @@ def cloturer(periode: str, data: Cloturer, request: Request, user=Depends(get_cu
         ex = cur.fetchone()
         if ex and ex["statut"] == "CLOTUREE":
             raise HTTPException(409, "Mois déjà clôturé")
+        # The lock in force before (possibly set by hand): reopening the month puts it back
+        ch["verrou_avant"] = str(lock) if lock else None
         cur.execute("""INSERT INTO clotures_mensuelles (periode, statut, chiffres, cloture_par, cloture_le)
                        VALUES (%s,'CLOTUREE',%s::jsonb,%s,CURRENT_TIMESTAMP)
                        ON CONFLICT (periode) DO UPDATE SET statut='CLOTUREE', chiffres=EXCLUDED.chiffres,
@@ -249,7 +276,7 @@ def rouvrir(periode: str, data: Rouvrir, request: Request, user=Depends(get_curr
         raise HTTPException(400, "Motif obligatoire")
     du, au = _bornes(periode)
     with tx(db) as cur:
-        cur.execute("SELECT statut FROM clotures_mensuelles WHERE periode=%s FOR UPDATE", (periode,))
+        cur.execute("SELECT statut, chiffres FROM clotures_mensuelles WHERE periode=%s FOR UPDATE", (periode,))
         c = cur.fetchone()
         if not c or c["statut"] != "CLOTUREE":
             raise HTTPException(409, "Ce mois n'est pas clôturé")
@@ -261,7 +288,15 @@ def rouvrir(periode: str, data: Rouvrir, request: Request, user=Depends(get_curr
                            motif_reouverture=%s WHERE periode=%s""", (user.get("id"), data.motif.strip(), periode))
         cur.execute("SELECT MAX(periode) AS p FROM clotures_mensuelles WHERE statut='CLOTUREE'")
         prev = cur.fetchone()["p"]
-        new_lock = str(_bornes(prev)[1]) if prev else ""
+        # Back to the lock in force before the closing, never below the last month still closed. A
+        # closing older than this record: only this month reopens, what precedes it stays locked.
+        ch = c["chiffres"] or {}
+        ch = json.loads(ch) if isinstance(ch, str) else ch
+        avant = ch["verrou_avant"] if "verrou_avant" in ch else str(du - timedelta(days=1))
+        candidats = [v for v in (avant, str(_bornes(prev)[1]) if prev else None) if v]
+        cur.execute("SELECT valeur FROM settings WHERE cle='periode_cloturee_au'")
+        actuel = (cur.fetchone() or {}).get("valeur") or ""
+        new_lock = min(max(candidats), actuel) if candidats and actuel else ""
         cur.execute("UPDATE settings SET valeur=%s WHERE cle='periode_cloturee_au'", (new_lock,))
     try:
         log_activity(db, action="CLOTURE_ROUVERTE", entity_type="CLOTURE", entity_numero=periode, user_id=user.get("id"),

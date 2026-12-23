@@ -82,11 +82,9 @@ export function PlanningPage() {
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = { type: f.type, priorite: f.priorite, date_debut: f.start, date_fin: f.end, statut: f.statut }
-      if (f.titre.trim()) body.titre = f.titre.trim()
-      if (f.of !== null) body.of_id = f.of
-      if (f.machine !== null) body.machine_id = f.machine
-      if (f.op !== null) body.operateur_id = f.op
-      if (f.notes.trim()) body.notes = f.notes.trim()
+      // A field emptied while editing is sent as null, or the old value would silently stay
+      const optional = { titre: f.titre.trim() || null, of_id: f.of, machine_id: f.machine, operateur_id: f.op, notes: f.notes.trim() || null }
+      for (const [k, v] of Object.entries(optional)) if (v !== null || cur) body[k] = v
       if (cur) {
         const p = parseNumber(f.progress); if (p !== undefined) body.progression = Math.round(p)
         return api(`/api/planning/${cur.id}`, { method: 'PUT', body })

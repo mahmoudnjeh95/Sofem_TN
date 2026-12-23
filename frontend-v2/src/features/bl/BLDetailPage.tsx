@@ -21,8 +21,16 @@ import { EmailDocument } from '../../components/EmailDocument'
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
 const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover'
 const th = 'pb-2 font-medium'
+/** Roles accepted by /api/bl/{id}/livrer. */
+const CAN_DELIVER_OF = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER']
 
+/** Remounted for each record: a message, a reason or an open dialog never carries over to another one. */
 export function BLDetailPage() {
+  const id = useParams().id
+  return <BLDetail key={id} />
+}
+
+function BLDetail() {
   const { t, i18n } = useT()
   const id = Number(useParams().id)
   const { data: b, isLoading, error, refetch } = useBL(id)
@@ -133,15 +141,15 @@ export function BLDetailPage() {
         ) : (
           <>
             <p className="font-medium">{b.produit_nom} <span className="num text-muted">× <DeliveredQty planned={b.quantite} delivered={delivered ? b.quantite_livree : null} /></span></p>
-            {!['LIVRE', 'LIVRE_PARTIEL', 'ANNULE', 'CANCELLED'].includes(b.statut) && <OfDeliveryForm b={b} onDone={(m) => { setErr(''); setMsg(m) }} onFail={(m) => { setMsg(''); setErr(m) }} />}
+            {CAN_DELIVER_OF.includes(role.toUpperCase()) && !['LIVRE', 'LIVRE_PARTIEL', 'ANNULE', 'CANCELLED'].includes(b.statut) && <OfDeliveryForm b={b} onDone={(m) => { setErr(''); setMsg(m) }} onFail={(m) => { setMsg(''); setErr(m) }} />}
           </>
         )}
       </section>
 
       {canCancel && (
         <section className="mt-8 border-t border-line pt-4">
-          <button type="button" onClick={() => { setErr(''); setAsking(true) }} className={btn}>{t('delivery.cancel')}</button>
-          <ConfirmDialog open={asking} title={t('delivery.cancel')} message={t('delivery.cancelAsk')} confirmLabel={t('delivery.confirmCancel')} onCancel={() => setAsking(false)} onConfirm={() => void cancel()}>
+          <button type="button" onClick={() => { setErr(''); setReason(''); setAsking(true) }} className={btn}>{t('delivery.cancel')}</button>
+          <ConfirmDialog open={asking} title={t('delivery.cancel')} message={t('delivery.cancelAsk')} confirmLabel={t('delivery.confirmCancel')} confirmDisabled={annuler.isPending} onCancel={() => setAsking(false)} onConfirm={() => void cancel()}>
         <label htmlFor="bl-reason" className="mb-1 block text-sm font-medium">{t('delivery.cancelReason')}</label>
         <input id="bl-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus:border-accent" />
         {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}

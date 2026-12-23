@@ -4,6 +4,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './AuthProvider'
 import { LoginPage } from './LoginPage'
 import { MfaEnroll } from './MfaEnroll'
+import { MfaDrawer } from './MfaDrawer'
+import { mfaConfirm } from './mfaApi'
+import i18n from '../i18n'
+import { getSession } from '../lib/api'
+import { renderWithProviders } from '../test/mockApi'
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -74,4 +79,23 @@ test('login: a required-but-missing MFA forces enrolment, then signs in with the
   await u.click(screen.getByRole('button', { name: 'Continuer' }))
   await waitFor(() => expect(localStorage.getItem('token')).toBe('sess'))
   expect(await screen.findByText('home')).toBeInTheDocument()
+})
+
+test('a wrong code in "my account" shows the error and does not sign out', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN')
+  fetchMock.mockImplementation((url: string) => Promise.resolve(url.includes('/mfa/status')
+    ? json(200, { enabled: true, required: false, grace_until: null, in_grace: false, backup_codes_left: 5, enrolled_at: null })
+    : json(401, { detail: 'Code invalide' })))
+  renderWithProviders(<MfaDrawer open onOpenChange={() => {}} />)
+  for (const [open, ok] of [['Désactiver', 'mfa.disableOk'], ['codes de secours', 'mfa.newCodesOk']]) {
+    await u.click(await screen.findByRole('button', { name: new RegExp(open, 'i') }))
+    await u.type(screen.getByLabelText(i18n.t('mfa.currentCode')), '000000')
+    await u.click(screen.getByRole('button', { name: i18n.t(ok) }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Code invalide')
+    expect(getSession()).not.toBeNull()
+    await u.click(screen.getByRole('button', { name: 'Annuler' }))
+  }
+  await expect(mfaConfirm('000000')).rejects.toThrow('Code invalide')
+  expect(getSession()).not.toBeNull()
 })

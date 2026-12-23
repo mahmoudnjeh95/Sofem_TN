@@ -100,6 +100,7 @@ def _issue_session(db, matched, request=None, method="password"):
     token = create_token(
         user_id=matched["id"], role=matched["role"], nom=matched["nom"], prenom=matched["prenom"],
         operateur_id=operateur_id, mfa_verified=bool(matched.get("mfa_enabled")), auth_method=method,
+        password_changed_at=matched.get("password_changed_at"),
     )
 
     # Audit trail: who signed in, when, from where (also feeds "last login" on the Users page).
@@ -248,6 +249,17 @@ def _store_password(db, uid: int, password: str, must_change: bool = False):
         (hash_password(password), must_change, uid))
 
 
+def _renew_own_session(db, uid: int, user: dict, request) -> dict:
+    """Changing a password ends every session of the account: the person doing it gets a new one for this device."""
+    row = q(db, "SELECT * FROM users WHERE id=%s", (uid,), fetch_one=True)
+    token = create_token(
+        user_id=uid, role=row["role"], nom=row["nom"], prenom=row["prenom"], operateur_id=row.get("operateur_id"),
+        mfa_verified=bool(user.get("mfa_verified")), auth_method=user.get("auth_method") or "password",
+        password_changed_at=row.get("password_changed_at"),
+    )
+    return session_cookie.renew(request, token)
+
+
 @router.post("/password/setup")
 def password_setup(data: PasswordSetup, db=Depends(get_db), request: Request = None):
     """Second step of a sign-in that requires a new password (legacy PIN account, or a
@@ -294,13 +306,15 @@ def password_change(data: PasswordChange, db=Depends(get_db), user: dict = Depen
     if data.new_password == data.current_password:
         raise HTTPException(400, "Le nouveau mot de passe doit être différent de l'actuel")
     _store_password(db, uid, data.new_password)
+    from auth import forget_user
+    forget_user(uid, db)
     try:
         log_activity(db, "UPDATE", "USER", uid, row.get("username"), uid,
                      f"{row.get('prenom') or ''} {row.get('nom') or ''}".strip(),
                      changes_summary="Mot de passe modifié par l'utilisateur")
     except Exception:
         swallow_audit()
-    return {"message": "Mot de passe modifié"}
+    return {"message": "Mot de passe modifié", **_renew_own_session(db, uid, user, request)}
 
 
 def _audit_mfa(db, actor, target, uid, what):
@@ -438,6 +452,7 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
         operateur_id=matched.get("operateur_id"),
         mfa_verified=bool(matched.get("mfa_enabled")),
         auth_method="sso",
+        password_changed_at=matched.get("password_changed_at"),
     )
     html = f"""
     <html><body style="font-family:sans-serif;background:#0e0f11;color:#e8e9eb;display:flex;align-items:center;justify-content:center;height:100vh;">
@@ -635,7 +650,8 @@ def update_user(uid: int, data: UserUpdate, db=Depends(get_db), user=Depends(req
     
     from auth import forget_user
     forget_user(uid, db)
-    return {"message": "Utilisateur mis à jour"}
+    renewed = _renew_own_session(db, uid, user, request) if _self and data.password else {}
+    return {"message": "Utilisateur mis à jour", **renewed}
 
 
 @router.delete("/users/{uid}", dependencies=[Depends(require_admin)])

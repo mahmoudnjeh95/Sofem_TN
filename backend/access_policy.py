@@ -112,6 +112,7 @@ RULES: list[tuple[str, str, object]] = [
 
     # ── Production ────────────────────────────────────────────────────
     (R,   "/api/of/late-count", PRODUCTION_VIEW),
+    (R,   "/api/of/operateurs-occupes", PRODUCTION),      # who is on a running operation: OF numbers only
     (R,   "/api/of", EVERYONE | {F}),                     # scoped per role; prices hidden from operators
     (R,   "/api/of/{of_id}", PRODUCTION_VIEW | {O, F}),
     ("PUT", "/api/of/{of_id}/operations/{op_id}", OPERATOR_FLOOR),   # operators: own operations only

@@ -22,7 +22,7 @@ class OpTypeUpdate(BaseModel):
     actif: Optional[bool] = None
 
 
-@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "CHEF_ATELIER"]))])
+@router.get("", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]))])
 def list_op_types(db=Depends(get_db)):
     return serialize(q(db, """
         SELECT * FROM operation_types

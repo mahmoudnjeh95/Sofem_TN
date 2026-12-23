@@ -13,11 +13,11 @@ import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { printText } from '../../lib/print'
-import { enqueue, flushQueue, isNetworkError, loadQueue } from './offlineQueue'
+import { enqueue, flushQueue, isNetworkError, loadQueue, newActionId, withQueued, type Queued } from './offlineQueue'
 
-type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null }
+type RawOp = { id: number; of_id: number; ordre: number; operation_nom?: string; nom?: string; statut: string; debut?: string | null; duree_reelle?: number | null; machine_nom?: string | null; operateur_ids?: string; operateurs_noms?: string; pause_debut?: string | null; pause_secondes?: number | null; waiting?: boolean }
 type Of = { id: number; numero: string; produit_nom?: string; quantite?: number; priorite?: string; date_echeance?: string | null; statut: string; operations?: RawOp[] }
-type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string; unapproved: boolean; pause: Pause }
+type Op = { id: number; ofId: number; ofNumero: string; produit: string; priorite: string; echeance?: string | null; quantite?: number; ordre: number; nom: string; statut: string; debut?: string | null; machine?: string | null; ids: number[]; names: string; blockedBy?: string; unapproved: boolean; pause: Pause; /** Done offline, not sent yet. */ waiting?: boolean }
 /** A task late by two days or more reads in days, not in a large number of hours. */
 function alertText(t: (k: string, p?: Record<string, string | number>) => string, type: string, params: Record<string, string | number>) {
   const hours = Number(params.hours)
@@ -50,6 +50,7 @@ function normalize(ofs: Of[]): Op[] {
         blockedBy: o.statut === 'PENDING' && !prevOk ? (prev!.nom ?? prev!.operation_nom) : undefined,
         // Pauses are kept on the server: they survive a reload and are left out of the duration
         pause: { since: o.pause_debut ? businessTimeMs(o.pause_debut) : null, total: Number(o.pause_secondes ?? 0) * 1000 },
+        waiting: o.waiting,
       })
     })
   }
@@ -186,6 +187,7 @@ function OpCard({ op, canAct, pause, busy, onStart, onFinish, onPause, onResume,
         <StatusBadge kind="opd" value={op.priorite} />
         {op.echeance && <span className="text-muted">{t('opd.due', { date: fmtDate(op.echeance) })}</span>}
         {op.quantite != null && <span className="text-muted">{t('opd.qty', { n: op.quantite })}</span>}
+        {op.waiting && <span className="rounded-full bg-warning-bg px-2.5 py-0.5 font-semibold text-warning">{t('opd.offline.waiting')}</span>}
       </div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -317,7 +319,9 @@ export function OperatorPage() {
   const alertsQ = useQuery({ queryKey: ['opd', 'alerts', operatorId], enabled: !!operatorId, refetchInterval: REFRESH_MS, queryFn: () => api<{ alerts: Alert[] }>(`/api/dashboard/operator/${operatorId}/alerts`) })
   const matsQ = useQuery({ queryKey: ['opd', 'materials', operatorId], enabled: !!operatorId, refetchInterval: REFRESH_MS, queryFn: () => api<{ current_task: string | null; materials: Material[] }>(`/api/dashboard/operator/${operatorId}/material-status`) })
 
-  const all = useMemo(() => normalize(ofsQ.data ?? []), [ofsQ.data])
+  const [queue, setQueue] = useState(loadQueue)
+  const queued = queue.length
+  const all = useMemo(() => normalize(withQueued(ofsQ.data ?? [], queue)), [ofsQ.data, queue])
   const mine = (o: Op) => !restricted || (operatorId != null && o.ids.includes(operatorId))
   const ops = all.filter(mine)
   const active = ops.filter((o) => o.statut === 'IN_PROGRESS')
@@ -326,19 +330,18 @@ export function OperatorPage() {
   const pct = ops.length ? Math.round((done.length / ops.length) * 100) : null
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['opd'] })
-  const [queued, setQueued] = useState(() => loadQueue().length)
-  const flushing = useRef(false)
-  // The queued item's id is the Idempotency-Key: a replay after a lost answer is recognised by the server, never run twice.
-  const sendQueued = (q: { id: string; path: string; method: string; body: Record<string, unknown> }) => api(q.path, { method: q.method, body: q.body, idempotencyKey: `opd-${q.id}` })
+  // The id is the same on every attempt, so an action whose answer was lost is not carried out twice. The age (not the
+  // phone's clock, which may be wrong) tells the server when it was really done.
+  const sendQueued = (q: Queued) => api(q.path, { method: q.method, params: { action: q.id }, body: { ...q.body, differe_secondes: Math.round((Date.now() - q.at) / 1000) } })
   const syncQueue = async () => {
-    if (flushing.current || loadQueue().length === 0) return
-    flushing.current = true
-    try {
-      const r = await flushQueue(sendQueued)
-      setQueued(r.left)
-      if (r.sent) { flash(t('opd.offline.synced', { n: r.sent })); void refresh() }
-      if (r.refused.length) setErr(t('opd.offline.dropped', { msg: r.refused[0] }))
-    } finally { flushing.current = false }
+    if (loadQueue().length === 0) return
+    const r = await flushQueue(sendQueued)
+    if (r.sent) flash(t('opd.offline.synced', { n: r.sent }))
+    if (r.refused.length) setErr(t('opd.offline.dropped', { msg: r.refused[0] }))
+    else if (r.stopped) setErr(t('opd.offline.stopped', { msg: r.stopped }))
+    // The cards show the waiting actions until the list itself has them
+    if (r.sent || r.refused.length) await refresh()
+    setQueue(loadQueue())
   }
   useEffect(() => {
     // Flush what a previous session left queued (a microtask later: the flush updates state once the network answers)
@@ -349,13 +352,17 @@ export function OperatorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const update = useMutation({
+    networkMode: 'always',   // offline too: otherwise the action is held in memory and lost with the page
     mutationFn: async ({ op, body }: { op: Op; body: Record<string, unknown> }) => {
       const path = `/api/of/${op.ofId}/operations/${op.id}`
       // Never send a new action ahead of older ones still waiting: order matters (start before finish)
-      if (loadQueue().length === 0) {
-        try { return await api(path, { method: 'PUT', body }) } catch (e) { if (!isNetworkError(e)) throw e }
+      const id = newActionId()
+      const behind = loadQueue().length > 0
+      if (!behind) {
+        try { return await api(path, { method: 'PUT', params: { action: id }, body }) } catch (e) { if (!isNetworkError(e)) throw e }
       }
-      setQueued(enqueue({ path, method: 'PUT', body }).length)
+      setQueue(enqueue({ id, path, method: 'PUT', body }))
+      if (behind) void syncQueue()
       return { queued: true }
     },
     onSuccess: (d, v) => {
@@ -367,12 +374,14 @@ export function OperatorPage() {
     onError: (e) => setErr((e as Error).message),
   })
   const endShift = useMutation({
+    networkMode: 'always',
     mutationFn: () => api('/api/shifts/end', { method: 'POST' }),
     onSettled: () => signOut(),
   })
   // My operations still counting time: left as they are, they would run all night.
   const running = active.filter((o) => !o.pause.since && operatorId != null && o.ids.includes(operatorId))
   const pauseAndEnd = useMutation({
+    networkMode: 'always',
     mutationFn: async () => {
       // Sent directly, never queued: a pause recorded at tomorrow's sync would count the night.
       if (loadQueue().length > 0) throw new Error(t('opd.endShiftSyncFirst'))

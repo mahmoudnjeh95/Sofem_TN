@@ -42,3 +42,37 @@ def test_prunes_old_rows(pg_app):
 
 def test_requires_auth(pg_app):
     assert pg_app.client.get("/api/notifications/lues").status_code in (401, 403)
+
+
+def test_a_count_alert_changes_identity_when_its_items_change(pg_app):
+    """Three requests read, all replaced by three others: same count, but a new alert (the read key uses `ref`)."""
+    def ref():
+        return next(n for n in pg_app.get("/api/notifications").json()["items"] if n["type"] == "da")
+
+    def add(n):
+        return [pg_app.sql("""INSERT INTO demandes_achat (numero, description, quantite, unite, statut)
+                              VALUES (%s,'x',1,'u','EN_ATTENTE') RETURNING id""", (f"DA-LU-{n}-{i}",), one=True)["id"] for i in range(3)]
+    a = add(1)
+    try:
+        first = ref()
+        assert ref()["ref"] == first["ref"]                       # stable while nothing changes
+        pg_app.sql("UPDATE demandes_achat SET statut='APPROUVEE' WHERE id = ANY(%s)", (a,))
+        a += add(2)
+        second = ref()
+        assert second["title"] == first["title"] and second["ref"] != first["ref"]
+    finally:
+        pg_app.sql("DELETE FROM demandes_achat WHERE id = ANY(%s)", (a,))
+
+
+def test_a_new_purchase_request_is_announced(pg_app):
+    """Requests are created DRAFT (page, MRP) or PENDING (work order): the alert used to look for EN_ATTENTE only."""
+    def n():
+        return next((x["params"]["n"] for x in pg_app.get("/api/notifications").json()["items"] if x["type"] == "da"), 0)
+    before, made = n(), []
+    try:
+        for statut in ("DRAFT", "PENDING", "ORDERED"):
+            made.append(pg_app.sql("""INSERT INTO demandes_achat (numero, description, quantite, unite, statut)
+                                      VALUES (%s,'x',1,'u',%s) RETURNING id""", (f"DA-NEW-{statut}", statut), one=True)["id"])
+        assert n() == before + 2
+    finally:
+        pg_app.sql("DELETE FROM demandes_achat WHERE id = ANY(%s)", (made,))
