@@ -62,3 +62,17 @@ def test_a_count_alert_changes_identity_when_its_items_change(pg_app):
         assert second["title"] == first["title"] and second["ref"] != first["ref"]
     finally:
         pg_app.sql("DELETE FROM demandes_achat WHERE id = ANY(%s)", (a,))
+
+
+def test_a_new_purchase_request_is_announced(pg_app):
+    """Requests are created DRAFT (page, MRP) or PENDING (work order): the alert used to look for EN_ATTENTE only."""
+    def n():
+        return next((x["params"]["n"] for x in pg_app.get("/api/notifications").json()["items"] if x["type"] == "da"), 0)
+    before, made = n(), []
+    try:
+        for statut in ("DRAFT", "PENDING", "ORDERED"):
+            made.append(pg_app.sql("""INSERT INTO demandes_achat (numero, description, quantite, unite, statut)
+                                      VALUES (%s,'x',1,'u',%s) RETURNING id""", (f"DA-NEW-{statut}", statut), one=True)["id"])
+        assert n() == before + 2
+    finally:
+        pg_app.sql("DELETE FROM demandes_achat WHERE id = ANY(%s)", (made,))

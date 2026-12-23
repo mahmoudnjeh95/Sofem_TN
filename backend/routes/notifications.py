@@ -177,9 +177,9 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
     except Exception as e:
         logger.error(f"urgent notifs: {e}")
 
-    # DAs en attente d'approbation (correct status: EN_ATTENTE)
+    # DAs en attente d'approbation (the statuses the purchase requests page shows as open)
     try:
-        das = q(db, f"SELECT COUNT(*) n, {_REF} FROM demandes_achat WHERE statut='EN_ATTENTE'", fetch_one=True)
+        das = q(db, f"SELECT COUNT(*) n, {_REF} FROM demandes_achat WHERE statut IN ('DRAFT','PENDING','EN_ATTENTE')", fetch_one=True)
         if das and das['n'] > 0:
             notifs.append({
                 "type": "da", "level": "info", "icon": "da",
