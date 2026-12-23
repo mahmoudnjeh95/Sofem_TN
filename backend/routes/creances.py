@@ -60,7 +60,7 @@ def creances_summary(db=Depends(get_db)):
                               THEN {_RESTE} ELSE 0 END), 0)                                   AS j_90_plus
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
-        WHERE f.statut <> 'ANNULEE' AND {_RESTE} > 0.001
+        WHERE f.statut NOT IN ('ANNULEE','BROUILLON') AND {_RESTE} > 0.001
         GROUP BY c.id, COALESCE(c.nom, f.client_nom, 'Inconnu')
         ORDER BY total_du DESC
     """))
@@ -124,7 +124,7 @@ def creances_client(client_id: int, db=Depends(get_db)):
         FROM factures f
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
         LEFT JOIN commandes_client cc ON cc.id = o.commande_id
-        WHERE f.client_id = %s AND f.statut <> 'ANNULEE' AND {_RESTE} > 0.001
+        WHERE f.client_id = %s AND f.statut NOT IN ('ANNULEE','BROUILLON') AND {_RESTE} > 0.001
         ORDER BY f.date_echeance NULLS LAST, f.id
     """, (client_id,)))
     # Unified payments + legacy instruments. Mirror chèques/lettres (those with an
