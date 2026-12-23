@@ -36,6 +36,18 @@ export const useFactureHistorique = (id: number) =>
 export const useFacture = (id: number) => useQuery({ queryKey: ['factures', id], queryFn: () => api<FactureDetail>(`/api/factures/${id}`), enabled: Number.isFinite(id) })
 export const useBLsAFacturer = (clientId?: number | null) =>
   useQuery({ queryKey: ['bl-a-facturer', clientId ?? null], queryFn: () => api<{ bls: BLAFacturer[]; clients: ClientAFacturer[] }>('/api/factures/bl-a-facturer', { params: { client_id: clientId ?? undefined } }) })
+/** One draft waiting to be made: a customer's delivered notes, a finished order, or a finished work order without one. */
+export type ToInvoice = { cle: string; type: 'BL' | 'COMMANDE' | 'OF'; id: number; client_id: number | null; client_nom: string | null; bl_ids: number[]; documents: string[]; depuis: string | null; montant_ht: number; blocage: string | null }
+export const useToInvoice = () => useQuery({ queryKey: ['a-facturer'], queryFn: () => api<ToInvoice[]>('/api/factures/a-facturer') })
+export function useCreateDraft() {
+  const qc = useQueryClient()
+  return useMutation({
+    // The ordinary endpoints with their defaults: today's date, the customer's term, the order's down payments deducted.
+    mutationFn: (r: ToInvoice) => r.type === 'BL' ? api<{ id: number }>('/api/factures/from-bls', { method: 'POST', body: { bl_ids: r.bl_ids } })
+      : api<{ id: number }>(`/api/factures/${r.type === 'OF' ? 'from-of' : 'from-commande'}/${r.id}`, { method: 'POST', body: {} }),
+    onSettled: () => refresh(qc),
+  })
+}
 /** `acompteIds` null: the down-payments of the BLs' orders are deducted (server default). */
 export const useEstimate = (ids: number[], acompteIds: number[] | null = null) =>
   useQuery({
@@ -45,7 +57,7 @@ export const useEstimate = (ids: number[], acompteIds: number[] | null = null) =
 
 const refresh = (qc: ReturnType<typeof useQueryClient>) => {
   // document-chain: the Devis → Commande → BL → Facture band shows the final number once issued
-  for (const k of ['factures', 'factures-stats', 'bl-a-facturer', 'bl', 'commandes', 'document-chain', 'acomptes', 'venc-open']) qc.invalidateQueries({ queryKey: [k] })
+  for (const k of ['factures', 'factures-stats', 'a-facturer', 'commande-a-facturer', 'eligible-ofs', 'bl-a-facturer', 'bl', 'commandes', 'document-chain', 'acomptes', 'venc-open']) qc.invalidateQueries({ queryKey: [k] })
 }
 export function useFactureStatut(id: number) {
   const qc = useQueryClient()

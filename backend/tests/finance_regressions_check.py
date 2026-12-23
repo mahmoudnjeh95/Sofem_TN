@@ -615,6 +615,35 @@ def concurrent_invoices(a):
     check("8 a down payment is deducted once even from two orders at the same time", n == 1 and res == [201, 409], (res, n))
 
 
+@block
+def to_invoice(a):
+    lst = lambda: {x["cle"]: x for x in a.get("/api/factures/a-facturer").json()}  # noqa: E731
+    of = _of(a)
+    r = lst().get(f"OF-{of}")
+    check("11 a finished work order waits for its invoice", r and r["montant_ht"] == 1000 and not r["blocage"], r)
+    f = a.post(f"/api/factures/from-of/{of}").json()["id"]
+    check("11 it leaves the list with its draft", f"OF-{of}" not in lst())
+    a.delete(f"/api/factures/{f}")
+    check("11 and comes back when the draft is deleted", f"OF-{of}" in lst())
+    # finished order: its work order and its service line on one draft
+    cl = a.client()
+    cmd, of2 = a.order(cl, [50]), _of(a)
+    check("11 an order of services alone is not announced", f"COMMANDE-{cmd}" not in lst())
+    rows("UPDATE ordres_fabrication SET commande_id=%s, client_id=%s WHERE id=%s", (cmd, cl, of2))
+    r = lst().get(f"COMMANDE-{cmd}")
+    check("11 an order is one row, services included", r and r["montant_ht"] == 1050 and r["client_id"] == cl and f"OF-{of2}" not in lst(), r)
+    rows("UPDATE ordres_fabrication SET produit_prix_snapshot=NULL WHERE id=%s", (of2,))
+    r = lst().get(f"COMMANDE-{cmd}")
+    check("11 without a price, the row says why", r and "prix de vente" in (r["blocage"] or ""), r)
+    rows("UPDATE ordres_fabrication SET produit_prix_snapshot=100 WHERE id=%s", (of2,))
+    f = a.post(f"/api/factures/from-commande/{cmd}", {}).json()
+    check("11 the draft carries the announced amount", f3(f["montant_ht"]) == 1050 and f"COMMANDE-{cmd}" not in lst(), f.get("montant_ht"))
+    b = one("""INSERT INTO bons_livraison (numero,type_bl,client_id,statut,date_livraison,montant_ht)
+               VALUES ('BL-FR-S1','STOCK',%s,'LIVRE',%s,80) RETURNING id""", (cl, TODAY))
+    r = lst().get(f"BL-{cl}")
+    check("11 delivered stock notes are grouped by customer", r and r["bl_ids"] == [b] and r["montant_ht"] == 80, r)
+
+
 # ── Drafts and receivables, data health ───────────────────────
 
 @block

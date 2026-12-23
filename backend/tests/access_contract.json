@@ -981,6 +981,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/factures/a-facturer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/factures/acomptes": [
   "ADMIN",
   "FINANCE",

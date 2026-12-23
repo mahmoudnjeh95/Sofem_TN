@@ -533,6 +533,59 @@ def create_facture_from_commande(cmd_id: int, request: Request, data: FactureFro
     return facture_detail(db, fid)
 
 
+@router.get("/a-facturer", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def a_facturer(db=Depends(get_db)):
+    """Everything waiting for an invoice, one row per draft it would give, oldest first:
+      BL        the delivered stock BLs of a customer (POST /from-bls);
+      COMMANDE  an order with a finished OF, its service lines included (POST /from-commande);
+      OF        a finished OF without an order (POST /from-of).
+    Orders made only of services are not listed: nothing here says that the work is done.
+    ``blocage``: why it cannot be invoiced as it stands (no selling price)."""
+    out = []
+    for r in _rows(q(db, f"""
+        SELECT bl.client_id, c.nom AS client_nom, ARRAY_AGG(bl.id ORDER BY bl.id) AS bl_ids,
+               ARRAY_AGG(bl.numero ORDER BY bl.id) AS documents, MIN(bl.date_livraison)::date AS depuis,
+               COALESCE(SUM(bl.montant_ht), 0) AS montant_ht
+        {_TO_INVOICE_SQL} AND bl.client_id IS NOT NULL GROUP BY bl.client_id, c.nom""")):
+        out.append({**r, "type": "BL", "id": r["client_id"], "blocage": None})
+    ofs = _rows(q(db, f"""
+        SELECT o.id, o.numero, cc.id AS commande_id, cc.numero AS commande_numero,
+               COALESCE(o.client_id, cc.client_id) AS client_id, COALESCE(c.nom, cc.client_nom) AS client_nom,
+               COALESCE(o.quantite_facturee, o.quantite) * COALESCE(NULLIF(o.produit_prix_snapshot, 0), p.prix_vente_ht, 0) AS montant_ht,
+               COALESCE((SELECT MAX(x.fin) FROM of_operations x WHERE x.of_id = o.id), o.updated_at)::date AS depuis
+        FROM ordres_fabrication o
+        LEFT JOIN commandes_client cc ON cc.id = o.commande_id AND cc.statut <> 'ANNULEE'
+        LEFT JOIN clients c ON c.id = COALESCE(o.client_id, cc.client_id)
+        LEFT JOIN produits p ON p.id = o.produit_id
+        WHERE o.statut = 'COMPLETED' AND {OF_FACTURE_SQL.format(o="o")} IS NULL
+        ORDER BY o.id"""))
+    commandes = OrderedDict()
+    for o in ofs:
+        if o["commande_id"]:
+            commandes.setdefault(o["commande_id"], []).append(o)
+        else:
+            out.append({"type": "OF", "id": o["id"], "client_id": o["client_id"], "client_nom": o["client_nom"], "bl_ids": [],
+                        "documents": [o["numero"]], "depuis": o["depuis"], "montant_ht": o["montant_ht"],
+                        "blocage": None if D(o["montant_ht"]) > 0 else f"{o['numero']} n'a pas de prix de vente"})
+    if commandes:
+        cfg = get_all_settings(db)
+        with tx(db) as cur:
+            for cid, group in commandes.items():
+                montant, blocage = sum((D(o["montant_ht"]) for o in group), Decimal(0)), None
+                try:
+                    _, lines, _ = _commande_a_facturer(cur, cid, cfg)
+                    montant = sum((line_amounts(l["quantite"], l["prix_unitaire_ht"], 0, l["taux_tva"], False, 0)["montant_ht"]
+                                   for l in lines), Decimal(0))
+                except HTTPException as e:
+                    blocage = str(e.detail)
+                out.append({"type": "COMMANDE", "id": cid, "client_id": group[0]["client_id"], "client_nom": group[0]["client_nom"],
+                            "bl_ids": [], "documents": [group[0]["commande_numero"], *(o["numero"] for o in group)],
+                            "depuis": min((o["depuis"] for o in group if o["depuis"]), default=None),
+                            "montant_ht": montant, "blocage": blocage})
+    out.sort(key=lambda r: (r["depuis"] or date.max, r["client_nom"] or "", r["type"], r["id"]))
+    return serialize([{**r, "cle": f"{r['type']}-{r['id']}", "montant_ht": float(r3(D(r["montant_ht"])))} for r in out])
+
+
 # ════════════════════════════════════════════════════════════════
 #  Detail (lines + VAT recap) — used by GET /api/factures/{id}
 # ════════════════════════════════════════════════════════════════

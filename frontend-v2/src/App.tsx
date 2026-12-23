@@ -26,6 +26,7 @@ const CommandeDetailPage = lazy(() => import('./features/commandes/CommandeDetai
 const BLListPage = lazy(() => import('./features/bl/BLListPage').then((m) => ({ default: m.BLListPage })))
 const BLFormPage = lazy(() => import('./features/bl/BLFormPage').then((m) => ({ default: m.BLFormPage })))
 const BLDetailPage = lazy(() => import('./features/bl/BLDetailPage').then((m) => ({ default: m.BLDetailPage })))
+const ToInvoicePage = lazy(() => import('./features/factures/ToInvoicePage').then((m) => ({ default: m.ToInvoicePage })))
 const FacturesListPage = lazy(() => import('./features/factures/FacturesListPage').then((m) => ({ default: m.FacturesListPage })))
 const FactureFormPage = lazy(() => import('./features/factures/FactureFormPage').then((m) => ({ default: m.FactureFormPage })))
 const FactureDetailPage = lazy(() => import('./features/factures/FactureDetailPage').then((m) => ({ default: m.FactureDetailPage })))
@@ -101,7 +102,7 @@ const CalendarPage = lazy(() => import('./features/pilotage/calendar/CalendarPag
 const WelcomePage = lazy(() => import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage })))
 const AccountsPage = lazy(() => import('./features/finance/accounts/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 
-const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/e-invoice', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/invoice-templates', '/admin/data-health', '/admin/jobs', '/finance/effects', '/admin/users', '/finance/treasury', '/finance/payroll', '/finance/parameters', '/people/employees', '/people/attendance', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts', '/studio'])
+const BUILT = new Set(['/', '/sales/quotes', '/sales/customers', '/sales/orders', '/sales/delivery', '/sales/invoices', '/sales/to-invoice', '/sales/pricing', '/sales/receivables', '/purchasing/suppliers', '/purchasing/orders', '/purchasing/receipts', '/stock/materials', '/production/work-orders', '/production/planning', '/production/maintenance', '/production/quality', '/production/non-conformities', '/production/machines', '/production/operators', '/stock/products', '/stock/variants', '/stock/inventory', '/stock/warehouses', '/stock/availability', '/purchasing/invoices', '/purchasing/payments', '/purchasing/requests', '/purchasing/rfq', '/purchasing/mrp', '/reports', '/approvals', '/monitor', '/finance/vat', '/finance/e-invoice', '/finance/accounting', '/finance/fixed-assets', '/finance/closing', '/my-space', '/admin/operation-types', '/admin/settings', '/admin/invoice-templates', '/admin/data-health', '/admin/jobs', '/finance/effects', '/admin/users', '/finance/treasury', '/finance/payroll', '/finance/parameters', '/people/employees', '/people/attendance', '/sales/credit-notes', '/sales/collections', '/sales/payment-plans', '/sales/withholdings', '/sales/write-offs', '/sales/refunds', '/activity', '/analytics', '/finance/expenses', '/calendar', '/finance/accounts', '/studio'])
 
 function AuthedShell() {
   const { session, signOut } = useAuth()
@@ -137,6 +138,7 @@ const buildRouter = () => createBrowserRouter(createRoutesFromElements(
             <Route path="/sales/delivery/:id/edit" element={<BLFormPage />} />
             <Route path="/sales/delivery/:id" element={<BLDetailPage />} />
             <Route path="/sales/invoices" element={<FacturesListPage />} />
+            <Route path="/sales/to-invoice" element={<ToInvoicePage />} />
             <Route path="/sales/invoices/new" element={<FactureFormPage />} />
             <Route path="/sales/invoices/:id" element={<FactureDetailPage />} />
             <Route path="/sales/pricing" element={<PricingPage />} />
