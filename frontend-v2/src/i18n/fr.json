@@ -5310,5 +5310,12 @@
   "bulk.mailOk": "Oui, envoyer",
   "bulk.mailDone": "{{n}} e-mail(s) en cours d’envoi.",
   "bulk.noEmail": "pas d’adresse e-mail sur la fiche du client {{name}}",
-  "bulk.mailRefused": "{{numero}} non envoyée par e-mail : {{error}}"
+  "bulk.mailRefused": "{{numero}} non envoyée par e-mail : {{error}}",
+  "att.view": "Affichage",
+  "att.view.day": "Par jour",
+  "att.view.month": "Par mois",
+  "att.month": "Mois",
+  "att.days": "Jours de présence",
+  "att.toFix": "Départs à corriger",
+  "att.monthHint": "Les heures d’un poste sans heure de départ ne sont pas comptées : cliquez sur la date pour la corriger."
 }

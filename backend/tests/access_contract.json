@@ -1671,6 +1671,11 @@
   "MANAGER",
   "SUPERVISOR"
  ],
+ "GET /api/shifts/attendance-month": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
  "GET /api/shifts/history": [
   "ADMIN",
   "CHEF_ATELIER",

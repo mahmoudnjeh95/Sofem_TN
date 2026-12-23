@@ -21,3 +21,16 @@ test('shows who is absent and lets a manager fix an end of shift', async () => {
   await u.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ time: '16:30' }))
 })
+
+test('the month view totals each person and opens the day to fix', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({
+    'GET /api/shifts/attendance': [],
+    'GET /api/shifts/attendance-month': [{ user_id: 1, prenom: 'Sami', nom: 'T', jours: 20, heures: 160.5, non_clotures: ['2026-11-04'] }],
+  })
+  renderWithProviders(<AttendancePage />)
+  await u.click(screen.getByRole('button', { name: 'Par mois' }))
+  expect(await screen.findByText('Sami T')).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: '04/11/2026' }))
+  await waitFor(() => expect(calls.at(-1)!.url).toContain('target_date=2026-11-04'))
+})

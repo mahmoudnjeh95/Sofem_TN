@@ -5310,5 +5310,12 @@
   "bulk.mailOk": "Yes, send",
   "bulk.mailDone": "{{n}} e-mail(s) being sent.",
   "bulk.noEmail": "no e-mail address on customer {{name}}",
-  "bulk.mailRefused": "{{numero}} not e-mailed: {{error}}"
+  "bulk.mailRefused": "{{numero}} not e-mailed: {{error}}",
+  "att.view": "View",
+  "att.view.day": "By day",
+  "att.view.month": "By month",
+  "att.month": "Month",
+  "att.days": "Days present",
+  "att.toFix": "End of shift to fix",
+  "att.monthHint": "Hours of a shift without an end time are not counted: click the date to fix it."
 }
