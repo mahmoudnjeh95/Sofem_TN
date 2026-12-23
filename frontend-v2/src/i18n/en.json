@@ -5298,5 +5298,17 @@
   "mch.move.to": "Give to another machine",
   "mch.move.ok": "Move ({{n}})",
   "mch.move.done": "{{n}} operation(s) moved to {{name}}.",
-  "mch.move.slots": "Planning: {{n}} slot(s) are still on the old machine and need moving."
+  "mch.move.slots": "Planning: {{n}} slot(s) are still on the old machine and need moving.",
+  "bulk.issue": "Issue ({{n}} draft(s))",
+  "bulk.issueAsk": "Issue {{n}} invoice(s) for a total of {{total}}? Each one gets its final number and can no longer be changed.",
+  "bulk.issueOk": "Yes, issue",
+  "bulk.issueToday": "Date all these invoices today (useful when a draft is older than the last issued invoice)",
+  "bulk.issueMail": "Also e-mail each invoice to its customer",
+  "bulk.issueDone": "{{n}} invoice(s) issued.",
+  "bulk.mail": "Send by e-mail ({{n}})",
+  "bulk.mailAsk": "Send {{n}} invoice(s), each to its customer’s e-mail address?",
+  "bulk.mailOk": "Yes, send",
+  "bulk.mailDone": "{{n}} e-mail(s) being sent.",
+  "bulk.noEmail": "no e-mail address on customer {{name}}",
+  "bulk.mailRefused": "{{numero}} not e-mailed: {{error}}"
 }

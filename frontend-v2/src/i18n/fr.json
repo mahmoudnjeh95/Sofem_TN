@@ -5298,5 +5298,17 @@
   "mch.move.to": "Donner à une autre machine",
   "mch.move.ok": "Déplacer ({{n}})",
   "mch.move.done": "{{n}} opération(s) déplacée(s) vers {{name}}.",
-  "mch.move.slots": "Planning : {{n}} créneau(x) restent sur l’ancienne machine, à déplacer."
+  "mch.move.slots": "Planning : {{n}} créneau(x) restent sur l’ancienne machine, à déplacer.",
+  "bulk.issue": "Émettre ({{n}} brouillon(s))",
+  "bulk.issueAsk": "Émettre {{n}} facture(s) pour un total de {{total}} ? Chacune reçoit son numéro définitif et ne peut plus être modifiée.",
+  "bulk.issueOk": "Oui, émettre",
+  "bulk.issueToday": "Dater toutes ces factures d’aujourd’hui (utile si un brouillon est plus ancien que la dernière facture émise)",
+  "bulk.issueMail": "Envoyer aussi chaque facture par e-mail à son client",
+  "bulk.issueDone": "{{n}} facture(s) émise(s).",
+  "bulk.mail": "Envoyer par e-mail ({{n}})",
+  "bulk.mailAsk": "Envoyer {{n}} facture(s), chacune à l’adresse e-mail de son client ?",
+  "bulk.mailOk": "Oui, envoyer",
+  "bulk.mailDone": "{{n}} e-mail(s) en cours d’envoi.",
+  "bulk.noEmail": "pas d’adresse e-mail sur la fiche du client {{name}}",
+  "bulk.mailRefused": "{{numero}} non envoyée par e-mail : {{error}}"
 }

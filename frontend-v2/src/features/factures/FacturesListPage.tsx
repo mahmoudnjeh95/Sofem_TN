@@ -15,6 +15,7 @@ import { Stat, StatGrid } from '../../components/Stat'
 import { FACTURE_STATUTS, useCancelDraftRow, useCreateAvoir, useFacturesPage, useFacturesStats, type AvoirPrep, type Facture } from './facturesApi'
 import { canBulkCredit, fullCreditBody, isCreditEligible } from './bulkCredit'
 import { runBulk, runBulkRows, useRowSelection } from '../devis/rowSelect'
+import { BulkIssue } from './BulkIssue'
 import { BulkPrintButton } from '../devis/BulkPrintButton'
 
 export function FacturesListPage() {
@@ -96,6 +97,8 @@ export function FacturesListPage() {
           <button type="button" disabled={drafts.length === 0 || cancelRow.isPending} onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><XCircle size={14} aria-hidden />{t('bulk.cancelDrafts', { n: drafts.length })}</button>
           <ConfirmDialog open={asking} title={t('bulk.cancelDrafts', { n: drafts.length })} message={t('bulk.cancelAsk', { n: drafts.length })} confirmLabel={t('bulk.cancelConfirm')} onCancel={() => setAsking(false)} onConfirm={() => void cancelDrafts()} />
           {canBulkCredit(role) && <button type="button" disabled={creditable.length === 0 || createAvoir.isPending} onClick={() => { setReason(''); setAskCredit(true) }} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><FileMinus2 size={14} aria-hidden />{t('bulk.creditNote', { n: creditable.length })}</button>}
+          {/* Kept while the work runs: its result clears the ticks. */}
+          <BulkIssue picked={picked} onDone={(n) => { sel.clear(); setNote(n) }} />
           <BulkPrintButton kind="facture" ids={sel.ids} onError={(m) => setNote({ kind: 'err', text: m })} />
           <button type="button" onClick={sel.clear} className="text-accent hover:underline">{t('bulk.clear')}</button>
         </div>
