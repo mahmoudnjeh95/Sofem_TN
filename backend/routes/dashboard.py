@@ -30,10 +30,23 @@ def dashboard(user=Depends(require_any_role), db=Depends(get_db)):
             SUM(CASE WHEN statut='COMPLETED'
                       AND EXTRACT(MONTH FROM created_at)=EXTRACT(MONTH FROM NOW())
                       AND EXTRACT(YEAR FROM created_at)=EXTRACT(YEAR FROM NOW()) THEN 1 ELSE 0 END) AS comp_m,
-            SUM(CASE WHEN date_echeance < CURRENT_DATE AND statut NOT IN ('COMPLETED','CANCELLED') THEN 1 ELSE 0 END) AS retard
+            SUM(CASE WHEN date_echeance < CURRENT_DATE AND statut NOT IN ('COMPLETED','CANCELLED') THEN 1 ELSE 0 END) AS retard,
+            SUM(CASE WHEN statut='DRAFT' THEN 1 ELSE 0 END) AS a_approuver
         FROM ordres_fabrication
         WHERE TRUE
     """ + scope, sp or None, fetch_one=True)
+
+    # What needs attention first, chosen over ALL the orders: the latest ones, then the urgent ones
+    scope_o, spo = chef_scope_sql(user)
+    a_surveiller = q(db, """
+        SELECT o.id, o.numero, o.statut, o.priorite, o.date_echeance, p.nom AS produit_nom, c.nom AS client_nom,
+               COALESCE(o.date_echeance < CURRENT_DATE, FALSE) AS retard, COALESCE(o.priorite = 'URGENT', FALSE) AS urgent
+        FROM ordres_fabrication o
+        LEFT JOIN produits p ON p.id = o.produit_id
+        LEFT JOIN clients c ON c.id = o.client_id
+        WHERE o.statut NOT IN ('COMPLETED','CANCELLED')
+          AND (o.date_echeance < CURRENT_DATE OR o.priorite = 'URGENT')
+    """ + scope_o + " ORDER BY retard DESC, o.date_echeance ASC NULLS LAST, o.id LIMIT 8", spo or None)
 
     al_stock = q(db, "SELECT COUNT(*) n FROM materiaux WHERE stock_actuel < stock_minimum", fetch_one=True)["n"]
 
@@ -58,6 +71,8 @@ def dashboard(user=Depends(require_any_role), db=Depends(get_db)):
         "taux_completion":  taux,
         "alertes_stock":    al_stock,
         "en_retard":        retard,
+        "a_approuver":      int(stats["a_approuver"] or 0),
+        "a_surveiller":     a_surveiller,
         "graphique":        graphique,
         # Aliases used by dashboard.js
         "total_ofs":              actifs,

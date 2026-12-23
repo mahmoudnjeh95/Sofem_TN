@@ -12,6 +12,7 @@ from typing import List
 from pydantic import BaseModel, Field
 
 from routes.of import workflow_rules as rules
+from routes.of.access import chef_scope_sql
 from safe import swallow
 
 logger = logging.getLogger("sofem-notifications")
@@ -41,6 +42,11 @@ NOTIF_AUDIENCE = {
 }
 
 
+# A counted alert ("3 demandes…") is recognised by the items it counts, not by their number: once read, three OTHER
+# requests are a new alert. ``ref`` is part of the key the app marks as read (useNotifRead.ts nKey).
+_REF = "LEFT(MD5(STRING_AGG(id::text, ',' ORDER BY id)), 12) AS ref"
+
+
 def notifications_for_role(items, role):
     if role in ("ADMIN", "MANAGER"):
         return list(items)
@@ -52,6 +58,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
     """Return the active alerts that concern the caller's role."""
     notifs = []
     settings = rules.load_settings(db)
+    scope, sp = chef_scope_sql(user)          # a workshop chief: his orders and those nobody leads, as in the list
     raw = settings.get("retard_alerte_jours")
     try:
         soon_days = 3 if raw in (None, "") else max(0, int(float(raw)))
@@ -120,8 +127,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
             WHERE o.date_echeance::date < CURRENT_DATE
               AND o.statut NOT IN ('COMPLETED','CANCELLED')
-            ORDER BY jours DESC LIMIT 6
-        """)
+        """ + scope + " ORDER BY jours DESC LIMIT 6", sp or None)
         for r in retards:
             notifs.append({
                 "type": "retard", "level": "danger", "icon": "retard",
@@ -141,8 +147,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
             WHERE o.date_echeance::date BETWEEN CURRENT_DATE AND CURRENT_DATE + %s::int
               AND o.statut NOT IN ('COMPLETED','CANCELLED')
-            ORDER BY jours ASC LIMIT 4
-        """, (soon_days,))
+        """ + scope + " ORDER BY jours ASC LIMIT 4", [soon_days, *sp])
         for s in soon:
             notifs.append({
                 "type": "soon", "level": "warning", "icon": "soon",
@@ -160,8 +165,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             SELECT o.id, o.numero, p.nom produit_nom, o.date_echeance
             FROM ordres_fabrication o JOIN produits p ON p.id=o.produit_id
             WHERE o.priorite='URGENT' AND o.statut NOT IN ('COMPLETED','CANCELLED')
-            ORDER BY o.date_echeance ASC LIMIT 3
-        """)
+        """ + scope + " ORDER BY o.date_echeance ASC LIMIT 3", sp or None)
         for u in urgents:
             notifs.append({
                 "type": "urgent", "level": "danger", "icon": "urgent",
@@ -175,10 +179,11 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
     # DAs en attente d'approbation (correct status: EN_ATTENTE)
     try:
-        das = q(db, "SELECT COUNT(*) n FROM demandes_achat WHERE statut='EN_ATTENTE'", fetch_one=True)
+        das = q(db, f"SELECT COUNT(*) n, {_REF} FROM demandes_achat WHERE statut='EN_ATTENTE'", fetch_one=True)
         if das and das['n'] > 0:
             notifs.append({
                 "type": "da", "level": "info", "icon": "da",
+                "ref": das["ref"],
                 "title": f"{das['n']} demande(s) d'achat a approuver",
                 "params": {"n": das['n']},
                 "detail": "En attente dans Achats > Demandes",
@@ -188,8 +193,8 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
     # BCs en retard de livraison
     try:
-        bc_late = q(db, """
-            SELECT COUNT(*) n FROM bons_commande
+        bc_late = q(db, f"""
+            SELECT COUNT(*) n, {_REF} FROM bons_commande
             WHERE date_livraison_prevue IS NOT NULL
               AND date_livraison_prevue < CURRENT_DATE
               AND statut NOT IN ('RECU','ANNULE','CANCELLED')
@@ -197,6 +202,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
         if bc_late and bc_late['n'] > 0:
             notifs.append({
                 "type": "bc", "level": "warning", "icon": "bc",
+                "ref": bc_late["ref"],
                 "title": f"{bc_late['n']} bon(s) de commande en retard",
                 "params": {"n": bc_late['n']},
                 "detail": "Livraison depassee — verifier Achats > BCs",
@@ -206,10 +212,11 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
     # BRs en attente de confirmation
     try:
-        brs = q(db, "SELECT COUNT(*) n FROM bons_reception WHERE statut='EN_ATTENTE'", fetch_one=True)
+        brs = q(db, f"SELECT COUNT(*) n, {_REF} FROM bons_reception WHERE statut='EN_ATTENTE'", fetch_one=True)
         if brs and brs['n'] > 0:
             notifs.append({
                 "type": "br", "level": "info", "icon": "br",
+                "ref": brs["ref"],
                 "title": f"{brs['n']} reception(s) a confirmer",
                 "params": {"n": brs['n']},
                 "detail": "En attente dans Achats > Receptions",
@@ -219,8 +226,8 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
     # Non-conformites ouvertes
     try:
-        ncs = q(db, """
-            SELECT COUNT(*) n,
+        ncs = q(db, f"""
+            SELECT COUNT(*) n, {_REF},
                    COUNT(*) FILTER (WHERE severite='CRITIQUE') nc
             FROM non_conformites WHERE COALESCE(resultat,'OUVERTE') = 'OUVERTE'
         """, fetch_one=True)
@@ -228,6 +235,7 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             level = "danger" if (ncs.get('nc') or 0) > 0 else "warning"
             notifs.append({
                 "type": "nc", "level": level, "icon": "nc",
+                "ref": ncs["ref"],
                 "title": f"{ncs['n']} non-conformite(s) ouverte(s)",
                 "params": {"n": ncs['n'], "critical": ncs.get('nc', 0)},
                 "detail": f"{ncs.get('nc',0)} critique(s) — Qualite > Non-Conformites",
@@ -237,14 +245,15 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
     # Maintenances planifiees cette semaine
     try:
-        maint = q(db, """
-            SELECT COUNT(*) n FROM ordres_maintenance
+        maint = q(db, f"""
+            SELECT COUNT(*) n, {_REF} FROM ordres_maintenance
             WHERE statut IN ('PLANIFIE','EN_COURS')
               AND date_planifiee <= CURRENT_DATE + INTERVAL '7 days'
         """, fetch_one=True)
         if maint and maint['n'] > 0:
             notifs.append({
                 "type": "maintenance", "level": "info", "icon": "maint",
+                "ref": maint["ref"],
                 "title": f"{maint['n']} maintenance(s) cette semaine",
                 "params": {"n": maint['n']},
                 "detail": "Planifiees dans Maintenance",
@@ -259,10 +268,12 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
         rows = q(db, """SELECT r.* FROM charges_recurrentes r WHERE r.actif AND NOT EXISTS
                         (SELECT 1 FROM charges c WHERE c.recurrente_id = r.id AND c.periode = %s AND c.statut <> 'ANNULEE')""",
                  (mois,)) or []
-        n = sum(1 for r in rows if est_due(r, mois))
+        dues = sorted(r["id"] for r in rows if est_due(r, mois))
+        n = len(dues)
         if n:
             notifs.append({
                 "type": "charges", "level": "warning", "icon": "charges",
+                "ref": ",".join(map(str, dues))[:100],
                 "title": f"{n} charge(s) recurrente(s) a generer pour {mois}",
                 "params": {"n": n, "mois": mois},
                 "detail": "Finance > Depenses > Charges recurrentes",
@@ -272,11 +283,12 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
 
     # Fixed-term contracts ending within 30 days (or already past with the person still active)
     try:
-        ct = q(db, """SELECT COUNT(*) n FROM employes
+        ct = q(db, f"""SELECT COUNT(*) n, {_REF} FROM employes
                       WHERE actif AND type_contrat = 'CDD' AND date_fin_contrat <= CURRENT_DATE + 30""", fetch_one=True)
         if ct and ct["n"]:
             notifs.append({
                 "type": "contrats", "level": "warning", "icon": "contrats",
+                "ref": ct["ref"],
                 "title": f"{ct['n']} contrat(s) a duree determinee arrivent a terme",
                 "params": {"n": ct["n"]},
                 "detail": "Personnel > Employes",

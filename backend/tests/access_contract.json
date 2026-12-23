@@ -1339,7 +1339,8 @@
  "GET /api/operation-types": [
   "ADMIN",
   "CHEF_ATELIER",
-  "MANAGER"
+  "MANAGER",
+  "SUPERVISOR"
  ],
  "GET /api/operation-types/all": [
   "ADMIN"

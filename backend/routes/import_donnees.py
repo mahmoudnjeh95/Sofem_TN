@@ -54,12 +54,16 @@ def _num(v):
     if isinstance(v, (int, float)):
         return float(v)
     s = re.sub(r"[\s\u00a0\u202f]", "", str(v)).replace("TND", "").replace("DT", "")
-    if s.count(",") == 1 and s.count(".") == 0:
-        s = s.replace(",", ".")           # 1234,5
-    elif s.count(",") >= 1 and s.count(".") == 1:
-        s = s.replace(",", "")            # 1,234.5
+    # The LAST sign is the decimal one when both are used (1.234,5 and 1,234.5); a sign used several times
+    # groups thousands (1.234.567). One sign alone is the decimal one (1234,5; prices have 3 decimals: 4,850).
+    seps = [c for c in s if c in ",."]
+    whole, dec = s, ""
+    if seps and (len(set(seps)) == 2 or len(seps) == 1):
+        whole, dec = s.rsplit(seps[-1], 1)
+    if re.search(r"[.,]", whole) and not re.fullmatch(r"[+-]?\d{1,3}(?:(?:\.\d{3})+|(?:,\d{3})+)", whole):
+        raise ValueError(f"« {v} » n'est pas un nombre")
     try:
-        return float(s)
+        return float(re.sub(r"[.,]", "", whole) + (f".{dec}" if seps and dec else ""))
     except ValueError:
         raise ValueError(f"« {v} » n'est pas un nombre")
 

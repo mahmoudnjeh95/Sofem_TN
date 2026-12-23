@@ -16,7 +16,7 @@ import logging
 import secrets
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import Depends, HTTPException, status, Request
@@ -140,10 +140,24 @@ def verify_pin(pin: str, hashed: str) -> tuple[bool, bool]:
 
 # ── JWT ───────────────────────────────────────────────────
 
+_UNKNOWN = object()
+
+
+def password_mark(changed_at) -> int:
+    """The password a session was opened with, as an exact number (microseconds of users.password_changed_at; 0 = never
+    changed). Sessions carry it and it is compared for equality, so no two clocks are ever compared."""
+    if changed_at is None:
+        return 0
+    if changed_at.tzinfo is None:
+        changed_at = changed_at.replace(tzinfo=timezone.utc)
+    return (changed_at - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(microseconds=1)
+
+
 def create_token(user_id: int, role: str, nom: str, prenom: str,
                  operateur_id: Optional[int] = None,
                  mfa_verified: bool = False,
-                 auth_method: str = "password") -> str:
+                 auth_method: str = "password",
+                 password_changed_at=_UNKNOWN) -> str:
     payload = {
         "sub":          str(user_id),
         "role":         role,
@@ -154,6 +168,8 @@ def create_token(user_id: int, role: str, nom: str, prenom: str,
         "auth_method":  auth_method,
         "exp":          datetime.utcnow() + timedelta(hours=TOKEN_EXPIRE_HOURS),
     }
+    if password_changed_at is not _UNKNOWN:
+        payload["pwd"] = password_mark(password_changed_at)
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -284,15 +300,15 @@ def _sync_epoch(now: float) -> None:
         _epoch["seen"] = seen
 
 
-def _load_account(uid: int):
-    """(actif, role, operateur_id) from the database, or None when the pool is unavailable
-    (unit tests, startup). Raises LookupError when the account no longer exists."""
+def _load_account(uid: int, fresh: bool = False):
+    """(actif, role, operateur_id, password mark) from the database, "missing" when the account no longer exists, or None
+    when the pool is unavailable (unit tests, startup). ``fresh``: do not answer from the cache."""
     import time as _t
     now = _t.monotonic()
     _sync_epoch(now)
     with _live_lock:
         hit = _live_cache.get(uid)
-        if hit and now - hit[0] < LIVE_CHECK_TTL:
+        if hit and not fresh and now - hit[0] < LIVE_CHECK_TTL:
             return hit[1]
     try:
         import database_postgres as _dbp
@@ -304,7 +320,7 @@ def _load_account(uid: int):
         return None
     try:
         cur = conn.cursor()
-        cur.execute("SELECT actif, role, operateur_id FROM users WHERE id=%s", (uid,))
+        cur.execute("SELECT actif, role, operateur_id, password_changed_at FROM users WHERE id=%s", (uid,))
         row = cur.fetchone()
         conn.rollback()
     except Exception as e:
@@ -319,11 +335,24 @@ def _load_account(uid: int):
     if row is None:
         state = "missing"
     else:
-        r = row if isinstance(row, (tuple, list)) else (row.get("actif"), row.get("role"), row.get("operateur_id"))
-        state = (r[0] is not False, r[1], r[2])
+        r = row if isinstance(row, (tuple, list)) else (row.get("actif"), row.get("role"), row.get("operateur_id"),
+                                                              row.get("password_changed_at"))
+        state = (r[0] is not False, r[1], r[2], password_mark(r[3]))
     with _live_lock:
         _live_cache[uid] = (now, state)
     return state
+
+
+# A session opened before the ``pwd`` mark existed only tells when it was issued (its expiry minus its lifetime): it is
+# refused when the password changed clearly later than that. The margin absorbs rounding and app / database clock drift.
+_UNMARKED_MARGIN_S = 60
+
+
+def _opened_with_an_older_password(decoded: dict, mark: int) -> bool:
+    if "pwd" in decoded:
+        return decoded["pwd"] != mark
+    issued = float(decoded.get("exp") or 0) - TOKEN_EXPIRE_HOURS * 3600
+    return mark > (issued + _UNMARKED_MARGIN_S) * 1_000_000
 
 
 def _apply_live_account(decoded: dict) -> dict:
@@ -335,6 +364,14 @@ def _apply_live_account(decoded: dict) -> dict:
         return decoded
     if state == "missing" or not state[0]:
         raise HTTPException(401, "Compte désactivé — contactez l'administrateur")
+    if len(state) > 3 and _opened_with_an_older_password(decoded, state[3]):
+        # The cache may be the one that is behind (password changed a moment ago): look before refusing.
+        latest = _load_account(uid, fresh=True)
+        if latest is not None and (latest == "missing" or _opened_with_an_older_password(decoded, latest[3])):
+            raise HTTPException(401, "Mot de passe modifié — reconnectez-vous")
+        if latest is not None and not latest[0]:
+            raise HTTPException(401, "Compte désactivé — contactez l'administrateur")
+        state = latest or state
     if state[1] and state[1] != decoded.get("role"):
         decoded["role"] = state[1]
     # The operator link decides which work orders and operator screens the account sees: the

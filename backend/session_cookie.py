@@ -55,6 +55,16 @@ def stage(request, token: str | None) -> None:
     request.scope.setdefault("state", {})["session_cookie"] = token
 
 
+def renew(request, token: str) -> dict:
+    """Replace the caller's own session (their password just changed). A cookie session gets the new cookies and an empty
+    dict; a client that holds its token itself gets it back to store: ``{"token": ...}``."""
+    current = _parse_cookies(request.headers.get("cookie", "").encode("latin-1")).get(SESSION_COOKIE) if request is not None else None
+    if current and request.headers.get("authorization") == f"Bearer {current}":
+        stage(request, token)
+        return {}
+    return {"token": token}
+
+
 def _parse_cookies(raw: bytes | None) -> dict[str, str]:
     if not raw:
         return {}

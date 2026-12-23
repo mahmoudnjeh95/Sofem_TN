@@ -10,7 +10,7 @@
 |---|---:|---:|---:|
 | Administrateur (`ADMIN`) | 584 | 287 | 297 |
 | Responsable (`MANAGER`) | 535 | 274 | 261 |
-| Superviseur (`SUPERVISOR`) | 124 | 71 | 53 |
+| Superviseur (`SUPERVISOR`) | 125 | 72 | 53 |
 | Chef d'atelier (`CHEF_ATELIER`) | 144 | 79 | 65 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 142 | 80 | 62 |
 | Chef qualité (`QUALITY_MANAGER`) | 73 | 52 | 21 |
@@ -97,6 +97,7 @@
 - **notifications** : `GET /api/notifications`, `POST /api/notifications/activity`, `GET /api/notifications/lues`, `POST /api/notifications/lues`
 - **of** : `GET /api/of`, `POST /api/of`, `GET /api/of/chefs`, `GET /api/of/late-count`, `DELETE /api/of/{of_id}`, `GET /api/of/{of_id}`, `PUT /api/of/{of_id}`, `GET /api/of/{of_id}/bom`, `POST /api/of/{of_id}/bom`, `PUT /api/of/{of_id}/bom`, `DELETE /api/of/{of_id}/bom/{mat_id}`, `PUT /api/of/{of_id}/cancel`, `POST /api/of/{of_id}/duplicate`, `GET /api/of/{of_id}/fiche`, `PUT /api/of/{of_id}/full`, `GET /api/of/{of_id}/operations`, `POST /api/of/{of_id}/operations`, `DELETE /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}`, `PUT /api/of/{of_id}/operations/{op_id}/operateurs`
 - **operateurs** : `GET /api/operateurs`, `GET /api/operateurs/{op_id}`
+- **operation-types** : `GET /api/operation-types`
 - **planning** : `GET /api/planning`, `GET /api/planning/gantt`
 - **produits** : `GET /api/produits`, `GET /api/produits/{pid}`, `GET /api/produits/{pid}/bom`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
@@ -653,7 +654,7 @@
 | `GET /api/operateurs/{op_id}` | ● | ● | ● | ● | · | ● | ● | · |
 | `PUT /api/operateurs/{op_id}` | ● | ● | · | ● | · | · | · | · |
 | `POST /api/operateurs/{op_id}/create-user` | ● | ● | · | · | · | · | · | · |
-| `GET /api/operation-types` | ● | ● | · | ● | · | · | · | · |
+| `GET /api/operation-types` | ● | ● | ● | ● | · | · | · | · |
 | `POST /api/operation-types` | ● | · | · | · | · | · | · | · |
 | `GET /api/operation-types/all` | ● | · | · | · | · | · | · | · |
 | `DELETE /api/operation-types/{oid}` | ● | · | · | · | · | · | · | · |

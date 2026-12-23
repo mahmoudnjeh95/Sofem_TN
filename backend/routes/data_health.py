@@ -5,7 +5,8 @@ GET /api/admin/data-health lists data-quality problems an administrator should l
   • duplicate customers / suppliers (same tax id, or same name once accents, case and
     punctuation are ignored);
   • customers / suppliers without a matricule fiscal (needed on e-invoices and the TEJ);
-  • incomplete records (issued invoices without a customer or without lines).
+  • incomplete records (issued invoices without a customer or without lines);
+  • operators who left but whose login is still open, and hourly operators without a rate.
 
 Nothing is changed. Each check is independent: a check that cannot run (older schema) is
 reported in `erreurs` and does not hide the others. Every list is capped (LIMIT) with the true
@@ -105,6 +106,22 @@ def data_health(db=Depends(get_db)):
         lambda: _count_rows(
             db, f"SELECT COUNT(*) AS n FROM factures WHERE {no_lines}",
             f"SELECT id, numero, client_nom, date_facture FROM factures WHERE {no_lines} ORDER BY date_facture DESC"),
+        {"total": 0, "lignes": []})
+    # Left = inactive, retired or suspended (someone on leave keeps their login on purpose)
+    gone = "NOT COALESCE(o.actif, TRUE) AND COALESCE(o.statut,'INACTIF') <> 'CONGE'"
+    open_logins = f"FROM users u JOIN operateurs o ON o.id = u.operateur_id WHERE u.actif AND {gone}"
+    report["operateurs_partis_compte_ouvert"] = _safe(
+        db, erreurs, "operateurs_partis_compte_ouvert",
+        lambda: _count_rows(
+            db, f"SELECT COUNT(*) AS n {open_logins}",
+            f"""SELECT u.id, u.username AS numero, TRIM(CONCAT(o.prenom, ' ', o.nom)) AS nom, u.role {open_logins} ORDER BY o.nom, u.id"""),
+        {"total": 0, "lignes": []})
+    no_rate = "COALESCE(actif, TRUE) AND COALESCE(type_taux,'HORAIRE') IN ('HORAIRE','BOTH') AND COALESCE(taux_horaire, 0) = 0"
+    report["operateurs_sans_taux"] = _safe(
+        db, erreurs, "operateurs_sans_taux",
+        lambda: _count_rows(
+            db, f"SELECT COUNT(*) AS n FROM operateurs WHERE {no_rate}",
+            f"SELECT id, TRIM(CONCAT(prenom, ' ', nom)) AS nom FROM operateurs WHERE {no_rate} ORDER BY nom, id"),
         {"total": 0, "lignes": []})
     report["resume"] = {
         "problemes": sum(v["total"] for k, v in report.items() if isinstance(v, dict) and "total" in v),
