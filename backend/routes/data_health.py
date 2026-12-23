@@ -5,7 +5,9 @@ GET /api/admin/data-health lists data-quality problems an administrator should l
   • duplicate customers / suppliers (same tax id, or same name once accents, case and
     punctuation are ignored);
   • customers / suppliers without a matricule fiscal (needed on e-invoices and the TEJ);
-  • incomplete records (issued invoices without a customer or without lines).
+  • incomplete records (issued invoices without a customer or without lines);
+  • issued invoices that never got their definitive number (still PROV-…);
+  • payments whose status disagrees with the cheque / bill recorded in Trésorerie.
 
 Nothing is changed. Each check is independent: a check that cannot run (older schema) is
 reported in `erreurs` and does not hide the others. Every list is capped (LIMIT) with the true
@@ -76,6 +78,21 @@ def _count_rows(db, count_sql, list_sql):
     return {"total": total, "lignes": rows}
 
 
+# A payment and its cheque / bill, when they say different things. Same correspondence as
+# tresorerie._sync_encaissement_status, except that a payment confirmed from the payments page
+# (RECU, or reconciled) may have a cheque not deposited yet: that is not an anomaly.
+PAIEMENTS_INCOHERENTS = """
+    FROM encaissements e
+    JOIN (SELECT encaissement_id, numero, statut FROM cheques WHERE encaissement_id IS NOT NULL
+          UNION ALL SELECT encaissement_id, numero, statut FROM lettres_change WHERE encaissement_id IS NOT NULL) x
+      ON x.encaissement_id = e.id
+    LEFT JOIN clients c ON c.id = e.client_id
+    WHERE NOT (CASE
+        WHEN x.statut IN ('REFUSE','ANNULE','ENCAISSE') THEN e.statut = x.statut
+        WHEN x.statut IN ('RECU','SOUMIS') THEN e.statut = 'RECU'
+        ELSE e.statut IN ('EN_ATTENTE','RECU') END)"""
+
+
 @router.get("/data-health", dependencies=[Depends(require_roles_decorator(["ADMIN"]))])
 def data_health(db=Depends(get_db)):
     erreurs: list = []
@@ -105,6 +122,19 @@ def data_health(db=Depends(get_db)):
         lambda: _count_rows(
             db, f"SELECT COUNT(*) AS n FROM factures WHERE {no_lines}",
             f"SELECT id, numero, client_nom, date_facture FROM factures WHERE {no_lines} ORDER BY date_facture DESC"),
+        {"total": 0, "lignes": []})
+    prov = f"{issued} AND numero LIKE 'PROV-%'"
+    report["factures_numero_provisoire"] = _safe(
+        db, erreurs, "factures_numero_provisoire",
+        lambda: _count_rows(
+            db, f"SELECT COUNT(*) AS n FROM factures WHERE {prov}",
+            f"SELECT id, numero, client_nom, date_facture, statut FROM factures WHERE {prov} ORDER BY date_facture DESC, id DESC"),
+        {"total": 0, "lignes": []})
+    report["paiements_statut_incoherent"] = _safe(
+        db, erreurs, "paiements_statut_incoherent",
+        lambda: _count_rows(db, f"SELECT COUNT(*) AS n {PAIEMENTS_INCOHERENTS}",
+                            "SELECT e.id, e.numero, c.nom AS client_nom, e.methode, e.montant, e.date_paiement, e.statut, "
+                            f"x.numero AS effet_numero, x.statut AS effet_statut {PAIEMENTS_INCOHERENTS} ORDER BY e.date_paiement DESC, e.id DESC"),
         {"total": 0, "lignes": []})
     report["resume"] = {
         "problemes": sum(v["total"] for k, v in report.items() if isinstance(v, dict) and "total" in v),

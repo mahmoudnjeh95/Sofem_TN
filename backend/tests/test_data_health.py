@@ -33,6 +33,7 @@ def test_route_survives_failing_checks(monkeypatch):
     r = dh.data_health(db=Db())
     assert r["resume"]["problemes"] == 0
     assert "clients_doublons" in r["erreurs"] and "factures_sans_lignes" in r["erreurs"]
+    assert "factures_numero_provisoire" in r["erreurs"] and "paiements_statut_incoherent" in r["erreurs"]
 
 
 def test_route_reports_counts(monkeypatch):
@@ -46,4 +47,12 @@ def test_route_reports_counts(monkeypatch):
     r = dh.data_health(db=object())
     assert r["clients_doublons"]["total"] == 2          # by MF and by name
     assert r["clients_sans_mf"]["total"] == 2 and r["factures_sans_client"]["lignes"]
+    assert r["factures_numero_provisoire"]["total"] == 2 and r["paiements_statut_incoherent"]["total"] == 2
     assert r["erreurs"] == []
+
+
+def test_every_check_only_reads(monkeypatch):
+    seen = []
+    monkeypatch.setattr(dh, "q", lambda db, sql, params=None, fetch_one=False: seen.append(sql) or ({"n": 1} if fetch_one else []))
+    dh.data_health(db=object())
+    assert len(seen) >= 10 and all(s.lstrip().upper().startswith("SELECT") for s in seen)
