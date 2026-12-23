@@ -991,7 +991,7 @@
   "pr.needQty": "Saisissez une quantité supérieure à 0.",
   "pr.approve": "Approuver",
   "pr.bulk.done": "{{n}} demande(s) approuvée(s).",
-  "pr.bulk.ask": "Approuver {{n}} demande(s) d’achat ? Chacune part chez le fournisseur déjà choisi.",
+  "pr.bulk.ask": "Approuver {{n}} demande(s) d’achat ? Un seul bon de commande est créé par fournisseur.",
   "pr.bulk.askPrices": "Demander les prix ({{n}})",
   "pr.bulk.approve": "Approuver la sélection ({{n}})",
   "pr.approveWith": "Approuver avec ce fournisseur",
@@ -5292,5 +5292,6 @@
   "pay.dep.planned": "Départ de {{name}} prévu le {{date}}.",
   "pay.dep.login": "Compte de connexion fermé : {{login}}.",
   "notif.departs.title": "{{n}} départ(s) à clôturer",
-  "notif.departs.detail": "Date de sortie passée, accès encore ouverts : Personnel > Employés"
+  "notif.departs.detail": "Date de sortie passée, accès encore ouverts : Personnel > Employés",
+  "pr.bulk.doneOrders": "{{n}} demande(s) approuvée(s). Commandes à envoyer : {{orders}}."
 }

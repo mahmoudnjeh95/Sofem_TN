@@ -991,7 +991,7 @@
   "pr.needQty": "Enter a quantity above 0.",
   "pr.approve": "Approve",
   "pr.bulk.done": "{{n}} request(s) approved.",
-  "pr.bulk.ask": "Approve {{n}} purchase request(s)? Each goes to the supplier already set on it.",
+  "pr.bulk.ask": "Approve {{n}} purchase request(s)? One purchase order is created per supplier.",
   "pr.bulk.askPrices": "Ask for prices ({{n}})",
   "pr.bulk.approve": "Approve selected ({{n}})",
   "pr.approveWith": "Approve with this supplier",
@@ -5292,5 +5292,6 @@
   "pay.dep.planned": "{{name}}’s departure planned on {{date}}.",
   "pay.dep.login": "Login closed: {{login}}.",
   "notif.departs.title": "{{n}} departure(s) to close",
-  "notif.departs.detail": "Exit date passed, access still open: People > Employees"
+  "notif.departs.detail": "Exit date passed, access still open: People > Employees",
+  "pr.bulk.doneOrders": "{{n}} request(s) approved. Orders to send: {{orders}}."
 }
