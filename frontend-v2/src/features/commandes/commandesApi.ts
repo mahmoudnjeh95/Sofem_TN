@@ -13,6 +13,8 @@ export type Commande = {
   date_commande: string; date_livraison_prevue?: string | null; montant_ht: number; montant_fodec: number; taux_tva: number
   montant_tva: number; timbre: number; montant_ttc: number; statut: string; statut_global: string; statut_production: string
   statut_facturation: string; statut_paiement: string; montant_facture?: number; montant_paye_total?: number; notes?: string | null
+  /** The customer's own purchase order number. */
+  reference_client?: string | null
 }
 export type CommandeDetail = Commande & {
   lignes: CommandeLigne[]
@@ -47,6 +49,10 @@ export function useCommandeStatut(id: number) {
     onError: reloadOnConflict(qc, ['commandes', id]),
   })
 }
+export function useCommandeReference(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (reference_client: string) => api(`/api/commandes-client/${id}/reference-client`, { method: 'PUT', body: { reference_client } }), onSuccess: () => inv(qc) })
+}
 export function useDeleteCommande(id: number) {
   const qc = useQueryClient()
   return useMutation({ mutationFn: () => api(`/api/commandes-client/${id}`, { method: 'DELETE' }), onSuccess: () => inv(qc) })
@@ -54,7 +60,7 @@ export function useDeleteCommande(id: number) {
 
 /** Body of POST /api/commandes-client: an order entered directly, without a quote. */
 export type CommandePayload = {
-  client_id: number | null; date_commande: string; date_livraison_prevue: string | null; notes: string
+  client_id: number | null; date_commande: string; date_livraison_prevue: string | null; notes: string; reference_client?: string
   lignes: { produit_id: number | null; designation: string; quantite: number; prix_unitaire_ht: number; nouveau_produit?: boolean }[]
 }
 /** What creating an order returns: the order, and the catalogue products made from its new articles. */

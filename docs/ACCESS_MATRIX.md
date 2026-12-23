@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-596 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+597 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 596 | 294 | 302 |
-| Responsable (`MANAGER`) | 547 | 281 | 266 |
+| Administrateur (`ADMIN`) | 597 | 294 | 303 |
+| Responsable (`MANAGER`) | 548 | 281 | 267 |
 | Superviseur (`SUPERVISOR`) | 129 | 76 | 53 |
 | Chef d'atelier (`CHEF_ATELIER`) | 150 | 83 | 67 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 143 | 80 | 63 |
 | Chef qualité (`QUALITY_MANAGER`) | 73 | 52 | 21 |
-| Finance (`FINANCE`) | 363 | 225 | 138 |
+| Finance (`FINANCE`) | 364 | 225 | 139 |
 | Opérateur (`OPERATOR`) | 36 | 19 | 17 |
 
 ### Responsable (`MANAGER`)
@@ -33,7 +33,7 @@
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `POST /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `DELETE /api/charges/recurrentes/{rid}`, `PUT /api/charges/recurrentes/{rid}`, `GET /api/charges/{cid}`, `POST /api/charges/{cid}/annuler`, `GET /api/charges/{cid}/certificat-retenue`, `POST /api/charges/{cid}/decision`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients`, `POST /api/clients`, `GET /api/clients/choix`, `GET /api/clients/next-code`, `DELETE /api/clients/{cid}`, `GET /api/clients/{cid}`, `PUT /api/clients/{cid}`, `GET /api/clients/{cid}/files`, `POST /api/clients/{cid}/files`, `DELETE /api/clients/{cid}/files/{fid}`, `GET /api/clients/{cid}/files/{fid}/download`, `GET /api/clients/{cid}/situation`, `GET /api/clients/{cid}/statement`
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `POST /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
-- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
+- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `PUT /api/commandes-client/{cmd_id}/reference-client`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **comptabilite** : `GET /api/comptabilite/balance`, `GET /api/comptabilite/balance.csv`, `GET /api/comptabilite/export.csv`, `GET /api/comptabilite/grand-livre`, `GET /api/comptabilite/journaux`, `GET /api/comptabilite/od`, `POST /api/comptabilite/od`, `POST /api/comptabilite/od/{eid}/annuler`, `GET /api/comptabilite/parametres`, `PUT /api/comptabilite/parametres`, `GET /api/comptabilite/plan`, `POST /api/comptabilite/plan`, `PUT /api/comptabilite/plan/{numero}`
 - **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/promesse`, `POST /api/creances/relance`, `POST /api/creances/relance/email`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
 - **csp-report** : `POST /api/csp-report`
@@ -199,7 +199,7 @@
 - **charges** : `GET /api/charges`, `POST /api/charges`, `GET /api/charges/categories`, `GET /api/charges/par-categorie`, `POST /api/charges/recurrentes/generer`, `GET /api/charges/recurrentes/liste`, `GET /api/charges/{cid}`, `GET /api/charges/{cid}/certificat-retenue`, `GET /api/charges/{cid}/justificatif`, `POST /api/charges/{cid}/payer`, `POST /api/charges/{cid}/soumettre`
 - **clients** : `GET /api/clients`, `POST /api/clients`, `GET /api/clients/choix`, `GET /api/clients/next-code`, `GET /api/clients/{cid}`, `PUT /api/clients/{cid}`, `GET /api/clients/{cid}/files`, `POST /api/clients/{cid}/files`, `GET /api/clients/{cid}/files/{fid}/download`, `GET /api/clients/{cid}/situation`, `GET /api/clients/{cid}/statement`
 - **cloture** : `GET /api/cloture`, `GET /api/cloture/{periode}`, `GET /api/cloture/{periode}/export.csv`
-- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
+- **commandes-client** : `GET /api/commandes-client`, `POST /api/commandes-client`, `POST /api/commandes-client/preview/pdf`, `DELETE /api/commandes-client/{cmd_id}`, `GET /api/commandes-client/{cmd_id}`, `POST /api/commandes-client/{cmd_id}/create-ofs`, `GET /api/commandes-client/{cmd_id}/pdf`, `POST /api/commandes-client/{cmd_id}/produits`, `GET /api/commandes-client/{cmd_id}/proforma/pdf`, `PUT /api/commandes-client/{cmd_id}/reference-client`, `POST /api/commandes-client/{cmd_id}/resync-amount`, `PUT /api/commandes-client/{cmd_id}/statut`
 - **comptabilite** : `GET /api/comptabilite/balance`, `GET /api/comptabilite/balance.csv`, `GET /api/comptabilite/export.csv`, `GET /api/comptabilite/grand-livre`, `GET /api/comptabilite/journaux`, `GET /api/comptabilite/od`, `GET /api/comptabilite/parametres`, `GET /api/comptabilite/plan`
 - **creances** : `GET /api/creances/client/{client_id}`, `POST /api/creances/promesse`, `POST /api/creances/relance`, `POST /api/creances/relance/email`, `GET /api/creances/relances/{client_id}`, `GET /api/creances/summary`
 - **csp-report** : `POST /api/csp-report`
@@ -445,6 +445,7 @@
 | `GET /api/commandes-client/{cmd_id}/pdf` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/commandes-client/{cmd_id}/produits` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/commandes-client/{cmd_id}/proforma/pdf` | ● | ● | · | · | · | · | ● | · |
+| `PUT /api/commandes-client/{cmd_id}/reference-client` | ● | ● | · | · | · | · | ● | · |
 | `POST /api/commandes-client/{cmd_id}/resync-amount` | ● | ● | · | · | · | · | ● | · |
 | `PUT /api/commandes-client/{cmd_id}/statut` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/comptabilite/balance` | ● | ● | · | · | · | · | ● | · |

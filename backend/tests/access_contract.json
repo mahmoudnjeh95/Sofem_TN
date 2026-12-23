@@ -2971,6 +2971,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "PUT /api/commandes-client/{cmd_id}/reference-client": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "PUT /api/commandes-client/{cmd_id}/statut": [
   "ADMIN",
   "FINANCE",

@@ -663,7 +663,7 @@ def bl_detail(db, bl_id: int):
     bl = q(db, """
         SELECT bl.*, bl.numero AS bl_numero, c.nom AS client_nom, c.matricule_fiscal AS client_mf,
                c.adresse AS client_adresse, c.ville AS client_ville, c.telephone AS client_tel,
-               c.email AS client_email, cc.numero AS commande_numero, f.numero AS facture_numero,
+               c.email AS client_email, cc.numero AS commande_numero, cc.reference_client, f.numero AS facture_numero,
                f.statut AS facture_statut, o.numero AS of_numero, p.nom AS produit_nom, p.code AS produit_code
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
@@ -895,6 +895,8 @@ def build_bl_stock_pdf(db, bl_id: int, avec_prix: bool = False) -> bytes:
     infos = [f"Date: {_fr_date(bl.get('date_livraison'))}"]
     if bl.get("commande_numero"):
         infos.append(f"Commande: {bl['commande_numero']}")
+    if bl.get("reference_client"):
+        infos.append(f"Votre commande: {bl['reference_client']}")
     if bl["statut"] == "DRAFT":
         infos.append("PROVISOIRE (non validé)")
     c.drawString(15 * mm, y_cur, "   ·   ".join(infos))

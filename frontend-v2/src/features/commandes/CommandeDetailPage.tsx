@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FileDown, FileText, Factory, Receipt, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
+import { inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
@@ -12,7 +13,7 @@ import { ApiError, getSession } from '../../lib/api'
 import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, fmtCode, fmtNum } from '../../lib/format'
 import { useBLFromCommande } from '../bl/blApi'
-import { useCommande, useCommandeStatut, useCreateCommandeProducts, useDeleteCommande, useLaunchProduction } from './commandesApi'
+import { useCommande, useCommandeReference, useCommandeStatut, useCreateCommandeProducts, useDeleteCommande, useLaunchProduction } from './commandesApi'
 import { NewProductsCreated } from '../devis/NewProductsCreated'
 import { vatRatesLabel, type ProduitCree } from '../devis/devisApi'
 import { AcomptesSection } from './AcomptesSection'
@@ -30,6 +31,25 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
       <h2 className="mb-3 text-base font-semibold">{label}</h2>
       {children}
     </section>
+  )
+}
+
+/** The customer's own order number: shown, and editable at any time because it often arrives after the order. */
+function CustomerRef({ id, value, onError }: { id: number; value: string; onError: (m: string) => void }) {
+  const { t } = useT()
+  const save = useCommandeReference(id)
+  const [text, setText] = useState<string | null>(null)
+  if (text === null) return (
+    <span>{t('orders.customerRef')} : {value && <span className="num me-2 text-fg">{value}</span>}
+      <button type="button" onClick={() => setText(value)} className="text-accent hover:underline" aria-label={t('orders.customerRefEdit')}>{t(value ? 'common.edit' : 'orders.customerRefAdd')}</button></span>
+  )
+  return (
+    <form className="flex items-center gap-2" onSubmit={async (e) => { e.preventDefault(); onError(''); try { await save.mutateAsync(text.trim()); setText(null) } catch (x) { onError((x as Error).message) } }}>
+      <label htmlFor="cc-ref">{t('orders.customerRef')}</label>
+      <span className="w-44"><input id="cc-ref" autoFocus maxLength={80} value={text} onChange={(e) => setText(e.target.value)} className={`${inputCls} py-1`} /></span>
+      <button type="submit" disabled={save.isPending} className="rounded-md border border-line px-3 py-1 font-medium text-fg hover:border-accent">{t('common.save')}</button>
+      <button type="button" onClick={() => setText(null)} className="px-1">{t('common.cancel')}</button>
+    </form>
   )
 }
 
@@ -112,6 +132,7 @@ function CommandeDetail() {
         {c.devis_id && <Link to={`/sales/quotes/${c.devis_id}`} className="text-accent hover:underline">{t('orders.fromQuote', { numero: c.devis_numero })}</Link>}
         <span>{t('orders.date')} : <span className="num text-fg">{fmtDate(c.date_commande)}</span></span>
         {c.date_livraison_prevue && <span>{t('orders.delivery')} : <span className="num text-fg">{fmtDate(c.date_livraison_prevue)}</span></span>}
+        <CustomerRef key={c.reference_client ?? ''} id={id} value={c.reference_client ?? ''} onError={setErr} />
       </div>
 
       <Flash text={msg} />

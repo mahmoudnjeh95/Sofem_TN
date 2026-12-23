@@ -243,7 +243,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   function buildOrderBody(): CommandePayload | null {
     if (h.client_id == null) { setError(t('orders.needClient')); document.getElementById('q-client')?.focus(); return null }
     if (!checkLines()) return null
-    return { client_id: h.client_id, date_commande: h.date_devis || isoToday(), date_livraison_prevue: h.date_validite || null, notes: h.notes, lignes: bodyLines() }
+    return { client_id: h.client_id, date_commande: h.date_devis || isoToday(), date_livraison_prevue: h.date_validite || null, notes: h.notes, ...(h.reference_client?.trim() ? { reference_client: h.reference_client.trim() } : {}), lignes: bodyLines() }
   }
 
   async function save() {
@@ -380,6 +380,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         </section>
 
         <section className="rounded-xl border border-line bg-surface p-5">
+          {isOrder && <Field label={t('orders.customerRef')} htmlFor="q-ref" className="mb-4 max-w-sm"><input id="q-ref" maxLength={80} value={h.reference_client ?? ''} onChange={(e) => setH('reference_client', e.target.value)} className={inputCls} /></Field>}
           <Field label={t('quotes.notes')} htmlFor="q-notes"><textarea id="q-notes" rows={3} value={h.notes} onChange={(e) => setH('notes', e.target.value)} className={inputCls} /></Field>
         </section>
 

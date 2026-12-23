@@ -5326,5 +5326,9 @@
   "usr.access.copied": "تم النسخ.",
   "usr.access.copyFail": "تعذر النسخ: حدد النص.",
   "notif.suspension.title": "{{name}}: شهادة توقيف العمل بالأداء صالحة إلى {{date}}",
-  "notif.suspension.detail": "اطلب الشهادة الجديدة: بعد هذا التاريخ ترفض فواتيره"
+  "notif.suspension.detail": "اطلب الشهادة الجديدة: بعد هذا التاريخ ترفض فواتيره",
+  "orders.customerRef": "رقم طلبية الحريف",
+  "orders.customerRefAdd": "إضافة",
+  "orders.customerRefEdit": "تعديل رقم طلبية الحريف",
+  "common.edit": "تعديل"
 }

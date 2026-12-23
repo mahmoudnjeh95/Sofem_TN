@@ -5326,5 +5326,9 @@
   "usr.access.copied": "Copié.",
   "usr.access.copyFail": "Copie impossible : sélectionnez le texte.",
   "notif.suspension.title": "{{name}} : attestation de suspension de TVA valable jusqu’au {{date}}",
-  "notif.suspension.detail": "Demandez la nouvelle attestation : après cette date, ses factures sont refusées"
+  "notif.suspension.detail": "Demandez la nouvelle attestation : après cette date, ses factures sont refusées",
+  "orders.customerRef": "N° de commande du client",
+  "orders.customerRefAdd": "Ajouter",
+  "orders.customerRefEdit": "Modifier le n° de commande du client",
+  "common.edit": "Modifier"
 }

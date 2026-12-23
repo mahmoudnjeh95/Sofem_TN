@@ -192,9 +192,9 @@ def list_factures(
         query += " AND f.client_id = %s"
         params.append(client_id)
     if search:
-        query += " AND (f.numero ILIKE %s OR COALESCE(c.nom, f.client_nom) ILIKE %s)"
-        term = escape_like(search)
-        params.extend([term, term])
+        from routes.factures_bl import REFERENCES_CLIENT_SQL   # customers quote their own order number
+        query += f" AND (f.numero ILIKE %s OR COALESCE(c.nom, f.client_nom) ILIKE %s OR ({REFERENCES_CLIENT_SQL}) ILIKE %s)"
+        params.extend([escape_like(search)] * 3)
     if date_start:
         query += " AND f.date_facture >= %s"
         params.append(date_start)

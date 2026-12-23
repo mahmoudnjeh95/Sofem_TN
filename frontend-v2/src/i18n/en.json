@@ -5326,5 +5326,9 @@
   "usr.access.copied": "Copied.",
   "usr.access.copyFail": "Could not copy: select the text instead.",
   "notif.suspension.title": "{{name}}: VAT suspension certificate valid until {{date}}",
-  "notif.suspension.detail": "Ask for the new certificate: after that date their invoices are refused"
+  "notif.suspension.detail": "Ask for the new certificate: after that date their invoices are refused",
+  "orders.customerRef": "Customer’s order number",
+  "orders.customerRefAdd": "Add",
+  "orders.customerRefEdit": "Edit the customer’s order number",
+  "common.edit": "Edit"
 }
