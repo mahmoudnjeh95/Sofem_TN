@@ -5281,5 +5281,16 @@
   "mat.scan.leftFind": "Chercher un article non compté",
   "mat.scan.leftAdd": "Ajouter",
   "mat.scan.leftMore": "… et {{n}} autre(s) : affinez la recherche.",
-  "mat.scan.allCounted": "Tous les articles sont comptés."
+  "mat.scan.allCounted": "Tous les articles sont comptés.",
+  "pay.dep.open": "Quitte l’entreprise",
+  "pay.dep.title": "Départ de {{name}}",
+  "pay.dep.ask": "La fiche employé, l’opérateur et son compte de connexion atelier sont fermés. La dernière fiche de paie sera calculée au prorata.",
+  "pay.dep.askLater": "La date est enregistrée ; la personne garde ses accès jusque-là. Une alerte vous rappellera de clôturer son départ.",
+  "pay.dep.lastDay": "Dernier jour de travail",
+  "pay.dep.confirm": "Enregistrer le départ",
+  "pay.dep.done": "Départ de {{name}} enregistré au {{date}}.",
+  "pay.dep.planned": "Départ de {{name}} prévu le {{date}}.",
+  "pay.dep.login": "Compte de connexion fermé : {{login}}.",
+  "notif.departs.title": "{{n}} départ(s) à clôturer",
+  "notif.departs.detail": "Date de sortie passée, accès encore ouverts : Personnel > Employés"
 }

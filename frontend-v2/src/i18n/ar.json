@@ -5281,5 +5281,16 @@
   "mat.scan.leftFind": "ابحث عن مادة غير مجرودة",
   "mat.scan.leftAdd": "إضافة",
   "mat.scan.leftMore": "… و{{n}} أخرى: حدد البحث.",
-  "mat.scan.allCounted": "تم جرد كل المواد."
+  "mat.scan.allCounted": "تم جرد كل المواد.",
+  "pay.dep.open": "يغادر المؤسسة",
+  "pay.dep.title": "مغادرة {{name}}",
+  "pay.dep.ask": "يتم غلق ملف الموظف والعامل وحساب دخوله إلى الورشة. تُحسب آخر بطاقة خلاص بالتناسب.",
+  "pay.dep.askLater": "يُسجل التاريخ وتبقى الصلاحيات إلى ذلك الحين. سيذكرك تنبيه بغلق المغادرة.",
+  "pay.dep.lastDay": "آخر يوم عمل",
+  "pay.dep.confirm": "تسجيل المغادرة",
+  "pay.dep.done": "سُجلت مغادرة {{name}} بتاريخ {{date}}.",
+  "pay.dep.planned": "مغادرة {{name}} مبرمجة ليوم {{date}}.",
+  "pay.dep.login": "أُغلق حساب الدخول: {{login}}.",
+  "notif.departs.title": "{{n}} مغادرة للغلق",
+  "notif.departs.detail": "انقضى تاريخ المغادرة والصلاحيات لا تزال مفتوحة: الموظفون"
 }

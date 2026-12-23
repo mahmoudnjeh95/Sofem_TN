@@ -16,7 +16,7 @@ export function notifLink(n: Notif): string {
     case 'maintenance': return '/production/maintenance'
     case 'atelier': return '/monitor'
     case 'charges': return '/finance/expenses?recurring=1'
-    case 'contrats': return '/people/employees'
+    case 'contrats': case 'departs': return '/people/employees'
     default: return '/'
   }
 }

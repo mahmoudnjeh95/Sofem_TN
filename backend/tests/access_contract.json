@@ -2585,6 +2585,10 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/paie/employes/{eid}/depart": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/paie/salaires/payer": [
   "ADMIN",
   "FINANCE",

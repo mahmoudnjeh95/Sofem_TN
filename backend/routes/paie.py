@@ -505,6 +505,51 @@ def update_employe(eid: int, data: EmployeIn, request: Request, user=Depends(get
     return {"ok": True, "matricule": new["matricule"], "warnings": warnings}
 
 
+class Depart(BaseModel):
+    date_sortie: date
+    motif_sortie: str
+
+
+@router.post("/employes/{eid}/depart", dependencies=[Depends(require_roles_decorator(CHIEF))])
+def depart_employe(eid: int, data: Depart, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """The person leaves: exit date and reason, employee record and operator closed, shop-floor login closed. The last
+    payslip stays due (pro rata). A date to come is only recorded: the person still works until then."""
+    from routes.operateurs import _close_logins
+    if data.motif_sortie not in MOTIFS_SORTIE:
+        raise HTTPException(400, "Motif de sortie inconnu")
+    parti = data.date_sortie <= date.today()
+    a_faire = []
+    with tx(db) as cur:
+        cur.execute("SELECT * FROM employes WHERE id=%s FOR UPDATE", (eid,))
+        e = cur.fetchone()
+        if not e:
+            raise HTTPException(404, "Employé introuvable")
+        if e.get("date_embauche") and data.date_sortie < e["date_embauche"]:
+            raise HTTPException(400, "La date de sortie est avant la date d'embauche")
+        qui = f"{e['nom']} {e.get('prenom') or ''}".strip()
+        op = e.get("operateur_id")
+        cur.execute("UPDATE employes SET date_sortie=%s, motif_sortie=%s, actif=(actif AND NOT %s) WHERE id=%s",
+                    (data.date_sortie, data.motif_sortie, parti, eid))
+        logins = {"comptes_fermes": [], "comptes_ouverts": []}
+        if op and parti:
+            cur.execute("UPDATE operateurs SET statut=%s, actif=FALSE WHERE id=%s",
+                        ("RETRAITE" if data.motif_sortie == "RETRAITE" else "INACTIF", op))
+            logins = _close_logins(db, op, qui, user, request)
+            cur.execute("""SELECT count(DISTINCT o.id) AS n FROM of_operations o JOIN op_operateurs oo ON oo.of_operation_id = o.id
+                           JOIN ordres_fabrication f ON f.id = o.of_id WHERE oo.operateur_id=%s
+                           AND o.statut IN ('PENDING','IN_PROGRESS') AND f.statut NOT IN ('COMPLETED','CANCELLED')""", (op,))
+            if (n := cur.fetchone()["n"]):
+                a_faire.append(f"{n} opération(s) non terminée(s) lui sont encore confiées")
+        cur.execute("""SELECT COALESCE(SUM(montant - montant_deduit), 0) AS m FROM avances_salaire
+                       WHERE employe_id=%s AND statut='VALIDE'""", (eid,))
+        if (m := D(cur.fetchone()["m"])) > 0:
+            a_faire.append(f"Avances à récupérer sur la dernière fiche : {m:.3f} TND")
+    if logins["comptes_ouverts"]:
+        a_faire.append(f"Compte {', '.join(logins['comptes_ouverts'])} encore ouvert (page Utilisateurs)")
+    _audit(db, user, request, "EMPLOYE_DEPART", eid, e["matricule"], f"{qui} : sortie le {data.date_sortie:%d/%m/%Y} ({data.motif_sortie})")
+    return {"ok": True, "cloture": parti, "comptes_fermes": logins["comptes_fermes"], "a_faire": a_faire}
+
+
 @router.post("/employes/depuis-operateurs", dependencies=[Depends(require_roles_decorator(CHIEF))])
 def import_operateurs(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """Create an employee for each active operator not linked yet (salary to fill in)."""
@@ -693,6 +738,12 @@ class Preparer(BaseModel):
     date_paiement_prevue: Optional[date] = None
 
 
+# Who is owed a payslip for the month: present during it, and either still active or gone within that very month
+# (the last payslip is still due once the record is closed).
+_A_PAYER = """((e.actif AND COALESCE(e.date_sortie, %(first)s) >= %(first)s) OR e.date_sortie BETWEEN %(first)s AND %(last)s)
+              AND COALESCE(e.date_embauche, %(last)s) <= %(last)s"""
+
+
 @router.post("/salaires/preparer", dependencies=[Depends(require_roles_decorator(ROLES))])
 def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """One draft slip per active employee without one this month; outstanding advances deducted."""
@@ -703,18 +754,21 @@ def preparer_mois(data: Preparer, request: Request, user=Depends(get_current_use
     n = 0
     alertes = []
     with tx(db) as cur:
-        # nobody hired after the month; an employee hired during the month is paid pro rata
-        cur.execute("""SELECT e.* FROM employes e WHERE e.actif AND COALESCE(e.date_embauche, %s) <= %s AND NOT EXISTS
-                       (SELECT 1 FROM salaires s WHERE s.employe_id = e.id AND s.periode = %s AND s.statut <> 'ANNULE')
-                       ORDER BY e.nom""", (first, last, data.periode))
+        # nobody hired after the month or gone before it; an employee who came or left during the month is paid pro rata
+        cur.execute(f"""SELECT e.* FROM employes e WHERE {_A_PAYER} AND NOT EXISTS
+                       (SELECT 1 FROM salaires s WHERE s.employe_id = e.id AND s.periode = %(periode)s AND s.statut <> 'ANNULE')
+                       ORDER BY e.nom""", {"first": first, "last": last, "periode": data.periode})
         for e in cur.fetchall():
             base = D(e["salaire_base"])
             note = None
-            if e.get("date_embauche") and e["date_embauche"] > first:
-                days = (last - e["date_embauche"]).days + 1
+            came = e["date_embauche"] if e.get("date_embauche") and e["date_embauche"] > first else None
+            left = e["date_sortie"] if e.get("date_sortie") and e["date_sortie"] < last else None
+            if came or left:
+                days = max(((left or last) - (came or first)).days + 1, 0)
                 total = (last - first).days + 1
                 base = r3(base * days / total)
-                note = f"Embauche le {e['date_embauche']:%d/%m/%Y} : salaire de base au prorata ({days}/{total} jours)"
+                why = " ; ".join(x for x in (came and f"Embauche le {came:%d/%m/%Y}", left and f"Sortie le {left:%d/%m/%Y}") if x)
+                note = f"{why} : salaire de base au prorata ({days}/{total} jours)"
             cur.execute("""SELECT COALESCE(SUM(montant - montant_deduit),0) AS m FROM avances_salaire WHERE employe_id=%s
                            AND statut='VALIDE' AND date_avance <= %s""", (e["id"], last))
             avances = D(cur.fetchone()["m"])
@@ -845,7 +899,7 @@ def presence_mois(periode: str, db=Depends(get_db)):
 @router.get("/salaires", dependencies=[Depends(require_roles_decorator(ROLES))])
 def list_salaires(periode: str, db=Depends(get_db)):
     from payroll import engine
-    _first, last = _periode(periode)
+    first, last = _periode(periode)
     ctx = _ctx(db)
     rows = serialize(_rows(q(db, """SELECT s.*, e.matricule, e.nom || ' ' || COALESCE(e.prenom,'') AS employe_nom, e.poste,
                                            e.rib, t.nom AS compte_nom, e.chef_famille, e.nb_enfants,
@@ -869,10 +923,10 @@ def list_salaires(periode: str, db=Depends(get_db)):
     tot = {k: float(r3(sum(D(r.get(k)) for r in act))) for k in keys}
     tot["cout_total"] = float(r3(D(tot["brut"]) + D(tot["cnss_patronal"]) + D(tot["accident_travail"]) + D(tot["tfp"])
                                  + D(tot["foprolos"])))
-    missing = _rows(q(db, """SELECT id, nom || ' ' || COALESCE(prenom,'') AS nom FROM employes e WHERE actif
-                            AND COALESCE(e.date_embauche, %s) <= %s AND NOT EXISTS
-                            (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%s AND s.statut <> 'ANNULE')""",
-                      (last, last, periode)))
+    missing = _rows(q(db, """SELECT id, nom || ' ' || COALESCE(prenom,'') AS nom FROM employes e WHERE """ + _A_PAYER + """
+                            AND NOT EXISTS
+                            (SELECT 1 FROM salaires s WHERE s.employe_id=e.id AND s.periode=%(periode)s AND s.statut <> 'ANNULE')""",
+                      {"first": first, "last": last, "periode": periode}))
     return {"periode": periode, "salaires": rows, "totaux": tot, "employes_sans_fiche": serialize(missing),
             "taux": _taux_public(ctx, periode)}
 

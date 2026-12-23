@@ -5281,5 +5281,16 @@
   "mat.scan.leftFind": "Find an item not counted",
   "mat.scan.leftAdd": "Add",
   "mat.scan.leftMore": "… and {{n}} more: refine the search.",
-  "mat.scan.allCounted": "Every item is counted."
+  "mat.scan.allCounted": "Every item is counted.",
+  "pay.dep.open": "Leaves the company",
+  "pay.dep.title": "{{name}} leaves",
+  "pay.dep.ask": "The employee record, the operator and their workshop login are closed. The last payslip will be pro rata.",
+  "pay.dep.askLater": "The date is recorded; the person keeps access until then. An alert will remind you to close the departure.",
+  "pay.dep.lastDay": "Last working day",
+  "pay.dep.confirm": "Record the departure",
+  "pay.dep.done": "{{name}}’s departure recorded on {{date}}.",
+  "pay.dep.planned": "{{name}}’s departure planned on {{date}}.",
+  "pay.dep.login": "Login closed: {{login}}.",
+  "notif.departs.title": "{{n}} departure(s) to close",
+  "notif.departs.detail": "Exit date passed, access still open: People > Employees"
 }

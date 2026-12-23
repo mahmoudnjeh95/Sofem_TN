@@ -39,6 +39,7 @@ NOTIF_AUDIENCE = {
     "atelier":     {"SUPERVISOR", "CHEF_ATELIER"},   # messages sent from the operator screen
     "charges":     {"FINANCE"},                      # recurring charges not yet generated this month
     "approbation": {"SUPERVISOR", "FINANCE"},        # requests above someone's ceiling
+    "departs":     set(),                            # exit date passed, record still open (management closes it)
     "contrats":    {"FINANCE"},                      # fixed-term contracts ending within 30 days
 }
 
@@ -281,6 +282,16 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             })
     except Exception as e:
         logger.error(f"charges notifs: {e}")
+
+    # Exit date reached and the record still open: the login still works
+    try:
+        dp = q(db, f"SELECT COUNT(*) n, {_REF} FROM employes WHERE actif AND date_sortie < CURRENT_DATE", fetch_one=True)
+        if dp and dp["n"]:
+            notifs.append({"type": "departs", "level": "warning", "icon": "contrats", "ref": dp["ref"],
+                           "title": f"{dp['n']} départ(s) à clôturer", "params": {"n": dp["n"]},
+                           "detail": "Personnel > Employes"})
+    except Exception as e:
+        logger.error(f"departs notifs: {e}")
 
     # Fixed-term contracts ending within 30 days (or already past with the person still active)
     try:
