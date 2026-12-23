@@ -450,7 +450,7 @@ class BLCreate(BaseModel):
     notes: Optional[str] = None
 
 class BLUpdate(BaseModel):
-    statut: Optional[str] = None
+    # no status here: delivering and cancelling have their own endpoints and checks
     date_livraison: Optional[date] = None
     notes: Optional[str] = None
 

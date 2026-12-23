@@ -184,13 +184,17 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
     if kind and kind.get("type_bl") == "STOCK":
         raise HTTPException(400, "BL de stock: utilisez « Valider la livraison » (sortie de stock par lot)")
     bl = q(db, """
-        SELECT bl.id, bl.of_id, bl.numero,
+        SELECT bl.id, bl.of_id, bl.numero, bl.statut,
                COALESCE(bl.quantite, o.quantite, 0) AS target
         FROM bons_livraison bl LEFT JOIN ordres_fabrication o ON o.id = bl.of_id
-        WHERE bl.id=%s
+        WHERE bl.id=%s FOR UPDATE OF bl
     """, (bl_id,), fetch_one=True)
     if not bl:
         raise HTTPException(404, "BL introuvable")
+    if bl.get("statut") in ("ANNULE", "CANCELLED"):
+        raise HTTPException(409, f"BL {bl['numero']} annulé : il ne peut plus être livré")
+    if bl.get("statut") in ("LIVRE", "LIVRE_PARTIEL"):
+        raise HTTPException(409, f"BL {bl['numero']} déjà livré : le reste d'une livraison partielle est sur son propre BL")
 
     target = float(bl.get("target") or 0)
     eps = 0.001
@@ -200,8 +204,8 @@ def livrer_bl(bl_id: int, data: BLLivrer, db=Depends(get_db), request: Request =
         statut = 'LIVRE'
     else:
         ql = float(data.quantite_livree)
-        if ql < 0:
-            ql = 0
+        if ql <= 0:
+            raise HTTPException(400, "Quantité livrée requise (supérieure à 0)")
         if target > 0:
             ql = min(ql, target)
         # Complete only when the BL's full quantity has been delivered

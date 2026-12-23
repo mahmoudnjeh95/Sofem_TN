@@ -42,8 +42,7 @@
   "table": "bons_livraison",
   "writes": [
    "date_livraison",
-   "notes",
-   "statut"
+   "notes"
   ]
  },
  "routes/clients.py:update_client": {
