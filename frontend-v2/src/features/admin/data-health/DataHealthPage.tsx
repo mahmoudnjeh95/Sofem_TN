@@ -6,6 +6,7 @@ import { api } from '../../../lib/api'
 import { Link } from 'react-router-dom'
 
 type Row = { id: number; nom?: string | null; numero?: string | null; client_nom?: string | null; date_facture?: string | null }
+type PayRow = Row & { statut: string; effet_numero?: string | null; effet_statut?: string | null }
 type Block = { total: number; lignes: Row[] }
 type DupGroup = { motif: 'MATRICULE' | 'NOM'; cle: string; ids: number[]; noms: (string | null)[] }
 type Dups = { total: number; groupes: DupGroup[] }
@@ -13,6 +14,7 @@ export type DataHealth = {
   clients_doublons: Dups; fournisseurs_doublons: Dups
   clients_sans_mf: Block; fournisseurs_sans_mf: Block
   factures_sans_client: Block; factures_sans_lignes: Block
+  factures_numero_provisoire?: Block; paiements_statut_incoherent?: { total: number; lignes: PayRow[] }
   resume: { problemes: number; erreurs: string[] }
 }
 
@@ -23,12 +25,13 @@ export function DataHealthPage() {
   const d = q.data
   if (q.error) return <QueryError error={q.error} onRetry={() => q.refetch()} />
 
+  const status = (kind: string, v?: string | null) => (v ? t(`status.${kind}.${v}`, { defaultValue: v }) : '—')
   const link = (to: string | undefined, children: React.ReactNode) => (to ? <Link to={to} className="text-accent hover:underline">{children}</Link> : children)
-  const block = (title: string, b: Block | undefined, to?: (id: number) => string) => (
+  const block = (title: string, b: Block | undefined, to?: (id: number) => string, detail?: (r: Row) => string) => (
     <Section title={title} total={b?.total ?? 0} loading={q.isLoading}>
       <ul className="space-y-1 text-sm">
         {(b?.lignes ?? []).map((r) => (
-          <li key={r.id} className="flex flex-wrap gap-x-3"><span className="num font-medium">{link(to?.(r.id), r.numero ?? `#${r.id}`)}</span><span>{r.nom ?? r.client_nom ?? ''}</span><span className="text-muted">{r.date_facture ?? ''}</span></li>
+          <li key={r.id} className="flex flex-wrap gap-x-3"><span className="num font-medium">{link(to?.(r.id), r.numero ?? `#${r.id}`)}</span><span>{r.nom ?? r.client_nom ?? ''}</span><span className="text-muted">{detail ? detail(r) : r.date_facture ?? ''}</span></li>
         ))}
       </ul>
       {(b?.total ?? 0) > (b?.lignes.length ?? 0) && <p className="mt-2 text-xs text-muted">{t('dh.truncated', { defaultValue: 'Liste tronquée : {{n}} au total.', n: b?.total })}</p>}
@@ -62,6 +65,11 @@ export function DataHealthPage() {
       {block(t('dh.supplierNoMf', { defaultValue: 'Fournisseurs sans matricule fiscal' }), d?.fournisseurs_sans_mf, () => '/purchasing/suppliers')}
       {block(t('dh.invNoClient', { defaultValue: 'Factures émises sans client' }), d?.factures_sans_client, (id) => `/sales/invoices/${id}`)}
       {block(t('dh.invNoLines', { defaultValue: 'Factures émises sans lignes' }), d?.factures_sans_lignes, (id) => `/sales/invoices/${id}`)}
+      {block(t('dh.invTempNumber', { defaultValue: 'Factures émises sans numéro définitif' }), d?.factures_numero_provisoire, (id) => `/sales/invoices/${id}`)}
+      {block(t('dh.payMismatch', { defaultValue: 'Règlements en désaccord avec leur chèque ou traite' }), d?.paiements_statut_incoherent, () => '/sales/payments', (r) => {
+        const p = r as PayRow
+        return t('dh.payMismatchRow', { defaultValue: 'Règlement : {{pay}} · {{num}} : {{state}}', pay: status('venc', p.statut), num: p.effet_numero ?? '—', state: status('trs', p.effet_statut) })
+      })}
     </div>
   )
 }
