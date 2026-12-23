@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -118,17 +119,12 @@ export function SuppliersPage() {
             {err && <p role="alert" className="mt-4 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
             {current && (
               <section className="mt-8 border-t border-line pt-4">
-                {!asking ? <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('suppliers.delete')}</button> : (
-                  <div className="space-y-3">
-                    <p>{t('suppliers.deleteAsk')}</p>
-                    {forceable && <p className="text-sm text-muted">{t('suppliers.forceHint')}</p>}
-                    <div className="flex gap-2">
-                      <button type="button" className="rounded-md border border-line px-3 py-2 hover:bg-surface-3" onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-                      {!forceable && <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => remove(false)}>{t('suppliers.confirmDelete')}</button>}
-                      {forceable && <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => remove(true)}>{t('suppliers.forceDelete')}</button>}
-                    </div>
-                  </div>
-                )}
+                <button type="button" onClick={() => { setErr(''); setAsking(true) }} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('suppliers.delete')}</button>
+                <ConfirmDialog open={asking} title={t('suppliers.delete')} message={t('suppliers.deleteAsk')} confirmLabel={forceable ? t('suppliers.forceDelete') : t('suppliers.confirmDelete')} confirmDisabled={del.isPending}
+                  onCancel={() => setAsking(false)} onConfirm={() => void remove(forceable)}>
+                  {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+                  {forceable && <p className="mt-2 text-sm text-muted">{t('suppliers.forceHint')}</p>}
+                </ConfirmDialog>
               </section>
             )}
           </>

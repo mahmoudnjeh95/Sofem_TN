@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -96,16 +97,10 @@ export function BLDetailPage() {
         {b.marge != null && <span>{t('delivery.margin')} : <span className="num text-fg">{fmt(b.marge)}</span></span>}
       </div>
 
-      {confirming && stock && b.statut === 'DRAFT' && (
-        <section role="dialog" aria-label={t('delivery.validate')} className="mb-4 space-y-3 rounded-xl border border-accent bg-surface p-5">
-          <p className="font-medium">{t('delivery.validateAsk', { numero: b.numero })}</p>
-          <p className="text-sm text-muted">{t('delivery.validateWarn')}</p>
-          <div className="flex gap-3">
-            <button type="button" className={primary} disabled={valider.isPending} onClick={async () => { await deliver(false); setConfirming(false) }}>{t('delivery.validateConfirm')}</button>
-            <button type="button" className={btn} onClick={() => setConfirming(false)}>{t('common.cancel')}</button>
-          </div>
-        </section>
-      )}
+      <ConfirmDialog open={confirming && !!stock && b.statut === 'DRAFT'} tone="primary" title={t('delivery.validate')} message={t('delivery.validateAsk', { numero: b.numero })} confirmLabel={t('delivery.validateConfirm')}
+        confirmDisabled={valider.isPending} onCancel={() => setConfirming(false)} onConfirm={async () => { await deliver(false); setConfirming(false) }}>
+        <p className="text-sm text-muted">{t('delivery.validateWarn')}</p>
+      </ConfirmDialog>
       <Flash text={msg} />
       {err && (
         <div role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">
@@ -145,18 +140,12 @@ export function BLDetailPage() {
 
       {canCancel && (
         <section className="mt-8 border-t border-line pt-4">
-          {!asking ? (
-            <button type="button" onClick={() => setAsking(true)} className={btn}>{t('delivery.cancel')}</button>
-          ) : (
-            <div className="space-y-3">
-              <label htmlFor="bl-reason" className="block text-sm font-medium text-muted">{t('delivery.cancelReason')}</label>
-              <input id="bl-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus:border-accent" />
-              <div className="flex gap-2">
-                <button type="button" onClick={cancel} className="rounded-md bg-danger px-3 py-2 font-semibold text-bg">{t('delivery.confirmCancel')}</button>
-                <button type="button" onClick={() => setAsking(false)} className={btn}>{t('common.cancel')}</button>
-              </div>
-            </div>
-          )}
+          <button type="button" onClick={() => { setErr(''); setAsking(true) }} className={btn}>{t('delivery.cancel')}</button>
+          <ConfirmDialog open={asking} title={t('delivery.cancel')} message={t('delivery.cancelAsk')} confirmLabel={t('delivery.confirmCancel')} onCancel={() => setAsking(false)} onConfirm={() => void cancel()}>
+        <label htmlFor="bl-reason" className="mb-1 block text-sm font-medium">{t('delivery.cancelReason')}</label>
+        <input id="bl-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus:border-accent" />
+        {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+          </ConfirmDialog>
         </section>
       )}
     </div>

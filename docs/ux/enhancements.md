@@ -6,13 +6,12 @@ Findings come from reading the code; the app was not run.
 
 ## Status (branch `claude/exciting-thompson-6l011a`)
 
-The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2); 2.1, 5.4, 7.2, 10.4 and 10.5 are now complete. These are built only in part:
+The suggestions below have been built, or were already in the app (5.1, 6.1, 10.2); 2.1, 5.4, 7.2, 8.1, 10.4 and 10.5 are now complete. Added after the review (2026-12-23): a setup card for the administrator, draft work orders in the home to-do list, a question before creating a work order without a customer, and a stored reason when a purchase request is rejected. These are built only in part:
 
 | # | Built | Not built |
 |---|---|---|
-| 4.3 | Search box, chosen operators on top, matching specialty first; assignments are kept | Marking busy operators |
+| 4.3 | Search box, chosen operators on top, matching specialty first; assignments are kept; operators busy on a running operation are marked on the work-order page | The busy mark in the new work-order form |
 | 7.4 | A reminder when the month's charges are not generated | Automatic generation (left to a person on purpose) |
-| 8.1 | After adding an operator: create the login and a pre-filled employee record | A single assistant for all three |
 | 8.2 | Attendance by day, absentees, fixing a forgotten end of shift | Filling payroll figures automatically (left to payroll staff on purpose; attendance is shown beside each payslip); the chef d'atelier has no access (server rule) |
 | 9.2 | Choosing the operator fills the name | A PIN-only account from the Users page (the Operators page already creates one) |
 

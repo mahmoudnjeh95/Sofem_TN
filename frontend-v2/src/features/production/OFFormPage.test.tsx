@@ -1,3 +1,4 @@
+import { ConfirmProvider } from '../../components/ConfirmProvider'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
@@ -17,12 +18,17 @@ const base = {
   'GET /api/variants/product/1/config': { produit_id: 1, characteristics: [] },
   'GET /api/variants/product/2/config': { produit_id: 2, characteristics: [{ id: 10, code: 'COULEUR', label: 'Couleur', required: true, values: [{ id: 100, value: 'ROUGE', label: 'Rouge' }, { id: 101, value: 'BLEU', label: 'Bleu' }] }] },
 }
-const page = (route = '/production/work-orders/new') => renderWithProviders(<Routes><Route path="/production/work-orders/new" element={<OFFormPage />} /><Route path="/production/work-orders/:id/edit" element={<OFFormPage />} /><Route path="/production/work-orders/:id" element={<div>detail-page</div>} /></Routes>, route)
+const page = (route = '/production/work-orders/new') => renderWithProviders(<ConfirmProvider><Routes><Route path="/production/work-orders/new" element={<OFFormPage />} /><Route path="/production/work-orders/:id/edit" element={<OFFormPage />} /><Route path="/production/work-orders/:id" element={<div>detail-page</div>} /></Routes></ConfirmProvider>, route)
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-28T09:00:00')) })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 async function pickProduct(u: ReturnType<typeof userEvent.setup>, name: RegExp) {
   await u.click(await screen.findByLabelText('Produit'))
   await u.click(await screen.findByRole('option', { name }))
+}
+// An order without a customer asks first.
+async function createWithoutClient(u: ReturnType<typeof userEvent.setup>) {
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await u.click(await screen.findByRole('button', { name: 'Créer sans client' }))
 }
 const qtyValues = () => screen.getAllByLabelText('Quantité requise').map((i) => (i as HTMLInputElement).value)
 
@@ -101,7 +107,7 @@ test('a product missing from the catalogue can be created from the order and is 
   await u.click(dlg.getByRole('button', { name: 'Créer le produit' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByLabelText('Produit')).toHaveValue('Arbre diamètre 50')
-  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await createWithoutClient(u)
   await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/of')).toBe(true))
   expect(calls.find((c) => c.method === 'POST' && c.path === '/api/of')!.body).toMatchObject({ produit_id: 99, quantite: 1 })
 })
@@ -128,7 +134,7 @@ test('a material missing from stock can be created from the order and fills the 
   await u.click(dlg.getByRole('button', { name: 'Créer l\'article' }))
   expect(await screen.findByText(/Article « Thyrite » créé/)).toBeInTheDocument()
   const q = screen.getAllByLabelText('Quantité requise'); await u.type(q[q.length - 1], '3')
-  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await createWithoutClient(u)
   await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/of')).toBe(true))
   expect((calls.find((c) => c.method === 'POST' && c.path === '/api/of')!.body as { bom_overrides: unknown[] }).bom_overrides).toContainEqual({ materiau_id: 77, quantite_requise: 3 })
 })
@@ -151,6 +157,15 @@ test('a product and a quantity of at least 1 are required', async () => {
   }
   expect(calls.some((c) => c.method === 'POST')).toBe(false)
 })
+test('an order without a customer can be given up at the question', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi(base)
+  page()
+  await pickProduct(u, /Axe/)
+  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await u.click(await screen.findByRole('button', { name: 'Annuler' }))
+  expect(calls.some((c) => c.method === 'POST')).toBe(false)
+})
 test('a customer with a payment alert shows the reason', async () => {
   const u = userEvent.setup()
   mockApi(base)
@@ -168,7 +183,7 @@ test('a configurable product asks for its options and sends the selections', asy
   expect(await screen.findByText('Choisissez une valeur pour : COULEUR.')).toBeInTheDocument()
   await u.click(screen.getByLabelText('Couleur'))
   await u.click(await screen.findByRole('option', { name: 'Bleu' }))
-  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await createWithoutClient(u)
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(calls.find((c) => c.method === 'POST')!.body.selections).toEqual({ COULEUR: 'BLEU' })
 })
@@ -177,7 +192,7 @@ test('a server error is shown and nothing navigates', async () => {
   mockApi({ ...base, 'POST /api/of': () => fail(400, 'Produit non trouvé') })
   page()
   await pickProduct(u, /Axe/)
-  await u.click(screen.getByRole('button', { name: 'Créer l’ordre' }))
+  await createWithoutClient(u)
   expect(await screen.findByText('Produit non trouvé')).toBeInTheDocument()
   expect(screen.queryByText('detail-page')).toBeNull()
 })

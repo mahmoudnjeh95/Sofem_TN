@@ -33,10 +33,10 @@ export function ReceivablesPage() {
   const columns: Col<CreanceRow>[] = [
     ...(canSend ? [sel.column] : []),
     { id: 'client', header: t('receivables.client'), accessor: (r) => r.client_nom, cell: (r) => <span className="font-medium">{r.client_nom}</span> },
-    { id: 'nb', header: t('receivables.invoices'), numeric: true, accessor: num('nb_factures') },
+    { id: 'nb', header: t('receivables.invoices'), numeric: true, accessor: num('nb_factures'), hidden: true },
     { id: 'du', header: t('receivables.due'), numeric: true, accessor: num('total_du'), cell: (r) => <span className="font-semibold">{fmt(r.total_du)}</span> },
     { id: 'niv', header: t('receivables.level'), accessor: num('niveau_relance'), cell: (r) => (r.niveau_relance > 0 ? <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[r.niveau_relance]}`}>{t('receivables.levelN', { n: r.niveau_relance })}</span> : '—') },
-    { id: 'promise', header: t('receivables.promise'), accessor: (r) => r.promesse_date, cell: (r) => {
+    { id: 'promise', header: t('receivables.promiseShort'), accessor: (r) => r.promesse_date, cell: (r) => {
         const st = promiseState(r.promesse_date, isoToday())
         return st === 'none' ? '—' : <span title={r.promesse_note ?? undefined} className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${st === 'broken' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{fmtDate(r.promesse_date)}{st === 'broken' ? ` · ${t('receivables.promiseBroken')}` : ''}</span>
       } },

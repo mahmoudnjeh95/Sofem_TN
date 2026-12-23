@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -65,16 +66,12 @@ export function BCDetailPage() {
       {b.notes && <section className="mt-4 rounded-xl border border-line bg-surface p-5"><h2 className="mb-1 text-sm font-medium text-muted">{t('po.notes')}</h2><p>{b.notes}</p></section>}
       {canCancel && (
         <section className="mt-8 border-t border-line pt-4">
-          {!asking ? <button type="button" onClick={() => setAsking(true)} className={btn}>{t('po.cancel')}</button> : (
-            <div className="space-y-3">
-              <label htmlFor="bc-reason" className="block text-sm font-medium text-muted">{t('po.cancelReason')}</label>
-              <input id="bc-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus:border-accent" />
-              <div className="flex gap-2">
-                <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={async () => { if (!reason.trim()) return setErr(t('po.cancelNeedReason')); if (await run(() => cancel.mutateAsync(reason.trim()))) { setAsking(false); setMsg(t('po.cancelled')) } }}>{t('po.confirmCancel')}</button>
-                <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-              </div>
-            </div>
-          )}
+          <button type="button" onClick={() => { setErr(''); setAsking(true) }} className={btn}>{t('po.cancel')}</button>
+          <ConfirmDialog open={asking} title={t('po.cancel')} message={t('po.cancelAsk')} confirmLabel={t('po.confirmCancel')} onCancel={() => setAsking(false)} onConfirm={async () => { if (!reason.trim()) return setErr(t('po.cancelNeedReason')); if (await run(() => cancel.mutateAsync(reason.trim()))) { setAsking(false); setMsg(t('po.cancelled')) } }}>
+        <label htmlFor="bc-reason" className="mb-1 block text-sm font-medium">{t('po.cancelReason')}</label>
+        <input id="bc-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-md border border-line bg-surface px-3 py-2 text-fg focus:border-accent" />
+        {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+          </ConfirmDialog>
         </section>
       )}
     </div>

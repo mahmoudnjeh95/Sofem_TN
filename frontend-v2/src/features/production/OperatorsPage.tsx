@@ -1,4 +1,6 @@
-import { Flash } from '../../components/Flash'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { DateInput } from '../../components/DateInput'
+import { isoToday } from '../../lib/dates'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -37,6 +39,11 @@ export function OperatorsPage() {
   const [err, setErr] = useState('')
   const [reqErr, setReqErr] = useState('')
   const [added, setAdded] = useState<Op | null>(null)   // the newcomer, for the two follow-up steps
+  // The same form can open the login and the payroll record, so a new person is entered once.
+  const [also, setAlso] = useState({ login: false, pin: '', record: false, salary: '', hired: isoToday() })
+  const [result, setResult] = useState<{ done: string[]; failed: string[] } | null>(null)
+  const role = (getSession()?.role ?? '').toUpperCase()
+  const mayAdd = ['ADMIN', 'MANAGER'].includes(role)
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const detail = useQuery({ queryKey: ['operateurs', cur?.id], queryFn: () => api<Op>(`/api/operateurs/${cur!.id}`), enabled: open && !!cur })
   const refresh = () => qc.invalidateQueries({ queryKey: ['operateurs'] })
@@ -56,18 +63,39 @@ export function OperatorsPage() {
     },
     onSuccess: refresh,
   })
-  const openNew = () => { setCur(null); setF(empty()); setErr(''); setReqErr(''); setOpen(true) }
+  const openNew = () => { setCur(null); setF(empty()); setErr(''); setReqErr(''); setAlso({ login: false, pin: '', record: false, salary: '', hired: isoToday() }); setResult(null); setOpen(true) }
   const openRow = (o: Op) => { setCur(o); setF(fromOp(o)); setErr(''); setReqErr(''); setOpen(true) }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     const missing = !f.prenom.trim() ? 'o-prenom' : !f.nom.trim() ? 'o-nom' : !f.specialite ? 'o-spec' : null
     if (missing) { setReqErr(t('opr.namesRequired')); return document.getElementById(missing)?.focus() }
+    if (!cur && also.login && role === 'ADMIN' && !/^\d{4}$/.test(also.pin)) { setReqErr(t('opr.accountPinNeeded')); return document.getElementById('o-new-pin')?.focus() }
+    if (!cur && also.record && !((parseNumber(also.salary) ?? -1) >= 0)) { setReqErr(t('pay.emp.baseInvalid')); return document.getElementById('o-new-salary')?.focus() }
     setReqErr('')
     try {
       const r = await save.mutateAsync()
       setOpen(false)
+      if (!cur && r?.id && (also.login || also.record)) return void (await addTheRest(r.id))
       setAdded(!cur && r?.id ? { id: r.id, prenom: f.prenom.trim(), nom: f.nom.trim(), specialite: f.specialite, role: f.role, statut: f.statut } as Op : null)
     } catch (x) { setErr((x as Error).message) }
+  }
+  // The operator exists by now: each further step reports on its own, so one refusal loses nothing.
+  async function addTheRest(id: number) {
+    const done = [t('opr.addedDone', { name: `${f.prenom.trim()} ${f.nom.trim()}` })], failed: string[] = []
+    if (also.login) {
+      try {
+        const u = await api<{ username: string; pin?: string }>(`/api/operateurs/${id}/create-user`, { method: 'POST', body: role === 'ADMIN' ? { pin: also.pin, role: 'OPERATOR' } : { role: 'OPERATOR' } })
+        done.push(role === 'ADMIN' || !u.pin ? t('opr.accountCreated', { username: u.username }) : t('opr.accountCreatedPin', { username: u.username, pin: u.pin }))
+      } catch (x) { failed.push(`${t('opr.account')} : ${(x as Error).message}`) }
+    }
+    if (also.record) {
+      try {
+        await api('/api/paie/employes', { method: 'POST', body: { nom: f.nom.trim(), prenom: f.prenom.trim(), poste: f.specialite, operateur_id: id, salaire_base: parseNumber(also.salary), ...(also.hired ? { date_embauche: also.hired } : {}) } })
+        done.push(t('opr.recordCreated'))
+      } catch (x) { failed.push(`${t('opr.addEmployee')} : ${(x as Error).message}`) }
+    }
+    setResult({ done, failed })
+    void refresh()
   }
   const rateText = (o: Op) => {
     const h = `${num(Number(o.taux_horaire ?? 0))} ${t('opr.perHour')}`, p = `${num(Number(o.taux_piece ?? 0))} ${t('opr.perPiece')}`
@@ -93,6 +121,16 @@ export function OperatorsPage() {
           <button type="button" onClick={() => setAdded(null)} className="rounded-md px-3 py-2 text-muted hover:text-fg">{t('common.close')}</button>
         </div>
       )}
+      {/* stays in the page until closed: a generated PIN is shown only here */}
+      {result && (
+        <div role="status" className="mb-4 flex flex-wrap items-start gap-3 rounded-xl border border-accent bg-surface p-4">
+          <div className="flex-1 space-y-1">
+            {result.done.map((m) => <p key={m} className="font-medium">{m}</p>)}
+            {result.failed.map((m) => <p key={m} className="text-danger">{m}</p>)}
+          </div>
+          <button type="button" onClick={() => setResult(null)} className="rounded-md px-3 py-2 text-muted hover:text-fg">{t('common.close')}</button>
+        </div>
+      )}
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="operateurs" empty={{ text: t('empty.operators'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.operators')}</button> }} rows={data ?? []} columns={columns} getRowId={(o) => o.id} loading={isLoading} onRowClick={openRow} exportName="operateurs"
           facets={[{ id: 'role', label: t('opr.filterRole'), accessor: (o) => o.role ?? 'OPERATEUR', format: (v) => t(`opr.role.${v}`, { defaultValue: String(v) }) }, { id: 'statut', label: t('opr.filterStatus'), accessor: (o) => status(o), format: (v) => t(`status.operateur.${v}`, { defaultValue: String(v) }) }]} />
@@ -112,6 +150,22 @@ export function OperatorsPage() {
               <Field label={t('opr.status')} htmlFor="o-statut"><SmartSelect id="o-statut" options={statusOptions} value={f.statut} onChange={(v) => set('statut', v === null ? 'ACTIF' : String(v))} /></Field>
               {f.type !== 'PIECE' && <Field label={t('opr.hourly')} htmlFor="o-h"><input id="o-h" inputMode="decimal" value={f.hourly} onChange={(e) => set('hourly', e.target.value)} className={`${inputCls} num`} /></Field>}
               {f.type !== 'HORAIRE' && <Field label={t('opr.piece')} htmlFor="o-p"><input id="o-p" inputMode="decimal" value={f.piece} onChange={(e) => set('piece', e.target.value)} className={`${inputCls} num`} /></Field>}
+              {!cur && mayAdd && (
+                <fieldset className="space-y-3 rounded-md border border-line p-3 sm:col-span-2">
+                  <legend className="px-1 text-sm font-medium text-muted">{t('opr.alsoCreate')}</legend>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={also.login} onChange={(e) => setAlso((a) => ({ ...a, login: e.target.checked }))} />{t('opr.alsoLogin')}</label>
+                  {also.login && (role === 'ADMIN'
+                    ? <Field required label={t('opr.accountPin')} htmlFor="o-new-pin" className="max-w-48"><input id="o-new-pin" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={also.pin} onChange={(e) => setAlso((a) => ({ ...a, pin: e.target.value.replace(/\D/g, '') }))} className={inputCls} /></Field>
+                    : <p className="text-sm text-muted">{t('opr.alsoPinAuto')}</p>)}
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={also.record} onChange={(e) => setAlso((a) => ({ ...a, record: e.target.checked }))} />{t('opr.alsoRecord')}</label>
+                  {also.record && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field required label={t('pay.emp.base')} htmlFor="o-new-salary"><input id="o-new-salary" inputMode="decimal" value={also.salary} onChange={(e) => setAlso((a) => ({ ...a, salary: e.target.value }))} className={`${inputCls} num`} /></Field>
+                      <Field label={t('opr.hired')} htmlFor="o-new-hired"><DateInput id="o-new-hired" value={also.hired} onChange={(e) => setAlso((a) => ({ ...a, hired: e.target.value }))} className={inputCls} /></Field>
+                    </div>
+                  )}
+                </fieldset>
+              )}
               {reqErr && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{reqErr}</p>}
               {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             </form>
@@ -161,7 +215,8 @@ function Account({ op, onDone }: { op: Op; onDone: () => void }) {
             {isAdmin && <Field label={t('opr.accountPin')} htmlFor="o-pin"><input id="o-pin" type="password" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" aria-describedby="o-pin-hint" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} className={inputCls} /><p id="o-pin-hint" className="mt-1 text-sm text-muted">{t('opr.accountPinHint')}</p></Field>}
             <Field label={t('opr.accountRole')} htmlFor="o-urole"><SmartSelect id="o-urole" options={USER_ROLES.map((v) => ({ value: v, label: t(`opr.urole.${v}`) }))} value={role} onChange={(v) => setRole(v === null ? 'OPERATOR' : String(v))} /></Field>
           </div>
-          <Flash text={ok} className="" />
+          {/* stays in the page, not in the passing message: a generated PIN is shown only here */}
+          {ok && <p role="status" className="rounded-md bg-success-bg px-3 py-2 text-success">{ok}</p>}
           {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
           {/* once created, the message (with the PIN shown once) stays; the button goes */}
           {!ok && <button type="button" onClick={run} disabled={create.isPending} className="rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('opr.accountCreate')}</button>}
@@ -179,16 +234,10 @@ function Deactivate({ op, onDone }: { op: Op; onDone: () => void }) {
   async function run() { setErr(''); try { await del.mutateAsync(); onDone() } catch (x) { setErr((x as Error).message) } }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('opr.deactivate')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('opr.deactivateConfirm')}</p>
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <div className="flex gap-3">
-            <button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
-            <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('opr.deactivateOk')}</button>
-          </div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('opr.deactivate')}</button>
+      <ConfirmDialog open={step} title={t('opr.deactivate')} message={t('opr.deactivateConfirm')} confirmLabel={t('opr.deactivateOk')} confirmDisabled={del.isPending} onCancel={() => setStep(false)} onConfirm={() => void run()}>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

@@ -416,3 +416,10 @@ test('nothing changes until the step is confirmed', async () => {
   expect(ask).toHaveBeenCalled()
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
+test('an operator already on a running operation elsewhere is marked busy when assigning', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base(), 'GET /api/of': [{ id: 3, numero: 'OF-2026-0003', operations: [{ statut: 'IN_PROGRESS', operateur_ids: '2' }] }] })
+  page()
+  await u.click((await screen.findAllByRole('button', { name: /opérateurs/i }))[0])
+  expect((await screen.findAllByText('occupé : OF-2026-0003')).length).toBeGreaterThan(0)
+})

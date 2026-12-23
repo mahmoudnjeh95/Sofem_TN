@@ -1,3 +1,4 @@
+import { SetupCard } from './SetupCard'
 import { axisX, axisY, moneyAxis } from '../../../lib/chartScale'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -82,12 +83,13 @@ function Greeting({ name, updatedAt, refreshing, onRefresh }: { name: string; up
 type Todo = { id: string; page: string; icon: LucideIcon; n: number; to: string; tone: 'danger' | 'warning' | 'info' }
 const TODO_TONE = { danger: 'bg-danger-bg text-danger', warning: 'bg-warning-bg text-warning', info: 'bg-info-bg text-info' }
 const SALES = ['ADMIN', 'MANAGER', 'FINANCE']
+const APPROVERS = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER']
 
 /**
  * "To do" list: what needs someone today, most pressing first. Each line links to the page where it gets done.
  * Uses the menu badge counts (no extra request) plus quotes about to expire; lines for pages the role cannot open are left out.
  */
-function TodoCard({ role, today }: { role: string; today: string }) {
+function TodoCard({ role, today, drafts }: { role: string; today: string; drafts: number }) {
   const { t } = useT()
   const c = useBadgeCounts(role)
   const canSales = SALES.includes(role)
@@ -99,6 +101,7 @@ function TodoCard({ role, today }: { role: string; today: string }) {
   const items: Todo[] = ([
     { id: 'overdueInvoices', page: 'receivables', icon: Receipt, n: c.overdueInvoices, to: '/sales/receivables?late=1', tone: 'danger' },
     { id: 'lateWorkOrders', page: 'workOrders', icon: Factory, n: c.lateWorkOrders, to: '/production/work-orders?late=1', tone: 'danger' },
+    { id: 'unapprovedWorkOrders', page: 'workOrders', icon: Factory, n: APPROVERS.includes(role) ? drafts : 0, to: '/production/work-orders?statut=DRAFT', tone: 'warning' },
     { id: 'approvals', page: 'approvals', icon: CheckCheck, n: c.approvals, to: '/approvals', tone: 'warning' },
     { id: 'lowStock', page: 'inventory', icon: Boxes, n: c.lowStock, to: '/stock/inventory', tone: 'warning' },
     { id: 'openNonConformities', page: 'nonConformities', icon: AlertTriangle, n: c.openNonConformities, to: '/production/non-conformities?open=1', tone: 'warning' },
@@ -184,8 +187,10 @@ export function DashboardPage() {
       <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching || ofs.isFetching}
         onRefresh={() => { void dash.refetch(); void ofs.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
 
+      {role === 'ADMIN' && <SetupCard />}
+
       <div className="grid items-start gap-6 xl:grid-cols-3">
-        <TodoCard role={role} today={today} />
+        <TodoCard role={role} today={today} drafts={(ofs.data ?? []).filter((o) => o.statut === 'DRAFT').length} />
 
         <div className="space-y-6 xl:col-span-2">
           {!canFinance && production}

@@ -19,6 +19,7 @@ import { NewProductDialog } from '../../components/NewProductDialog'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
 import { DraftBanner } from '../../components/DraftBanner'
 import { useDraft } from '../../lib/useDraft'
+import { useConfirm } from '../../components/confirmContext'
 
 type ProdBom = { materiau_id: number; quantite_par_unite: number }
 type Prod = { id: number; code?: string; nom: string; unite?: string | null; famille?: string | null; is_configurable?: boolean; bom?: ProdBom[] }
@@ -56,6 +57,7 @@ export function OFFormPage() {
 function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { id: number | null; numero?: string; version?: number; initial: Initial; prods: Prod[]; onDone: (id: number) => void }) {
   const { t } = useT()
   const qc = useQueryClient()
+  const ask = useConfirm()
   const edit = id !== null
   const [version] = useState(loadedVersion)   // pinned when the form opens: a refresh must not hide a concurrent save
   const [f, setF] = useState(initial)
@@ -160,6 +162,8 @@ function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { 
     }
     setErrs(e)
     if (Object.keys(e).length) return
+    // Without a customer the delivery note and invoice cannot name one: make that a choice, not an oversight.
+    if (!edit && f.client === null && !(await ask({ title: t('wf.noClientTitle'), message: t('wf.noClientAsk'), confirmLabel: t('wf.noClientOk'), tone: 'primary' }))) return document.getElementById('of-client')?.focus()
     try { const r = await save.mutateAsync(); draft.clear(); onDone(edit ? id! : (r as { id: number }).id) } catch (x) { setErr((x as Error).message) }
   }
   const upd = (i: number, k: keyof OpRow, v: unknown) => setF((s) => ({ ...s, ops: s.ops.map((o, j) => (j === i ? { ...o, [k]: v } : o)) }))

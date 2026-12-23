@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useT } from '../../i18n'
@@ -144,17 +145,12 @@ export function PricingPage() {
             {current.notes && <p>{current.notes}</p>}
             {errMsg && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{errMsg}</p>}
             <div className="border-t border-line pt-4">
-              {!asking ? (
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => copy(current)} className="rounded-md border border-line px-3 py-2 font-medium hover:border-accent">{t('pricing.copy')}</button>
-                  <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('pricing.delete')}</button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p>{t('pricing.deleteAsk')}</p>
-                  <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={async () => { try { await del.mutateAsync(current.id); setOpen(false) } catch (err) { setErrMsg((err as Error).message) } }}>{t('pricing.confirmDelete')}</button>
-                </div>
-              )}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => copy(current)} className="rounded-md border border-line px-3 py-2 font-medium hover:border-accent">{t('pricing.copy')}</button>
+                <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('pricing.delete')}</button>
+              </div>
+              <ConfirmDialog open={asking} title={t('pricing.delete')} message={t('pricing.deleteAsk')} confirmLabel={t('pricing.confirmDelete')} onCancel={() => setAsking(false)}
+                onConfirm={async () => { try { await del.mutateAsync(current.id); setAsking(false); setOpen(false) } catch (err) { setAsking(false); setErrMsg((err as Error).message) } }} />
             </div>
           </div>
         )}

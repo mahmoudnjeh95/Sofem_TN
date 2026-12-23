@@ -359,6 +359,7 @@ class DAUpdate(BaseModel):
     notes: Optional[str] = None
     quantite: Optional[float] = None
     fournisseur_id: Optional[int] = None
+    motif_refus: Optional[str] = None
 
 class BCLigne(BaseModel):
     materiau_id: Optional[int]=None; description: str

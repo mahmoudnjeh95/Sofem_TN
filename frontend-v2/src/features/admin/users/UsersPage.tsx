@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { Flash } from '../../../components/Flash'
 import { useState, type FormEvent } from 'react'
 import { Plus, Wand2 } from 'lucide-react'
@@ -35,7 +36,6 @@ const fmtStamp = (s?: string | null) => (s ? fmtDate(s, true) : null)
 const errOf = (x: unknown) => (x as Error).message
 const alertCls = 'rounded-md bg-danger-bg px-3 py-2 text-danger'
 const btnDanger = 'rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg'
-const btnOkDanger = 'rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60'
 
 export function UsersPage() {
   const { t, i18n } = useT()
@@ -224,20 +224,15 @@ function StatusSection({ user, onDone }: { user: User; onDone: () => void }) {
     mutationFn: () => api(`/api/auth/users/${user.id}`, { method: 'PUT', body: { actif: !user.actif } }),
     targets: [{ queryKey: ['users'], apply: (cur) => (Array.isArray(cur) ? (cur as User[]).map((u) => (u.id === user.id ? { ...u, actif: !user.actif } : u)) : cur) }],
   })
-  async function run() { setErr(''); try { await toggle.mutateAsync(); onDone() } catch (x) { setErr(errOf(x)) } }
+  async function run() { setErr(''); try { await toggle.mutateAsync(); setStep(false); onDone() } catch (x) { setErr(errOf(x)) } }
   return (
     <section className="border-t border-line pt-5">
       <h3 className="mb-2 font-semibold">{t('usr.sec.status')}</h3>
-      {!step ? <button type="button" onClick={() => setStep(true)} className={btnDanger}>{user.actif ? t('usr.deactivate') : t('usr.activate')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{user.actif ? t('usr.deactivateConfirm') : t('usr.activateConfirm')}</p>
-          {err && <p role="alert" className={alertCls}>{err}</p>}
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setStep(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
-            <button type="button" onClick={run} disabled={toggle.isPending} className={btnOkDanger}>{user.actif ? t('usr.toggleOkOff') : t('usr.toggleOkOn')}</button>
-          </div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className={btnDanger}>{user.actif ? t('usr.deactivate') : t('usr.activate')}</button>
+      <ConfirmDialog open={step} title={user.actif ? t('usr.deactivate') : t('usr.activate')} message={user.actif ? t('usr.deactivateConfirm') : t('usr.activateConfirm')}
+        confirmLabel={user.actif ? t('usr.toggleOkOff') : t('usr.toggleOkOn')} confirmDisabled={toggle.isPending} onCancel={() => setStep(false)} onConfirm={() => void run()}>
+        {err && <p role="alert" className={alertCls}>{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }
@@ -256,15 +251,12 @@ function MfaSection({ user }: { user: User }) {
       <p className="mb-3 text-muted">{user.mfa_enabled ? t('usr.mfaOn') : t('usr.mfaOff')}</p>
       {!user.mfa_enabled ? (
         <p className="text-sm text-muted">{user.mfa_required ? t('usr.mfaRequired') : t('usr.mfaSelf')}</p>
-      ) : !step ? (
-        <button type="button" onClick={() => setStep(true)} className={btnDanger}>{t('usr.mfaDisable')}</button>
       ) : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('usr.mfaDisableConfirm')}</p>
-          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={() => run(() => disable.mutateAsync())} disabled={disable.isPending} className={btnOkDanger}>{t('usr.mfaDisableOk')}</button></div>
-        </div>
+        <button type="button" onClick={() => { setErr(''); setStep(true) }} className={btnDanger}>{t('usr.mfaDisable')}</button>
       )}
-      {err && <p role="alert" className={`mt-3 ${alertCls}`}>{err}</p>}
+      <ConfirmDialog open={step} title={t('usr.mfaDisable')} message={t('usr.mfaDisableConfirm')} confirmLabel={t('usr.mfaDisableOk')} confirmDisabled={disable.isPending} onCancel={() => { setStep(false); setErr('') }} onConfirm={() => void run(() => disable.mutateAsync())}>
+        {err && <p role="alert" className={alertCls}>{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }
@@ -278,13 +270,10 @@ function DeleteSection({ user, onDone }: { user: User; onDone: (message?: string
   return (
     <section className="border-t border-line pt-5">
       <h3 className="mb-2 font-semibold">{t('usr.sec.delete')}</h3>
-      {!step ? <button type="button" onClick={() => setStep(true)} className={btnDanger}>{t('usr.delete')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('usr.deleteConfirm')}</p>
-          {err && <p role="alert" className={alertCls}>{err}</p>}
-          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className={btnOkDanger}>{t('usr.deleteOk')}</button></div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className={btnDanger}>{t('usr.delete')}</button>
+      <ConfirmDialog open={step} title={t('usr.delete')} message={t('usr.deleteConfirm')} confirmLabel={t('usr.deleteOk')} confirmDisabled={del.isPending} onCancel={() => setStep(false)} onConfirm={() => void run()}>
+        {err && <p role="alert" className={alertCls}>{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

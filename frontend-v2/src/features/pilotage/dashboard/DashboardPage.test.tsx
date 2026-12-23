@@ -146,3 +146,17 @@ test('finance roles see the tax deadlines: a late monthly return links to it; pa
   expect(within(list).getByText('3e acompte provisionnel IS 2026')).toBeInTheDocument()
   expect(within(list).queryByText(/CNSS/)).toBeNull()
 })
+test('the administrator sees what is left to set up, and draft work orders are in the to-do list', async () => {
+  mockApi({ ...base, 'GET /api/settings/setup': { email: false, matricule: true }, 'GET /api/parametres-financiers': { a_confirmer: ['a', 'b'] } })
+  setup('ADMIN')
+  expect(await screen.findByRole('link', { name: /E-mail non configuré/ })).toHaveAttribute('href', '/admin/settings')
+  expect(await screen.findByRole('link', { name: /2 paramètres de paie/ })).toHaveAttribute('href', '/finance/parameters')
+  expect(screen.queryByRole('link', { name: /Matricule fiscal/ })).toBeNull()
+  expect(await screen.findByRole('link', { name: /à approuver/ })).toHaveAttribute('href', '/production/work-orders?statut=DRAFT')
+})
+test('others do not see the setup card', async () => {
+  const calls = mockApi(base)
+  setup('MANAGER')
+  expect(await screen.findByText('62.5 %')).toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/api/settings/setup')).toBe(false)
+})

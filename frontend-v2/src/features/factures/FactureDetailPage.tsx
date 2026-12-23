@@ -177,15 +177,9 @@ export function FactureDetailPage() {
       {canCredit && <p className="mt-6 text-sm text-muted">{t('invoices.cancelByCredit')}</p>}
       {draft && (
         <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          {!asking ? (
-            <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('invoices.deleteDraft')}</button>
-          ) : (
-            <>
-              <p>{t('invoices.deleteAsk')}</p>
-              <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={async () => { if (await run(() => del.mutateAsync())) navigate('/sales/invoices'); else setAsking(false) }}>{t('invoices.confirm')}</button>
-              <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-            </>
-          )}
+          <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('invoices.deleteDraft')}</button>
+          <ConfirmDialog open={asking} title={t('invoices.deleteDraft')} message={t('invoices.deleteAsk')} confirmLabel={t('invoices.confirm')} onCancel={() => setAsking(false)}
+            onConfirm={async () => { if (await run(() => del.mutateAsync())) navigate('/sales/invoices'); else setAsking(false) }} />
         </section>
       )}
       <Drawer open={payOpen} onOpenChange={setPayOpen} title={t('invoices.recordPaymentFor', { numero: f.numero })} width="max-w-2xl">

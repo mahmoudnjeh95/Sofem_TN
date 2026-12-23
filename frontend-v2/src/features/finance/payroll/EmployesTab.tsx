@@ -1,3 +1,4 @@
+import { PageHeader } from '../../../components/PageHeader'
 import { Flash } from '../../../components/Flash'
 import { fmtDate } from '../../../lib/format'
 import { addDays, isoToday } from '../../../lib/dates'
@@ -38,7 +39,7 @@ const from = (e: Employe): F => ({
   ...(Object.fromEntries([...EXTRA, ...DATES].map((k) => [k, String((e as Record<string, unknown>)[k] ?? '').slice(0, DATES.includes(k as (typeof DATES)[number]) ? 10 : undefined)])) as Extra),
 })
 
-export function EmployesTab() {
+export function EmployesTab({ title }: { title?: string } = {}) {
   const { t, i18n } = useT()
   const qc = useQueryClient()
   const chief = isChief()
@@ -156,10 +157,11 @@ export function EmployesTab() {
   if (error) return <QueryError error={error} onRetry={() => refetch()} />
   return (
     <div>
+      {title && <PageHeader title={title} actions={actions} />}
       <Flash text={note} className="mb-3" />
       {warn && <p role="status" className="mb-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{warn}</p>}
       {err && !open && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
-      <DataTable id="pay-employes" empty={{ text: t('empty.employees'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.employees')}</button> }} rows={data ?? []} columns={columns} getRowId={(e) => e.id} loading={isLoading} onRowClick={openRow} exportName="employes" actions={actions}
+      <DataTable id="pay-employes" empty={{ text: t('empty.employees'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.employees')}</button> }} rows={data ?? []} columns={columns} getRowId={(e) => e.id} loading={isLoading} onRowClick={openRow} exportName="employes" actions={title ? undefined : actions}
         facets={[{ id: 'actif', label: t('pay.emp.filterActive'), accessor: (e) => (e.actif ? t('pay.emp.active') : t('pay.emp.inactive')) }, { id: 'mode', label: t('pay.emp.filterMode'), accessor: (e) => e.mode_paiement, format: (v) => t(`pay.mode.${v}`, { defaultValue: String(v) }) }]} />
       <Drawer open={open} onOpenChange={setOpen} title={cur ? `${cur.nom} ${cur.prenom ?? ''}`.trim() : t('pay.emp.new')} width="max-w-2xl"
         footer={<><button type="button" onClick={() => setOpen(false)} className={btn}>{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className={btnPrimary}>{save.isPending ? t('common.saving') : t('common.save')}</button></>}>

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -196,31 +197,21 @@ export function CommandeDetailPage() {
       {c.notes && <Section label={t('quotes.notes')}><p>{c.notes}</p></Section>}
 
       <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        {asking === null && (
-          <>
-            {!cancelled && <button type="button" onClick={() => setAsking('cancel')} className={btn}>{t('orders.cancel')}</button>}
-            {c.ordres_fabrication.every((o) => o.statut === 'CANCELLED') && c.bons_livraison.length === 0 && <button type="button" onClick={() => setAsking('delete')} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('orders.delete')}</button>}
-          </>
-        )}
-        {asking === 'cancel' && (
-          <>
-            <p>{t('orders.cancelAsk')}</p>
-            {c.ordres_fabrication.some((o) => o.statut !== 'CANCELLED') && <p role="status" className="w-full text-sm text-warning">{t('orders.cancelOfs', { n: c.ordres_fabrication.filter((o) => o.statut !== 'CANCELLED').length })}</p>}
-            <label className="flex w-full flex-col gap-1 text-sm">{t('orders.cancelReason')}
-              <input value={reason} onChange={(e) => setReason(e.target.value)} className="rounded-md border border-line bg-bg px-3 py-2" />
-            </label>
-            <button type="button" disabled={reason.trim().length < 5} className="rounded-md bg-danger px-3 py-2 font-semibold text-bg disabled:opacity-50" onClick={() => run(async () => { await statut.mutateAsync({ statut: 'ANNULEE', reason: reason.trim() }); setAsking(null) })}>{t('orders.confirmCancel')}</button>
-            <button type="button" className={btn} onClick={() => setAsking(null)}>{t('common.cancel')}</button>
-          </>
-        )}
-        {asking === 'delete' && (
-          <>
-            <p>{t('orders.deleteAsk')}</p>
-            <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await del.mutateAsync(); navigate('/sales/orders') })}>{t('orders.confirmDelete')}</button>
-            <button type="button" className={btn} onClick={() => setAsking(null)}>{t('common.cancel')}</button>
-          </>
-        )}
+        {!cancelled && <button type="button" onClick={() => { setErr(''); setAsking('cancel') }} className={btn}>{t('orders.cancel')}</button>}
+        {c.ordres_fabrication.every((o) => o.statut === 'CANCELLED') && c.bons_livraison.length === 0 && <button type="button" onClick={() => { setErr(''); setAsking('delete') }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('orders.delete')}</button>}
       </section>
+      <ConfirmDialog open={asking === 'cancel'} title={t('orders.cancel')} message={t('orders.cancelAsk')} confirmLabel={t('orders.confirmCancel')} confirmDisabled={reason.trim().length < 5} onCancel={() => setAsking(null)}
+        onConfirm={() => void run(async () => { await statut.mutateAsync({ statut: 'ANNULEE', reason: reason.trim() }); setAsking(null) })}>
+        {c.ordres_fabrication.some((o) => o.statut !== 'CANCELLED') && <p role="status" className="mb-2 text-sm text-warning">{t('orders.cancelOfs', { n: c.ordres_fabrication.filter((o) => o.statut !== 'CANCELLED').length })}</p>}
+        <label className="flex flex-col gap-1 text-sm">{t('orders.cancelReason')}
+          <input value={reason} onChange={(e) => setReason(e.target.value)} className="rounded-md border border-line bg-bg px-3 py-2" />
+        </label>
+        {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
+      <ConfirmDialog open={asking === 'delete'} title={t('orders.delete')} message={t('orders.deleteAsk')} confirmLabel={t('orders.confirmDelete')} onCancel={() => setAsking(null)}
+        onConfirm={() => void run(async () => { await del.mutateAsync(); navigate('/sales/orders') })}>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </div>
   )
 }

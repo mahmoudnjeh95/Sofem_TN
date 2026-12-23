@@ -102,7 +102,7 @@ export function OFDetailPage() {
     <div className="space-y-6">
       <PageHeader back={{ to: '/production/work-orders', label: t('nav.i.workOrders') }} title={of.numero} subtitle={of.produit_nom}
         actions={<>
-          <StatusBadge kind="of" value={of.statut} />
+          <span className="self-center"><StatusBadge kind="of" value={of.statut} /></span>
           {next && canWrite && <button type="button" onClick={() => move(next.to, next.label)} disabled={status.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{next.label}</button>}
           {of.statut === 'IN_PROGRESS' && canWrite && <Link to={`/production/quality?of=${of.id}&qty=${of.quantite}`} className={btn}>{t('wo.act.qc')}</Link>}
           {editable && <button type="button" onClick={() => nav(`/production/work-orders/${of.id}/edit`)} className={btn}>{t('wo.act.edit')}</button>}
@@ -203,6 +203,9 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
   const { data: machines = [], isLoading: machinesLoading } = useQuery({ queryKey: ['machines'], queryFn: () => api<{ id: number; code: string; nom: string }[]>('/api/machines'), enabled: mayRead(['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER', 'WAREHOUSE_MANAGER', 'FINANCE']) })
   const { data: ops = [] } = useQuery({ queryKey: ['operateurs'], queryFn: () => api<{ id: number; nom: string; prenom: string; specialite?: string | null }[]>('/api/operateurs') })
   const { data: types = [], isLoading: typesLoading } = useQuery({ queryKey: ['operation-types'], queryFn: () => api<{ id: number; nom: string }[]>('/api/operation-types'), enabled: mayRead(['ADMIN', 'MANAGER', 'CHEF_ATELIER']) })
+  // Who is on a running operation elsewhere, so that one person is not given two jobs at once.
+  const running = useQuery({ queryKey: ['of', 'busy'], queryFn: () => api<{ id: number; numero: string; operations?: { statut: string; operateur_ids?: string | null }[] }[]>('/api/of', { params: { statut: 'IN_PROGRESS', limit: 200 } }), retry: false })
+  const busy = new Map((Array.isArray(running.data) ? running.data : []).flatMap((o) => (o.operations ?? []).filter((x) => x.statut === 'IN_PROGRESS').flatMap((x) => (x.operateur_ids ?? '').split(',').filter(Boolean).map((w) => [Number(w), o.numero] as [number, string]))))
   const [err, setErr] = useState('')
   const [assign, setAssign] = useState<{ op: Op; ids: number[] } | null>(null)
   const [nf, setNf] = useState<{ name: string; machine: number | null; ids: number[] }>({ name: '', machine: null, ids: [] })
@@ -296,7 +299,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
       {assign && (
         <div role="group" aria-label={`${t('wo.op.assign')} ${assign.op.operation_nom}`} className="mt-4 space-y-2 rounded-md border border-line p-3">
           <p className="font-medium">{assign.op.operation_nom}</p>
-          <OperatorPicker key={assign.op.id} task={assign.op.operation_nom} people={ops} value={assign.ids} onChange={(ids) => setAssign({ ...assign, ids })} />
+          <OperatorPicker key={assign.op.id} busy={busy} task={assign.op.operation_nom} people={ops} value={assign.ids} onChange={(ids) => setAssign({ ...assign, ids })} />
           <div className="flex gap-2">
             <button type="button" onClick={() => run(async () => { await assignMut.mutateAsync({ op: assign.op.id, ids: assign.ids }); setAssign(null) })} className={btn}>{t('wo.op.assignSave')}</button>
             <button type="button" onClick={() => setAssign(null)} className={btn}>{t('common.cancel')}</button>
@@ -310,7 +313,7 @@ function Operations({ of, editable, onChanged }: { of: OF; editable: boolean; on
             <Field label={t('wo.op.name')} htmlFor="no-name"><SmartSelect id="no-name" options={typeOptions} value={nf.name || null} loading={typesLoading} onChange={(v) => setNf((s) => ({ ...s, name: v === null ? '' : String(v) }))} onCreate={(x) => setNf((s) => ({ ...s, name: x }))} /></Field>
             <Field label={t('wo.op.machine')} htmlFor="no-machine"><SmartSelect id="no-machine" options={machineOptions} value={nf.machine} clearable loading={machinesLoading} onChange={(v) => setNf((s) => ({ ...s, machine: v === null ? null : Number(v) }))} /></Field>
           </div>
-          <div className="mt-3"><OperatorPicker task={nf.name} people={ops} value={nf.ids} onChange={(ids) => setNf((s) => ({ ...s, ids }))} /></div>
+          <div className="mt-3"><OperatorPicker busy={busy} task={nf.name} people={ops} value={nf.ids} onChange={(ids) => setNf((s) => ({ ...s, ids }))} /></div>
           {nfErr && <p role="alert" className="mt-3 text-danger">{nfErr}</p>}
           <button type="button" onClick={submitAdd} disabled={add.isPending} className={`${btn} mt-3`}>{t('wo.op.addSave')}</button>
         </section>

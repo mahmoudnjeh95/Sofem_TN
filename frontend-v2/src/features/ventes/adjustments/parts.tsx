@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { useState, type ReactNode } from 'react'
 import { useT } from '../../../i18n'
 import { Field, inputCls } from '../../../components/Field'
@@ -24,17 +25,11 @@ export function CancelBox({ path, what, label, onDone }: { path: string; what: s
   }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{label}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('vadj.cancel.confirm', { what })}</p>
-          <Field label={t('vadj.cancel.reason')} htmlFor="vadj-cancel-motif"><input id="vadj-cancel-motif" value={motif} onChange={(e) => setMotif(e.target.value)} className={inputCls} autoFocus /></Field>
-          {err && <Alert>{err}</Alert>}
-          <div className="flex gap-2">
-            <button type="button" onClick={run} disabled={cancel.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('vadj.cancel.go')}</button>
-            <button type="button" onClick={() => { setStep(false); setErr('') }} className={btn}>{t('vadj.cancel.keep')}</button>
-          </div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{label}</button>
+      <ConfirmDialog open={step} title={label} message={t('vadj.cancel.confirm', { what })} confirmLabel={t('vadj.cancel.go')} cancelLabel={t('vadj.cancel.keep')} confirmDisabled={cancel.isPending} onCancel={() => { setStep(false); setErr('') }} onConfirm={() => void run()}>
+        <Field label={t('vadj.cancel.reason')} htmlFor="vadj-cancel-motif"><input id="vadj-cancel-motif" value={motif} onChange={(e) => setMotif(e.target.value)} className={inputCls} /></Field>
+        {err && <Alert>{err}</Alert>}
+      </ConfirmDialog>
     </section>
   )
 }
