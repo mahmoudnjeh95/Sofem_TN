@@ -7,13 +7,14 @@ import logging
 from safe import swallow
 logger = logging.getLogger("sofem-mes")
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, exe_id, atomic
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, exe_id, atomic
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 
 # Maintenance page: workshop chief (nav.ts). The supervisor sees maintenance on the calendar.
 MAINT_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER"]
 MAINT_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
 require_maintenance_write = require_roles_decorator(MAINT_WRITE_ROLES)
+from routes.annulation import cancel_keeping_notes
 from models import MaintenanceCreate, MaintenanceUpdate, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete, log_status_transition
 from datetime import date
@@ -246,19 +247,26 @@ def create_maintenance(data: MaintenanceCreate, conn=Depends(get_db), user=Depen
         raise HTTPException(500, f"Erreur création maintenance: {str(e)}")
 
 
+def _changes(data: MaintenanceUpdate) -> dict:
+    """The fields to write: those sent with a value, and those sent empty that may be empty."""
+    vidables = {"technicien_id", "date_planifiee", "description", "notes"}
+    return {k: v for k, v in data.dict(exclude_unset=True).items() if v is not None or k in vidables}
+
+
 @router.put("/{oid}", dependencies=[Depends(require_maintenance_write)])
 @log_with_data(action="UPDATE", entity_type="MAINTENANCE", entity_id_param="oid")
 @atomic
 def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Get old values for logging
-    old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
+    old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s FOR UPDATE", (oid,), fetch_one=True)
     if not old_om:
         raise HTTPException(404, "OM non trouvée")
     if data.technicien_id is not None:
         _check_technicien(conn, data.technicien_id)
 
     fields, vals = [], []
-    for f, v in data.dict(exclude_none=True).items():
+    changes = _changes(data)
+    for f, v in changes.items():
         fields.append(f"{f}=%s")
         vals.append(v)
     if not fields:
@@ -266,14 +274,18 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
     vals.append(oid)
     exe(conn, f"UPDATE ordres_maintenance SET {','.join(fields)} WHERE id=%s", vals)
     
-    # Sync machine status
-    om = q(conn, "SELECT machine_id, statut FROM ordres_maintenance WHERE id=%s", (oid,), fetch_one=True)
-    if om:
-        if data.statut == "TERMINE":
-            exe(conn, "UPDATE machines SET statut='OPERATIONNELLE' WHERE id=%s", (om["machine_id"],))
-        elif data.statut == "EN_COURS":
-            exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (om["machine_id"],))
-    
+    # The machine follows only when this save changes the status (adding a cost to an old order must not put a
+    # broken-down machine back in service), and returns to service only once no other order is running on it.
+    if data.statut is not None and data.statut != old_om["statut"] and old_om.get("machine_id"):
+        mid = old_om["machine_id"]
+        q(conn, "SELECT id FROM machines WHERE id=%s FOR UPDATE", (mid,))
+        if data.statut == "EN_COURS":
+            exe(conn, "UPDATE machines SET statut='EN_MAINTENANCE' WHERE id=%s", (mid,))
+        elif data.statut == "TERMINE" and not q(
+                conn, "SELECT 1 FROM ordres_maintenance WHERE machine_id=%s AND id<>%s AND statut='EN_COURS' LIMIT 1",
+                (mid, oid), fetch_one=True):
+            exe(conn, "UPDATE machines SET statut='OPERATIONNELLE' WHERE id=%s", (mid,))
+
     # Log the activity
     user_id = user.get("id") if user else None
     user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip() if user else "Système"
@@ -281,7 +293,7 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
         conn, "UPDATE", "MAINTENANCE", oid, old_om.get("om_numero"),
         user_id, user_nom,
         old_value={"statut": old_om.get("statut"), "priorite": old_om.get("priorite")},
-        new_value=data.dict(exclude_none=True),
+        new_value=changes,
         changes_summary=f"OM {old_om.get('om_numero')} mise à jour"
     )
     
@@ -367,13 +379,8 @@ def cancel_maintenance(
     user_id = user.get("id")
     user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip()
 
-    numero = cancel_document(
-        conn,
-        table="ordres_maintenance",
-        doc_id=oid,
-        reason=data.reason
-    )
-    
+    numero = cancel_keeping_notes(conn, "ordres_maintenance", oid, data.reason)
+
     # Log the OM cancellation
     log_activity(
         conn, "CANCEL", "MAINTENANCE", oid, numero,
