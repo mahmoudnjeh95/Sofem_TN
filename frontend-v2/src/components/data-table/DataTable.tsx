@@ -7,6 +7,7 @@ import { applyFacets, isMono, searchRows, sortRows, toCsv, type Col, type Dir, t
 import { usePhone } from '../../lib/useMediaQuery'
 import { useOnChange } from '../../lib/useOnChange'
 import type { ServerPaging } from './serverTable'
+import { useRememberView, useTableMemory } from './tableMemory'
 
 type Props<T> = {
   /** Stable id: remembers column visibility, sort and page size per table. */
@@ -43,9 +44,11 @@ const load = (id: string): Saved => {
 export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowClick, loading, pageSize: defaultSize = 25, initialFacets, exportName, actions, empty, serverPaging: sp }: Props<T>) {
   const { t } = useT()
   const [saved, setSaved] = useState<Saved>(() => load(id))
-  const [clientQuery, setClientQuery] = useState('')
-  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>(() => initialFacets ?? {})
-  const [clientPage, setPage] = useState(0)
+  const { start, key: viewKey } = useTableMemory(id, !!initialFacets || !!sp) // server mode: remembered by useServerTable
+  const [clientQuery, setClientQuery] = useState(start.query ?? '')
+  const [clientSelected, setSelected] = useState<Record<string, string | number | null>>(() => initialFacets ?? start.facets ?? {})
+  const [clientPage, setPage] = useState(start.page ?? 0)
+  useRememberView(sp ? null : viewKey, { query: clientQuery, facets: clientSelected, page: clientPage })
   // Server mode: the box is typed into freely and the API is asked once typing pauses.
   const [text, setText] = useState(sp?.query ?? '')
   const spRef = useRef(sp)
@@ -92,11 +95,13 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
   const total = sp ? sp.total : filtered.length
   const pages = Math.max(1, Math.ceil(total / size))
   const cur = Math.min(sp ? sp.page : clientPage, pages - 1)
-  useOnChange([clientQuery, clientSelected, saved.sort, size], () => setPage(0))
+  // Not on the first render, which may restore the page the user left.
+  const [shown, setShown] = useState(false)
+  useOnChange([clientQuery, clientSelected, saved.sort, size], () => { if (shown) setPage(0); else setShown(true) })
   const slice = serverMode ? filtered : filtered.slice(cur * size, cur * size + size)
   const goPage = (p: number) => (sp ? sp.onPage(p) : setPage(p))
   // Rows were removed (or the filter narrowed) while on a late page: come back to the last one that exists.
-  const overshoot = !!sp && !sp.fetching && sp.page > pages - 1
+  const overshoot = !!sp && !loading && !sp.fetching && sp.page > pages - 1
   useEffect(() => { if (overshoot) spRef.current?.onPage(pages - 1) }, [overshoot, pages])
   const filtering = query.trim() !== '' || Object.values(selected).some((v) => v !== null && v !== undefined)
 
@@ -139,6 +144,7 @@ export function DataTable<T>({ id, rows, columns, getRowId, facets = [], onRowCl
             <SmartSelect ariaLabel={f.label} placeholder={f.label} options={facetOptions(f)} value={selected[f.id] ?? null} onChange={(v) => (sp ? sp.onFacet?.(f.id, v) : setSelected((s) => ({ ...s, [f.id]: v })))} clearable />
           </div>
         ))}
+        {filtering && total > 0 && <button type="button" onClick={reset} className="text-sm text-accent hover:underline">{t('table.reset')}</button>}
         <div ref={chooserRef} className="relative ms-auto flex flex-wrap items-center justify-end gap-2">
           {actions}
           <button type="button" onClick={() => void exportCsv()} aria-label={t('table.export')} title={t('table.export')} className="rounded-md border border-line p-2 text-muted hover:text-fg"><Download size={16} aria-hidden /></button>

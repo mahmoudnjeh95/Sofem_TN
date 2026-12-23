@@ -69,7 +69,7 @@ export function ToInvoicePage() {
     <div>
       <PageHeader title={t('nav.i.toInvoice')} subtitle={t('toInv.hint')} />
       {rows.length > 0 && (
-        <StatGrid className="mb-4">
+        <StatGrid cols={3} className="mb-4">
           <Stat label={t('toInv.kpi.total')} value={total(rows)} format={fmt} tone="warning" />
           <Stat label={t('toInv.kpi.drafts')} value={rows.length} />
           <Stat label={t('toInv.kpi.oldest')} value={Math.max(0, ...ages)} hint={t('toInv.kpi.oldestHint')} />

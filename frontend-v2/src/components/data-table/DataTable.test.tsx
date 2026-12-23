@@ -105,3 +105,22 @@ test('codes and document numbers use the monospace font', () => {
   expect(screen.getByText('MAT-002').closest('td')).toHaveClass('num')
   expect(screen.getByText('Acier').closest('td')).not.toHaveClass('num')
 })
+
+test('coming back to the list finds the same search, filter and page; another user starts afresh', async () => {
+  const u = userEvent.setup()
+  localStorage.setItem('token', 'x'); localStorage.setItem('username', 'sami')
+  let v = mount()
+  await u.type(screen.getByRole('textbox', { name: /Rechercher/ }), 'Client')
+  await u.click(screen.getByRole('button', { name: 'Page suivante' }))
+  v.unmount(); v = mount()
+  expect(screen.getByRole('textbox', { name: /Rechercher/ })).toHaveValue('Client')
+  expect(screen.getByText('Page 2 sur 3')).toBeInTheDocument()
+  v.unmount(); v = mount({ initialFacets: { city: 'Sfax' } }) // a link with its own filter
+  expect(screen.getByRole('textbox', { name: /Rechercher/ })).toHaveValue('')
+  expect(screen.getByText('Page 1 sur 2')).toBeInTheDocument()
+  await u.click(screen.getByRole('button', { name: 'Réinitialiser les filtres' }))
+  expect(screen.getByText('Page 1 sur 3')).toBeInTheDocument()
+  await u.type(screen.getByRole('textbox', { name: /Rechercher/ }), 'Client 1')
+  v.unmount(); localStorage.setItem('username', 'leila'); mount()
+  expect(screen.getByRole('textbox', { name: /Rechercher/ })).toHaveValue('')
+})

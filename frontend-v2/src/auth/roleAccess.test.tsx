@@ -32,7 +32,7 @@ const MENU: Record<(typeof ROLES)[number], string[]> = {
   WAREHOUSE_MANAGER: ['dashboard', 'mySpace', 'delivery', 'mrp', 'purchaseRequests', 'rfq', 'purchaseOrders', 'receipts',
     'purchaseInvoices', 'suppliers', 'inventory', 'availability', 'products', 'variants', 'materials', 'warehouses', 'expenses', 'dataImport'],
   QUALITY_MANAGER: ['dashboard', 'mySpace', 'analytics', 'reports', 'delivery', 'workOrders', 'quality', 'nonConformities'],
-  FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'studio', 'reports', 'quotes', 'orders', 'invoices', 'creditNotes', 'customers',
+  FINANCE: ['dashboard', 'mySpace', 'approvals', 'analytics', 'studio', 'reports', 'quotes', 'orders', 'invoices', 'toInvoice', 'creditNotes', 'customers',
     'pricing', 'purchaseInvoices', 'receivables', 'collections', 'paymentPlans', 'withholdings', 'writeoffs', 'refunds',
   'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'employees', 'dataImport'],
   OPERATOR: [],

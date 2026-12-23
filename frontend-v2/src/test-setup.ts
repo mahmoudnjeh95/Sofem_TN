@@ -8,3 +8,6 @@ configure({ asyncUtilTimeout: 3000 })
 class RO { observe() {} unobserve() {} disconnect() {} }
 ;(globalThis as any).ResizeObserver ??= RO
 Element.prototype.scrollIntoView ??= function () {}
+
+// Lists remember their search and filters for the browser tab: one test must not inherit them from another.
+beforeEach(() => sessionStorage.clear())
