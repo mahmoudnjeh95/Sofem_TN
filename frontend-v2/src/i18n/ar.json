@@ -5245,5 +5245,9 @@
   "toInv.done": "تم إنشاء {{n}} مسودة.",
   "toInv.seeDrafts": "عرض المسودات",
   "toInv.refused": "رُفض {{n}}: {{details}}",
-  "toInv.empty": "تمت فوترة كل شيء."
+  "toInv.empty": "تمت فوترة كل شيء.",
+  "wo.docs.workshop": "ظاهر للورشة",
+  "wo.docs.workshopOf": "ظاهر للورشة: {{nom}}",
+  "wo.docs.workshopHint": "يمكن لمشغلي الأمر فتح الملفات المحددة على اللوحة (رسوم، تعليمات). لا تحدد وثيقة تتضمن أسعارا.",
+  "opd.plansError": "تعذر تحميل الرسوم."
 }

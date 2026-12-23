@@ -5245,5 +5245,9 @@
   "toInv.done": "{{n}} draft(s) created.",
   "toInv.seeDrafts": "See the drafts",
   "toInv.refused": "{{n}} refused: {{details}}",
-  "toInv.empty": "Everything is invoiced."
+  "toInv.empty": "Everything is invoiced.",
+  "wo.docs.workshop": "Shown to the workshop",
+  "wo.docs.workshopOf": "Shown to the workshop: {{nom}}",
+  "wo.docs.workshopHint": "Operators of the order can open the ticked files on their tablet (drawings, instructions). Do not tick a document that shows prices.",
+  "opd.plansError": "The drawings could not be loaded."
 }

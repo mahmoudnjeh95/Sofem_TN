@@ -297,3 +297,16 @@ test('the action is kept even when the browser itself says it is offline', async
     await waitFor(() => expect(loadQueue()).toHaveLength(1))
   } finally { onlineManager.setOnline(true) }
 })
+
+test('the job card offers the drawings chosen for the workshop; a file that is gone says so', async () => {
+  const u = userEvent.setup()
+  vi.spyOn(window, 'open').mockReturnValue(null)
+  const calls = mockApi({ ...base, 'GET /api/of/7': { numero: 'OF-0007', notes: 'Ébavurer', operations: [], bom: [] }, 'GET /api/of/7/plans': [{ id: 4, filename: 'plan-axe.pdf' }], 'GET /api/of/7/plans/4/download': () => fail(404, 'Document introuvable') })
+  view()
+  const card = (await screen.findByText('Tournage')).closest('article') as HTMLElement
+  await u.click(within(card).getByRole('button', { name: /Plan et matières/ }))
+  expect(await within(card).findByText('Ébavurer')).toBeInTheDocument()
+  await u.click(await within(card).findByRole('button', { name: 'plan-axe.pdf' }))
+  await waitFor(() => expect(calls.some((c) => c.path === '/api/of/7/plans/4/download')).toBe(true))
+  expect(await within(card).findByRole('alert')).toHaveTextContent('Document introuvable')
+})

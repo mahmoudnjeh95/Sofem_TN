@@ -5245,5 +5245,9 @@
   "toInv.done": "{{n}} brouillon(s) créé(s).",
   "toInv.seeDrafts": "Voir les brouillons",
   "toInv.refused": "{{n}} refusé(s) : {{details}}",
-  "toInv.empty": "Tout est facturé."
+  "toInv.empty": "Tout est facturé.",
+  "wo.docs.workshop": "Visible à l’atelier",
+  "wo.docs.workshopOf": "Visible à l’atelier : {{nom}}",
+  "wo.docs.workshopHint": "Les opérateurs de l’ordre ouvrent sur leur tablette les fichiers cochés (plans, consignes). Ne cochez pas un document avec des prix.",
+  "opd.plansError": "Les plans n’ont pas pu être chargés."
 }

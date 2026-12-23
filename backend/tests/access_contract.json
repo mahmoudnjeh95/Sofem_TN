@@ -1336,6 +1336,20 @@
   "QUALITY_MANAGER",
   "SUPERVISOR"
  ],
+ "GET /api/of/{of_id}/plans": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/{of_id}/plans/{doc_id}/download": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
  "GET /api/operateurs": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -3041,6 +3055,11 @@
   "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/documents/{doc_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
  ],
  "PUT /api/of/{of_id}/full": [
   "ADMIN",

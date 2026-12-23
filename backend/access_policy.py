@@ -117,7 +117,9 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/of/{of_id}", PRODUCTION_VIEW | {O, F}),
     ("PUT", "/api/of/{of_id}/operations/{op_id}", OPERATOR_FLOOR),   # operators: own operations only
     (R,   "/api/of/{of_id}/dossier", PRODUCTION_VIEW | {W, F}),
+    (R,   "/api/of/{of_id}/plans*", OPERATOR_FLOOR),      # files chosen for the workshop, own orders only
     (R,   "/api/of/{of_id}/documents*", PRODUCTION_VIEW | {F}),
+    ("PUT", "/api/of/{of_id}/documents/{doc_id}", {M, C}),     # which files the workshop sees
     (WR,  "/api/of/{of_id}/documents*", {M, C, F}),
     (WR,  "/api/of/{of_id}/prix-snapshot", {M, F}),
     (R,   "/api/of/*", PRODUCTION_VIEW),
