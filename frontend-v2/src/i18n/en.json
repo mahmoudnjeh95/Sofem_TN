@@ -5293,5 +5293,10 @@
   "pay.dep.login": "Login closed: {{login}}.",
   "notif.departs.title": "{{n}} departure(s) to close",
   "notif.departs.detail": "Exit date passed, access still open: People > Employees",
-  "pr.bulk.doneOrders": "{{n}} request(s) approved. Orders to send: {{orders}}."
+  "pr.bulk.doneOrders": "{{n}} request(s) approved. Orders to send: {{orders}}.",
+  "mch.move.title": "Work waiting for this machine",
+  "mch.move.to": "Give to another machine",
+  "mch.move.ok": "Move ({{n}})",
+  "mch.move.done": "{{n}} operation(s) moved to {{name}}.",
+  "mch.move.slots": "Planning: {{n}} slot(s) are still on the old machine and need moving."
 }

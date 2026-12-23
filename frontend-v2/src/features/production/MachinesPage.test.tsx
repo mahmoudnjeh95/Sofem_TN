@@ -74,3 +74,16 @@ test('hour counter: shows the overdue badge and records a service at the current
   await u.click(await dlg().findByRole('button', { name: 'Entretien effectué' }))
   await waitFor(() => expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ intervalle_heures: 200, entretien_fait: true }))
 })
+test('a broken-down machine gives its waiting work to another one', async () => {
+  const u = userEvent.setup()
+  const op = (id: number, statut = 'PENDING') => ({ id, operation_nom: `Op ${id}`, statut, of_id: 9, of_numero: 'OF-9' })
+  const calls = mockApi({ ...base, 'GET /api/machines/2': MACHINES[1], 'GET /api/machines/2/operations': [op(1, 'IN_PROGRESS'), op(2), op(3)], 'POST /api/machines/2/transferer': { deplacees: 1, creneaux: 2 } })
+  renderWithProviders(<MachinesPage />)
+  await u.click(await screen.findByText('Fraiseuse', { selector: '.font-medium' }))
+  expect(await dlg().findAllByRole('checkbox')).toHaveLength(2) // the running one cannot be moved
+  await u.click(dlg().getByRole('checkbox', { name: 'OF-9 Op 3' }))
+  await u.click(dlg().getByLabelText('Donner à une autre machine')); await u.click(await screen.findByRole('option', { name: /Tour CNC/ }))
+  await u.click(dlg().getByRole('button', { name: 'Déplacer (1)' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ vers: 1, operation_ids: [2] }))
+  expect(await dlg().findByText(/1 opération déplacée vers Tour CNC.*Planning/)).toBeInTheDocument()
+})

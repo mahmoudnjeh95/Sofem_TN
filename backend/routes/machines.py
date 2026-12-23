@@ -1,7 +1,7 @@
 """SOFEM MES v6.0 — Machines (Commit 01 — ISO 9001 soft delete)"""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id
+from database import get_db, q, exe, serialize, soft_delete, log_activity, cancel_document, exe_id, atomic
 from auth import require_roles_decorator, get_current_user, require_any_role, require_manager_or_admin
 
 # Machines page: workshop chief. The monitor (supervisor) and expenses per machine (warehouse,
@@ -9,7 +9,7 @@ from auth import require_roles_decorator, get_current_user, require_any_role, re
 MACHINE_READ_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER", "FINANCE"]
 MACHINE_WRITE_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER"]
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, Field
 from models import MachineCreate, MachineUpdate, DeactivateRequest, CancelRequest
 from activity_logger import log_database_operation, log_with_data, log_delete
@@ -109,6 +109,60 @@ def update_machine_heures(mid: int, data: MachineHeures, request: Request,
     resp = {k: v for k, v in sets.items() if k != "heures_base_at"}
     resp.update(compteur_heures=round(new_base + auto, 1), heures_base=new_base, heures_auto=auto)
     return {"message": "Compteur d'heures mis à jour", **resp}
+
+
+_A_VENIR = """
+    FROM of_operations o JOIN ordres_fabrication of2 ON of2.id = o.of_id
+    LEFT JOIN produits p ON p.id = of2.produit_id
+    WHERE o.machine_id=%s AND o.statut IN ('PENDING','IN_PROGRESS') AND of2.statut NOT IN ('COMPLETED','CANCELLED')"""
+
+
+@router.get("/{mid}/operations", dependencies=[Depends(require_roles_decorator(MACHINE_WRITE_ROLES))])
+def machine_operations(mid: int, conn=Depends(get_db), user=Depends(get_current_user)):
+    """The work that waits for this machine (and what runs on it now), the most urgent order first."""
+    from routes.of.access import chef_scope_sql
+    scope, sp = chef_scope_sql(user, "of2")
+    return serialize(q(conn, f"""
+        SELECT o.id, o.nom AS operation_nom, o.statut, o.of_id, of2.numero AS of_numero, of2.date_echeance, p.nom AS produit_nom
+        {_A_VENIR} {scope} ORDER BY (o.statut='IN_PROGRESS') DESC, of2.date_echeance NULLS LAST, of2.id, o.ordre""", [mid, *sp])) or []
+
+
+class Transfert(BaseModel):
+    vers: int
+    operation_ids: List[int] = Field(min_length=1, max_length=500)
+
+
+@router.post("/{mid}/transferer", dependencies=[Depends(require_roles_decorator(MACHINE_WRITE_ROLES))])
+@atomic
+def transferer_operations(mid: int, data: Transfert, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
+    """Breakdown: the operations not started yet go to another machine. Planning slots are not moved (they need a free
+    time on the other machine): their number is returned."""
+    from routes.of.access import chef_scope_sql
+    from routes.of.operations import check_machine_usable
+    if data.vers == mid:
+        raise HTTPException(400, "Choisissez une autre machine")
+    cible = q(conn, "SELECT code, nom, actif FROM machines WHERE id=%s", (data.vers,), fetch_one=True)
+    if not cible or cible.get("actif") is False:
+        raise HTTPException(400, "Machine introuvable")
+    check_machine_usable(conn, data.vers)
+    source = q(conn, "SELECT code, nom FROM machines WHERE id=%s", (mid,), fetch_one=True)
+    if not source:
+        raise HTTPException(404, "Machine introuvable")
+    scope, sp = chef_scope_sql(user, "of2")
+    ops = q(conn, f"""SELECT o.id, o.of_id, of2.numero, o.nom {_A_VENIR} AND o.statut='PENDING' AND o.id = ANY(%s) {scope}
+                      ORDER BY o.id FOR UPDATE OF o""", [mid, data.operation_ids, *sp]) or []
+    if len(ops) != len(set(data.operation_ids)):
+        raise HTTPException(409, "Une opération a démarré ou changé entre-temps : rechargez la liste")
+    exe(conn, "UPDATE of_operations SET machine_id=%s WHERE id = ANY(%s)", (data.vers, [o["id"] for o in ops]))
+    ofs = sorted({o["of_id"] for o in ops})
+    for of_id in ofs:
+        noms = ", ".join(o["nom"] for o in ops if o["of_id"] == of_id)
+        log_activity(conn, "UPDATE", "OF", of_id, next(o["numero"] for o in ops if o["of_id"] == of_id), user.get("id"),
+                     f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                     changes_summary=f"{noms} : machine {source.get('code') or source['nom']} → {cible.get('code') or cible['nom']}")
+    creneaux = q(conn, """SELECT count(*) AS n FROM planning_production WHERE machine_id=%s AND of_id = ANY(%s)
+                          AND statut NOT IN ('TERMINE','ANNULE') AND date_fin >= CURRENT_TIMESTAMP""", (mid, ofs), fetch_one=True)["n"]
+    return {"deplacees": len(ops), "creneaux": creneaux}
 
 
 @router.get("/{mid}", dependencies=[Depends(require_roles_decorator(MACHINE_READ_ROLES))])

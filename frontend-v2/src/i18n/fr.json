@@ -5293,5 +5293,10 @@
   "pay.dep.login": "Compte de connexion fermé : {{login}}.",
   "notif.departs.title": "{{n}} départ(s) à clôturer",
   "notif.departs.detail": "Date de sortie passée, accès encore ouverts : Personnel > Employés",
-  "pr.bulk.doneOrders": "{{n}} demande(s) approuvée(s). Commandes à envoyer : {{orders}}."
+  "pr.bulk.doneOrders": "{{n}} demande(s) approuvée(s). Commandes à envoyer : {{orders}}.",
+  "mch.move.title": "Travail prévu sur cette machine",
+  "mch.move.to": "Donner à une autre machine",
+  "mch.move.ok": "Déplacer ({{n}})",
+  "mch.move.done": "{{n}} opération(s) déplacée(s) vers {{name}}.",
+  "mch.move.slots": "Planning : {{n}} créneau(x) restent sur l’ancienne machine, à déplacer."
 }
