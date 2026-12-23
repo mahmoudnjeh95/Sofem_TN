@@ -16,8 +16,10 @@ def new_employee(app, base=1500, chef=False, enfants=0, regime="48", **extra):
 
 
 def only_active(app, *ids):
-    """Deactivate every employee except ``ids`` (preparing a month makes a slip per active employee)."""
-    app.sql("UPDATE employes SET actif = (id = ANY(%s))", (list(ids),))
+    """Deactivate every employee except ``ids`` (preparing a month makes a slip per active employee, and a last one
+    for whoever left during it: the others' exit dates are cleared)."""
+    app.sql("UPDATE employes SET actif = (id = ANY(%s)), date_sortie = CASE WHEN id = ANY(%s) THEN date_sortie END",
+            (list(ids), list(ids)))
 
 
 def slip(app, eid, periode, prevue=None, **edit):

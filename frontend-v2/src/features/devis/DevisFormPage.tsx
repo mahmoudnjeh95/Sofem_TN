@@ -19,6 +19,7 @@ import { isVersionConflict } from '../../lib/version'
 import { creditWarning, useClientSituation, useCreateDevis, useDevis, useUpdateDevis, type DevisPayload } from './devisApi'
 import { useCreateCommande, type CommandePayload } from '../commandes/commandesApi'
 import { headRules, lineRules, type Head, type Line } from './devisRules'
+import { PriceHistory } from './PriceHistory'
 import { DateInput } from '../../components/DateInput'
 import { DraftBanner } from '../../components/DraftBanner'
 import { useDraft } from '../../lib/useDraft'
@@ -171,6 +172,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
     [produits],
   )
   const client = clients.find((c) => c.id === h.client_id)
+  const basePrices = useMemo(() => new Map(produits.filter((p) => p.prix_vente_ht != null).map((p) => [p.id, Number(p.prix_vente_ht)])), [produits])
 
   const validLines = lines.map((l) => l.values).filter((l) => l.designation.trim() !== '')
   // Same engine as the server: each line rounded, its product's VAT rate and FODEC flag; a line
@@ -358,6 +360,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
           />
           {askProd && <NewProductDialog key={`${askProd.row}:${askProd.nom}`} nom={askProd.nom} onClose={() => setAskProd(null)} onCreated={productCreated}
             onLater={(nom) => { setAskProd(null); markNewProduct(askProd.row, nom) }} />}
+          <PriceHistory clientId={h.client_id} lines={lines.map((l) => l.values)} basePrices={basePrices} copied={!!fromId} onUse={(i, price) => setL(i, 'prix_unitaire_ht', price)} />
           <p className="mt-3 text-sm text-muted">{t('quotes.autoHint')} {t('quotes.newProductHint')}</p>
           {newProducts.length > 0 && (
             <p role="status" data-testid="new-products-info" className="mt-3 rounded-md bg-accent-bg px-3 py-2 text-sm text-accent">

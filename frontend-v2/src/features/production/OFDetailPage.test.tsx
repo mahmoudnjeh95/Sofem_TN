@@ -235,6 +235,14 @@ test('documents are listed and can be deleted; uploads send base64 with the file
   await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
   vi.unstubAllGlobals()
 })
+test('a file is shown to the workshop with one tick', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base(), 'PUT /api/of/7/documents/4': { id: 4, pour_atelier: true } })
+  page()
+  const docs = within(await screen.findByRole('region', { name: 'Documents' }))
+  await u.click(await docs.findByRole('checkbox', { name: 'Visible à l’atelier : plan.pdf' }))
+  await waitFor(() => expect(calls.find((c) => c.path === '/api/of/7/documents/4')?.body).toEqual({ pour_atelier: true }))
+})
 test('a chef d’atelier does not get a delete button on documents (only admin or manager may delete)', async () => {
   localStorage.setItem('role', 'CHEF_ATELIER')
   mockApi(base())

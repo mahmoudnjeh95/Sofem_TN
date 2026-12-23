@@ -15,7 +15,7 @@ from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE
 from models import BCCreate,CancelRequest
 from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_delete, log_with_data
-from datetime import datetime
+from datetime import date, datetime
 import io
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -37,6 +37,12 @@ class EmailRequest(BaseModel):
     to: str
     subject: Optional[str] = None
     message: Optional[str] = None
+    relance: bool = False   # late order: ask when the rest will arrive
+
+
+class DateLivraison(BaseModel):
+    date_livraison_prevue: Optional[date] = None
+
 
 router = APIRouter(prefix="/api/achats/bc", tags=["achats-bc"])
 
@@ -423,6 +429,41 @@ def print_bc(bc_id: int, user=Depends(require_pdf_roles(PURCHASE_DOC_ROLES)), db
     )
 
 
+def _relance_text(db, bc_id, bc, fname, cfg) -> str:
+    reste = q(db, f"""
+        SELECT * FROM (
+            SELECT l.id, l.description, l.unite, l.quantite - COALESCE((SELECT SUM(brl.quantite_recue) FROM br_lignes brl
+                       JOIN bons_reception br ON br.id = brl.br_id
+                       WHERE brl.bc_ligne_id = l.id AND {BR_EN_STOCK}), 0) AS reste
+            FROM bc_lignes l WHERE l.bc_id = %s) x
+        WHERE reste > 0 ORDER BY id""", (bc_id,)) or []
+    prevue = bc.get("date_livraison_prevue")
+    quand = f", dont la livraison était prévue le {str(prevue)[8:10]}/{str(prevue)[5:7]}/{str(prevue)[:4]}" if prevue else ""
+    lignes = "\n".join(f"- {l['description']} : {float(l['reste']):g} {l['unite'] or ''}".rstrip() for l in reste)
+    return (f"Bonjour,\n\nSauf erreur de notre part, nous n'avons pas encore reçu la totalité du Bon de Commande {fname}{quand}.\n\n"
+            + (f"Reste à livrer :\n{lignes}\n\n" if lignes else "")
+            + f"Merci de nous confirmer la date de livraison.\n\nCordialement,\n{cfg.get('societe_nom','SOFEM')}")
+
+
+@router.put("/{bc_id}/livraison", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
+@atomic
+def set_date_livraison(bc_id: int, data: DateLivraison, db=Depends(get_db), user: dict = Depends(get_current_user), request: Request = None):
+    """New delivery date promised by the supplier, also for the rest of a partly received order."""
+    bc = lock_bc(db, bc_id)
+    if not bc:
+        raise HTTPException(404, "BC non trouvé")
+    check_version(db, "bons_commande", bc_id, request)
+    if bc["statut"] not in ("DRAFT", "ENVOYE", "RECU_PARTIEL"):
+        raise HTTPException(409, "Commande reçue ou annulée : la date de livraison ne change plus")
+    old, new = bc.get("date_livraison_prevue"), data.date_livraison_prevue
+    if new and bc.get("date_commande") and str(new) < str(bc["date_commande"])[:10]:
+        raise HTTPException(400, "La livraison est avant la date de commande")
+    exe(db, "UPDATE bons_commande SET date_livraison_prevue=%s WHERE id=%s", (new, bc_id))
+    log_activity(db, "UPDATE", "BC", bc_id, bc["numero"], user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
+                 changes_summary=f"BC {bc['numero']} : livraison prévue {old or '—'} → {new or '—'}")
+    return {"id": bc_id, "date_livraison_prevue": new}
+
+
 @router.post("/{bc_id}/email", dependencies=[Depends(require_roles_decorator(PURCHASE_DOC_ROLES))])
 def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
     bc  = _get_bc_for_pdf(bc_id, db)
@@ -430,7 +471,11 @@ def email_bc(bc_id: int, data: EmailRequest, db=Depends(get_db)):
     pdf = _build_bc_pdf(bc, cfg)
     fname   = bc.get("bc_numero", f"BC-{bc_id}")
     subject = data.subject or f"Bon de Commande {fname} — {cfg.get('societe_nom','SOFEM')}"
-    body    = data.message or (
+    if data.relance:
+        if bc.get("statut") not in ("ENVOYE", "RECU_PARTIEL"):
+            raise HTTPException(409, "Seule une commande envoyée et non reçue se relance")
+        subject = data.subject or f"Relance : Bon de Commande {fname} — {cfg.get('societe_nom','SOFEM')}"
+    body    = data.message or (_relance_text(db, bc_id, bc, fname, cfg) if data.relance else
         f"Veuillez trouver ci-joint le Bon de Commande {fname}.\n\n"
         f"Fournisseur: {bc.get('fournisseur','—')}\n"
         f"Reference DA: {bc.get('da_numero','—')}\n\n"

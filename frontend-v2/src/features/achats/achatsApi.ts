@@ -1,12 +1,19 @@
 import type { HistoryEvent } from '../../components/HistoryTimeline'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
+import { isoToday } from '../../lib/dates'
 import { reloadOnConflict, shownVersion } from '../../lib/version'
 
 export type BCLigne = { id?: number; materiau_id: number | null; materiau_nom?: string | null; description: string; quantite: number; unite?: string | null }
 export type BC = { fournisseur_email?: string | null; id: number; numero: string; fournisseur: string; statut: string; date_commande?: string | null; date_livraison_prevue?: string | null; da_numero?: string | null; notes?: string | null; lignes?: BCLigne[] }
 export type BCPayload = { fournisseur: string; da_id: number | null; date_livraison_prevue: string | null; notes: string | null; lignes: { materiau_id: number | null; description: string; quantite: number; unite: string }[] }
 
+/** Same rule as the "late orders" alert: the planned date is past and the goods are not all in. */
+export const isLateBC = (b: Pick<BC, 'statut' | 'date_livraison_prevue'>) => !!b.date_livraison_prevue && b.date_livraison_prevue.slice(0, 10) < isoToday() && !['RECU', 'ANNULE', 'CANCELLED'].includes(b.statut)
+export function useBCDate(id: number) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (d: string | null) => api(`/api/achats/bc/${id}/livraison`, { method: 'PUT', body: { date_livraison_prevue: d } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['bc'] }) })
+}
 export const useBCList = () => useQuery({ queryKey: ['bc'], queryFn: () => api<BC[]>('/api/achats/bc') })
 export const useBC = (id: number) => useQuery({ queryKey: ['bc', id], queryFn: () => api<BC>(`/api/achats/bc/${id}`), enabled: Number.isFinite(id) })
 

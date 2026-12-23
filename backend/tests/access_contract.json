@@ -981,6 +981,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/factures/a-facturer": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/factures/acomptes": [
   "ADMIN",
   "FINANCE",
@@ -1331,6 +1336,20 @@
   "QUALITY_MANAGER",
   "SUPERVISOR"
  ],
+ "GET /api/of/{of_id}/plans": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/{of_id}/plans/{doc_id}/download": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "OPERATOR",
+  "SUPERVISOR"
+ ],
  "GET /api/operateurs": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1494,6 +1513,11 @@
   "SUPERVISOR"
  ],
  "GET /api/pricing/conditions": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/pricing/last-prices": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2561,6 +2585,10 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/paie/employes/{eid}/depart": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/paie/salaires/payer": [
   "ADMIN",
   "FINANCE",
@@ -2833,6 +2861,11 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "PUT /api/achats/bc/{bc_id}/livraison": [
+  "ADMIN",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "PUT /api/achats/bc/{bc_id}/statut": [
   "ADMIN",
   "MANAGER",
@@ -3036,6 +3069,11 @@
   "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/documents/{doc_id}": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
  ],
  "PUT /api/of/{of_id}/full": [
   "ADMIN",

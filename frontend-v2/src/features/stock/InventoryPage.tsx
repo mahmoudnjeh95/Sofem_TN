@@ -12,6 +12,8 @@ import { QueryError } from '../../components/QueryState'
 import { api } from '../../lib/api'
 import { money, fmtDate } from '../../lib/format'
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { ScanLine } from 'lucide-react'
 import { useMateriaux } from '../../lib/queries'
 import { toCsv } from './countLogic'
 import { mergeReorder, reorderSuggestions, type MrpRow } from './reorderLogic'
@@ -45,6 +47,7 @@ export function InventoryPage() {
   // Ticked by default: untick what should wait.
   const [skip, setSkip] = useState<number[]>([])
   const chosen = reorder.filter((r) => !skip.includes(r.id) && r.suggested > 0)
+  const canCount = ['ADMIN', 'MANAGER', 'WAREHOUSE_MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
   const canRequest = visibleGroups(getSession()?.role ?? '').some((g) => g.items.some((e) => (e.tabs ?? [e as { id: string }]).some((i) => i.id === 'purchaseRequests')))
   const createDA = useCreateDABulk()
   const ask = useConfirm()
@@ -78,9 +81,9 @@ export function InventoryPage() {
   return (
     <div>
       <PageHeader title={t('nav.i.inventory')} subtitle={data?.scope_label}
-        actions={<div role="group" aria-label={t('inv.periodLabel')} className="inline-flex rounded-md border border-line p-0.5">
+        actions={<>{canCount && <Link to="/stock/materials?scan=1" className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent"><ScanLine size={16} aria-hidden />{t('mat.scan.open')}</Link>}<div role="group" aria-label={t('inv.periodLabel')} className="inline-flex rounded-md border border-line p-0.5">
           {PERIODS.map((p) => <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)} className={`rounded px-3 py-1.5 font-medium ${period === p ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>{t(`inv.period.${p}`)}</button>)}
-        </div>} />
+        </div></>} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : isLoading || !data ? <p className="text-muted">{t('common.loading')}</p> : (
         <div className="space-y-6">
           <StatGrid>{kpis.map(([k, label, v]) => <Stat key={k} testId={`kpi-${k}`} label={label} value={v} />)}</StatGrid>

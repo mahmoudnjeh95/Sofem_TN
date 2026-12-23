@@ -615,6 +615,58 @@ def concurrent_invoices(a):
     check("8 a down payment is deducted once even from two orders at the same time", n == 1 and res == [201, 409], (res, n))
 
 
+@block
+def to_invoice(a):
+    lst = lambda: {x["cle"]: x for x in a.get("/api/factures/a-facturer").json()}  # noqa: E731
+    of = _of(a)
+    r = lst().get(f"OF-{of}")
+    check("11 a finished work order waits for its invoice", r and r["montant_ht"] == 1000 and not r["blocage"], r)
+    f = a.post(f"/api/factures/from-of/{of}").json()["id"]
+    check("11 it leaves the list with its draft", f"OF-{of}" not in lst())
+    a.delete(f"/api/factures/{f}")
+    check("11 and comes back when the draft is deleted", f"OF-{of}" in lst())
+    # finished order: its work order and its service line on one draft
+    cl = a.client()
+    cmd, of2 = a.order(cl, [50]), _of(a)
+    check("11 an order of services alone is not announced", f"COMMANDE-{cmd}" not in lst())
+    rows("UPDATE ordres_fabrication SET commande_id=%s, client_id=%s WHERE id=%s", (cmd, cl, of2))
+    r = lst().get(f"COMMANDE-{cmd}")
+    check("11 an order is one row, services included", r and r["montant_ht"] == 1050 and r["client_id"] == cl and f"OF-{of2}" not in lst(), r)
+    rows("UPDATE ordres_fabrication SET produit_prix_snapshot=NULL WHERE id=%s", (of2,))
+    r = lst().get(f"COMMANDE-{cmd}")
+    check("11 without a price, the row says why", r and "prix de vente" in (r["blocage"] or ""), r)
+    rows("UPDATE ordres_fabrication SET produit_prix_snapshot=100 WHERE id=%s", (of2,))
+    f = a.post(f"/api/factures/from-commande/{cmd}", {}).json()
+    check("11 the draft carries the announced amount", f3(f["montant_ht"]) == 1050 and f"COMMANDE-{cmd}" not in lst(), f.get("montant_ht"))
+    b = one("""INSERT INTO bons_livraison (numero,type_bl,client_id,statut,date_livraison,montant_ht)
+               VALUES ('BL-FR-S1','STOCK',%s,'LIVRE',%s,80) RETURNING id""", (cl, TODAY))
+    r = lst().get(f"BL-{cl}")
+    check("11 delivered stock notes are grouped by customer", r and r["bl_ids"] == [b] and r["montant_ht"] == 80, r)
+
+
+@block
+def last_prices(a):
+    cl, autre, p = a.client(), a.client(), a.post("/api/produits", {"nom": "Prix FR", "prix_vente_ht": 90}).json()["id"]
+    get = lambda c: a.get(f"/api/pricing/last-prices?client_id={c}&produit_ids={p}").json()  # noqa: E731
+
+    def cmd(c, prix, jours, statut="CONFIRMEE"):
+        a.n += 1
+        i = one("INSERT INTO commandes_client (numero,client_id,date_commande,statut) VALUES (%s,%s,%s,%s) RETURNING id",
+                (f"CMD-PX{a.n}", c, TODAY - timedelta(days=jours), statut))
+        rows("INSERT INTO commande_client_lignes (commande_id,produit_id,designation,quantite,prix_unitaire_ht) VALUES (%s,%s,'x',3,%s)", (i, p, prix))
+    cmd(cl, 80, 200); cmd(cl, 85, 30); cmd(cl, 70, 1, "ANNULEE"); cmd(autre, 60, 1)
+    r = get(cl)
+    check("12 the last price is the customer's own, cancelled orders ignored", len(r) == 1 and f3(r[0]["prix"]) == 85 and f3(r[0]["quantite"]) == 3, r)
+    f = one("""INSERT INTO factures (numero,client_id,date_facture,date_echeance,statut,montant_ht,montant_ttc)
+               VALUES ('FAC-PX1',%s,%s,%s,'BROUILLON',81,81) RETURNING id""", (cl, TODAY, TODAY))
+    rows("INSERT INTO facture_lignes (facture_id,produit_id,designation,quantite,prix_unitaire_ht,remise_pct) VALUES (%s,%s,'x',1,90,10)", (f, p))
+    check("12 a draft invoice is not a price given", f3(get(cl)[0]["prix"]) == 85)
+    rows("UPDATE factures SET statut='ENVOYEE' WHERE id=%s", (f,))
+    r = get(cl)
+    check("12 an issued invoice is, discount deducted", f3(r[0]["prix"]) == 81 and r[0]["numero"] == "FAC-PX1", r)
+    check("12 nothing for a new customer", get(a.client()) == [])
+
+
 # ── Drafts and receivables, data health ───────────────────────
 
 @block

@@ -197,3 +197,16 @@ test('a decimal quantity counted by scan is saved as typed, comma or dot', async
   await u.click(dlg().getByRole('button', { name: /Enregistrer \(1\)/ }))
   await waitFor(() => expect(calls.find((c) => c.path === '/api/materiaux/mouvement')?.body).toMatchObject({ materiau_id: 2, type: 'AJUSTEMENT', quantite: 12.5 }))
 })
+test('the count lists what is not counted yet and takes a typed quantity; the dashboard link opens it', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'POST /api/materiaux/mouvement': { stock_avant: 80, stock_apres: 0 } })
+  renderWithProviders(<MateriauxPage />, '/stock/materials?scan=1')
+  await u.type(await screen.findByLabelText('Scanner ou saisir un code'), 'M-002{Enter}')
+  await u.click(dlg().getByText(/^Pas encore compté/))
+  const qty = dlg().getByLabelText('Bronze CuSn8 Compté')
+  expect(dlg().queryByRole('button', { name: 'Ajouter' })).toBeDisabled() // an empty box never means zero
+  await u.type(qty, '0{Enter}')
+  expect(await dlg().findByText('Tous les articles sont comptés.')).toBeInTheDocument()
+  await u.click(dlg().getByRole('button', { name: /^Enregistrer/ }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toContainEqual(expect.objectContaining({ materiau_id: 3, type: 'AJUSTEMENT', quantite: 0 })))
+})

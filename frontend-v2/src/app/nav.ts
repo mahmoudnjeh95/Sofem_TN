@@ -3,7 +3,7 @@ import {
   FileText, Gauge, Handshake, HardHat, History, IdCard, KeyRound, Landmark, Layers, LayoutDashboard, LineChart, Lock, Package,
   PackageCheck, Percent, Puzzle, Radar, Receipt, ReceiptText, Send, Settings, ShieldCheck, ShoppingCart,
   SlidersHorizontal, Sun, Tag, Target, Truck, UserRound, Users, UsersRound, Wallet, Warehouse, Wrench, FileBarChart,
-  ClipboardList, Sparkles, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, FileSpreadsheet, ListChecks, Clock, type LucideIcon } from 'lucide-react'
+  ClipboardList, Sparkles, BadgePercent, Eraser, Undo2, FileMinus, Banknote, CalendarClock, FileCode2, Printer, LayoutTemplate, FileSpreadsheet, ListChecks, Clock, Hourglass, type LucideIcon } from 'lucide-react'
 import type { BadgeKind } from './useNavBadges'
 
 /** A routed page. `badge`: a to-do count shown on its menu row / tab (see useNavBadges). `tabLabelKey` is a shorter label used on its workspace tab (the full label stays for titles and Ctrl+K). */
@@ -36,7 +36,7 @@ export const NAV: NavGroup[] = [
     item('quotes', FileText, '/sales/quotes'),
     item('orders', ClipboardList, '/sales/orders'),
     item('delivery', Truck, '/sales/delivery'),
-    workspace('invoicing', Receipt, [short(item('invoices', Receipt, '/sales/invoices')), short(item('creditNotes', FileMinus, '/sales/credit-notes'))]),
+    workspace('invoicing', Receipt, [short(item('invoices', Receipt, '/sales/invoices')), short(item('toInvoice', Hourglass, '/sales/to-invoice')), short(item('creditNotes', FileMinus, '/sales/credit-notes'))]),
     master(item('customers', Users, '/sales/customers')),
     master(item('pricing', Tag, '/sales/pricing')),
   ]),
@@ -113,7 +113,7 @@ export const ROLE_PAGES: Record<string, string[]> = {
   warehouse_manager: ['inventory', 'warehouses', 'availability', 'mrp', 'materials', 'products', 'variants', 'purchaseRequests', 'rfq',
     'purchaseOrders', 'receipts', 'purchaseInvoices', 'suppliers', 'delivery', 'expenses', 'dataImport'],
   quality_manager: ['workOrders', 'quality', 'nonConformities', 'delivery', 'reports', 'analytics'],
-  finance: ['quotes', 'orders', 'invoices', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
+  finance: ['quotes', 'orders', 'invoices', 'toInvoice', 'creditNotes', 'customers', 'pricing', 'receivables', 'collections', 'paymentPlans',
     'withholdings', 'writeoffs', 'refunds', 'purchaseInvoices', 'supplierPayments', 'eInvoice', 'accounts', 'treasury', 'effects', 'expenses', 'payroll',
   'employees', 'accounting', 'fixedAssets', 'vat', 'closing', 'financialParams', 'reports', 'analytics', 'studio', 'approvals', 'dataImport'],
   supervisor: ['calendar', 'monitor', 'workOrders', 'delivery', 'inventory', 'materials', 'quality', 'nonConformities', 'approvals', 'expenses', 'attendance'],

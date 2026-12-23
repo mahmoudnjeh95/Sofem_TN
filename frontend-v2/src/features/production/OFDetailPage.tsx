@@ -39,7 +39,7 @@ function Elapsed({ start, label }: { start: string; label: string }) {
 }
 type BomLine = { id?: number; materiau_id: number; materiau_nom?: string; unite?: string; stock_actuel?: number; quantite_requise: number }
 type OF = { id: number; numero: string; produit_id: number; produit_nom: string; produit_code?: string; quantite: number; priorite?: string; statut: string; client_nom?: string | null; commande_numero?: string | null; bl_id?: number | null; bl_numero?: string | null; date_echeance?: string | null; atelier?: string | null; chef_projet_nom?: string | null; notes?: string | null; sous_traitant?: string | null; sous_traitant_cout?: number; produit_prix_snapshot?: number; cout_matieres?: number; cout_main_oeuvre?: number; cout_sous_traitance?: number; cout_revient?: number; operations: Op[]; bom: BomLine[] }
-type Doc = { id: number; filename: string; content_type: string; file_size: number; uploaded_by?: string | null; uploaded_at?: string }
+type Doc = { id: number; filename: string; content_type: string; file_size: number; uploaded_by?: string | null; uploaded_at?: string; pour_atelier?: boolean }
 type Short = { materiau: string; unite?: string; stock: number; requis: number; manque: number }
 const card = 'rounded-xl border border-line bg-surface p-5'
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent disabled:opacity-60'
@@ -377,6 +377,8 @@ function Documents({ id }: { id: number }) {
   const [err, setErr] = useState('')
   const refresh = () => qc.invalidateQueries({ queryKey: ['of', id, 'docs'] })
   const upload = useMutation({ mutationFn: (body: unknown) => api(`/api/of/${id}/documents`, { method: 'POST', body }), onSuccess: refresh })
+  const show = useMutation({ mutationFn: (d: Doc) => api(`/api/of/${id}/documents/${d.id}`, { method: 'PUT', body: { pour_atelier: !d.pour_atelier } }), onSuccess: refresh, onError: (x) => setErr((x as Error).message) })
+  const canShow = ['ADMIN', 'MANAGER', 'CHEF_ATELIER'].includes((getSession()?.role ?? '').toUpperCase())
   const del = useMutation({ mutationFn: (d: number) => api(`/api/of/${id}/documents/${d}`, { method: 'DELETE' }), onSuccess: refresh })
   // the server lets only an administrator or a manager delete a document
   const canDelete = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
@@ -394,8 +396,9 @@ function Documents({ id }: { id: number }) {
       <h2 className="mb-3 text-base font-semibold">{t('wo.docs')}</h2>
       {docs.length === 0 ? <p className="text-muted">{t('wo.docs.none')}</p> : (
         <ul>{docs.map((d) => (
-          <li key={d.id} className="flex items-center justify-between gap-3 border-t border-line py-2">
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2">
             <span className="font-medium">{d.filename}</span><span className="num text-sm text-muted">{Math.round(d.file_size / 1024)} Ko{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}</span>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!d.pour_atelier} disabled={!canShow || show.isPending} aria-label={t('wo.docs.workshopOf', { nom: d.filename })} onChange={() => show.mutate(d)} />{t('wo.docs.workshop')}</label>
             <span className="whitespace-nowrap">
               <button type="button" aria-label={`${t('wo.docs.open')} ${d.filename}`} onClick={() => openDocument(`/api/of/${id}/documents/${d.id}/download`).catch((x) => setErr((x as Error).message))} className="me-2 rounded-md border border-line px-3 py-1 text-sm hover:border-accent">{t('wo.docs.open')}</button>
               {canDelete && <button type="button" aria-label={`${t('wo.docs.delete')} ${d.filename}`} title={t('wo.docs.delete')} onClick={async () => { if (await ask({ message: t('wo.docs.deleteConfirm', { nom: d.filename }), confirmLabel: t('wo.docs.delete') })) del.mutate(d.id, { onError: (x) => setErr((x as Error).message) }) }} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-danger max-lg:p-3"><Trash2 size={14} /></button>}
@@ -403,6 +406,7 @@ function Documents({ id }: { id: number }) {
           </li>))}
         </ul>
       )}
+      {docs.length > 0 && <p className="mt-2 text-sm text-muted">{t('wo.docs.workshopHint')}</p>}
       <label className="mt-4 block"><span className="mb-1 block text-sm font-medium">{t('wo.docs.add')}</span><input type="file" accept="application/pdf,image/*" onChange={pick} aria-label={t('wo.docs.add')} /></label>
       {err && <p role="alert" className="mt-3 text-danger">{err}</p>}
     </section>

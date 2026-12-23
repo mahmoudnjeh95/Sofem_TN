@@ -34,8 +34,9 @@ export function FactureFormPage() {
   const [error, setError] = useState('')
   const create = useCreateFromBLs()
   const createOF = useCreateFromOF()
-  const [source, setSource] = useState<'bl' | 'of'>('bl')
-  const [ofId, setOfId] = useState<number | null>(null)
+  const fromOf = Number(useSearchParams()[0].get('of')) || null   // a finished work order picked in "To invoice"
+  const [source, setSource] = useState<'bl' | 'of'>(fromOf ? 'of' : 'bl')
+  const [ofId, setOfId] = useState<number | null>(fromOf)
   const ofs = useEligibleOFs(source === 'of')
   const selectedOf = (ofs.data ?? []).find((o) => o.id === ofId)
   // An order without a frozen price cannot be invoiced as "stamp only": the unit price must be entered here (it is then frozen on the order).

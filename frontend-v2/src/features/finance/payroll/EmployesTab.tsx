@@ -16,6 +16,7 @@ import { money } from '../../../lib/format'
 import { MODES, SITUATIONS, TYPES_CONTRAT, TYPES_PIECE, bankOfRib, isChief, useBanques, useEmployes, type Employe, type Enfant } from './api'
 import { alertCls, btn, btnPrimary } from './Panels'
 import { DateInput } from '../../../components/DateInput'
+import { DepartDialog } from './DepartDialog'
 import { Link, useSearchParams } from 'react-router-dom'
 
 type Op = { id: number; nom: string; prenom?: string | null }
@@ -54,6 +55,7 @@ export function EmployesTab({ title }: { title?: string } = {}) {
   const [fe, setFe] = useState<{ nom?: string; base?: string; numero?: string; kids?: string }>({})
   const [note, setNote] = useState('')
   const [warn, setWarn] = useState('')
+  const [leaving, setLeaving] = useState<Employe | null>(null)
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const setKid = (i: number, patch: Partial<Enfant>) => setF((s) => ({ ...s, kidsTouched: true, kids: s.kids.map((k, j) => (j === i ? { ...k, ...patch } : k)) }))
   const opts = (prefix: string, values: readonly string[]) => values.map((v) => ({ value: v, label: t(`${prefix}.${v}`) }))
@@ -167,9 +169,11 @@ export function EmployesTab({ title }: { title?: string } = {}) {
         footer={<><button type="button" onClick={() => setOpen(false)} className={btn}>{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className={btnPrimary}>{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <form id={FORM} onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
-            {cur && cur.actif && (
+            {cur && (
               <div className="flex flex-wrap gap-2 sm:col-span-2">
-                {(['avances', 'attestations'] as const).map((tab) => <Link key={tab} to={`/finance/payroll?tab=${tab}&employe=${cur.id}`} className={btn}>{t(`pay.emp.act.${tab}`)}</Link>)}
+                {/* Someone who left still needs a work certificate. */}
+                {(cur.actif ? (['avances', 'attestations'] as const) : (['attestations'] as const)).map((tab) => <Link key={tab} to={`/finance/payroll?tab=${tab}&employe=${cur.id}`} className={btn}>{t(`pay.emp.act.${tab}`)}</Link>)}
+                {cur.actif && <button type="button" className={btn} onClick={() => setLeaving(cur)}>{t('pay.dep.open')}</button>}
               </div>
             )}
             <Field label={t('pay.emp.matricule')} htmlFor="pe-mat"><input id="pe-mat" value={f.matricule} onChange={(e) => set('matricule', e.target.value)} className={inputCls} placeholder={t('pay.emp.matriculeHint')} /></Field>
@@ -237,6 +241,8 @@ export function EmployesTab({ title }: { title?: string } = {}) {
           </form>
         )}
       </Drawer>
+      {leaving && <DepartDialog key={leaving.id} emp={leaving} motifs={opts('pay.motif', MOTIFS_SORTIE)} onClose={() => setLeaving(null)}
+        onDone={(text, todo) => { setLeaving(null); setOpen(false); setNote(text); setWarn(todo); void refresh(); void qc.invalidateQueries({ queryKey: ['operateurs'] }) }} />}
     </div>
   )
 }

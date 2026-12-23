@@ -1445,6 +1445,10 @@ class OFDocCreate(BaseModel):
     content_type: str
     file_data:    str  # base64-encoded
 
+
+class OFDocVisibility(BaseModel):
+    pour_atelier: bool
+
 def _migrate_of_docs(db):
     """No-op: this schema is created by backend/migrations (see migrate.py). Kept so existing callers still work."""
     return None
@@ -1456,7 +1460,7 @@ def list_of_documents(of_id: int, db=Depends(get_db), user=Depends(get_current_u
     _migrate_of_docs(db)
     load_of_for(db, of_id, user)   # a chief sees only the documents of his own OFs
     return serialize(q(db, """
-        SELECT id, filename, content_type, file_size, uploaded_by, uploaded_at
+        SELECT id, filename, content_type, file_size, uploaded_by, uploaded_at, pour_atelier
         FROM of_documents WHERE of_id=%s ORDER BY uploaded_at DESC
     """, (of_id,)))
 
@@ -1486,13 +1490,46 @@ def upload_of_document(of_id: int, data: OFDocCreate, db=Depends(get_db),
 def download_of_document(of_id: int, doc_id: int, db=Depends(get_db), user=Depends(get_current_user)):
     _migrate_of_docs(db)
     load_of_for(db, of_id, user)
-    row = q(db, "SELECT * FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True)
-    if not row: raise HTTPException(404, "Document introuvable")
+    return _send_of_document(q(db, "SELECT * FROM of_documents WHERE id=%s AND of_id=%s", (doc_id, of_id), fetch_one=True))
+
+
+def _send_of_document(row):
+    if not row:
+        raise HTTPException(404, "Document introuvable")
     try:
         raw = base64.b64decode(row["file_data"])
     except Exception:
         raise HTTPException(500, "Données corrompues")
     return safe_file_response(raw, row["content_type"], row["filename"], download=True)
+
+
+@router.put("/{of_id}/documents/{doc_id}",
+            dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER","CHEF_ATELIER"]))])
+def set_of_document_visibility(of_id: int, doc_id: int, data: OFDocVisibility, db=Depends(get_db), user=Depends(get_current_user)):
+    """Show a file to the operators of the order, or hide it from them."""
+    load_of_for(db, of_id, user)
+    if not q(db, "UPDATE of_documents SET pour_atelier=%s WHERE id=%s AND of_id=%s RETURNING id",
+             (data.pour_atelier, doc_id, of_id), fetch_one=True):
+        raise HTTPException(404, "Document introuvable")
+    return {"id": doc_id, "pour_atelier": data.pour_atelier}
+
+
+# The workshop's view: only the files chosen for it, only on the orders the person works on.
+_ATELIER = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "OPERATOR"]
+
+
+@router.get("/{of_id}/plans", dependencies=[Depends(require_roles_decorator(_ATELIER))])
+def list_of_plans(of_id: int, db=Depends(get_db), user=Depends(get_current_user)):
+    load_of_for(db, of_id, user)
+    return serialize(q(db, """SELECT id, filename, content_type, file_size FROM of_documents
+                              WHERE of_id=%s AND pour_atelier ORDER BY filename, id""", (of_id,)))
+
+
+@router.get("/{of_id}/plans/{doc_id}/download", dependencies=[Depends(require_roles_decorator(_ATELIER))])
+def download_of_plan(of_id: int, doc_id: int, db=Depends(get_db), user=Depends(get_current_user)):
+    load_of_for(db, of_id, user)
+    return _send_of_document(q(db, "SELECT * FROM of_documents WHERE id=%s AND of_id=%s AND pour_atelier",
+                               (doc_id, of_id), fetch_one=True))
 
 @router.delete("/{of_id}/documents/{doc_id}",
                dependencies=[Depends(require_roles_decorator(["ADMIN","MANAGER"]))])

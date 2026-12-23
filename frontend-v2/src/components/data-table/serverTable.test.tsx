@@ -116,3 +116,20 @@ test('client mode is untouched when serverPaging is not given', () => {
   expect(bodyRows()).toHaveLength(25)
   expect(screen.getByRole('button', { name: 'Ville' })).toBeInTheDocument()
 })
+
+test('coming back to the list asks the API for the same search, sort and page', async () => {
+  const u = userEvent.setup()
+  const v = mount()
+  await screen.findByText('Client 01')
+  await u.click(screen.getByRole('button', { name: 'Nom' }))
+  await u.type(screen.getByRole('textbox', { name: /Rechercher/ }), 'Client')
+  await waitFor(() => expect(last().get('search')).toBe('Client'))
+  await u.click(screen.getByRole('button', { name: 'Page suivante' }))
+  await screen.findByText('Client 26')
+  v.unmount(); urls = []
+  mount()
+  expect(await screen.findByText('Client 26')).toBeInTheDocument()
+  expect(urls).toHaveLength(1)
+  expect([last().get('search'), last().get('sort'), last().get('offset')]).toEqual(['Client', 'name', '25'])
+  expect(screen.getByRole('textbox', { name: /Rechercher/ })).toHaveValue('Client')
+})

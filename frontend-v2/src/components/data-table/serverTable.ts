@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { api, apiWithMeta } from '../../lib/api'
 import type { Dir } from './tableLogic'
+import { useRememberView, useTableMemory } from './tableMemory'
 
 export type ServerSort = { col: string; dir: Dir } | null
 export type FacetValue = string | number | null
@@ -41,11 +42,13 @@ type TableOpts = { pageSize?: number; sortable?: string[]; defaultSort?: ServerS
 
 /** State of a server-driven table + the query params it implies. */
 export function useServerTable(id: string, { pageSize = 25, sortable, defaultSort = null, initialFacets }: TableOpts = {}) {
-  const [page, setPage] = useState(0)
+  const { start, key } = useTableMemory(id, !!initialFacets)
+  const [page, setPage] = useState(start.page ?? 0)
   const [size, setSize] = useState(() => savedSize(id) ?? pageSize)
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<ServerSort>(defaultSort)
-  const [facets, setFacets] = useState<Record<string, FacetValue>>(() => initialFacets ?? {})
+  const [query, setQuery] = useState(start.query ?? '')
+  const [sort, setSort] = useState<ServerSort>(start.sort === undefined ? defaultSort : start.sort)
+  const [facets, setFacets] = useState<Record<string, FacetValue>>(() => initialFacets ?? start.facets ?? {})
+  useRememberView(key, { query, facets, page, sort })
 
   const params = useMemo(() => {
     const p: Record<string, string | number | undefined> = { limit: size, offset: page * size, search: query.trim() || undefined }

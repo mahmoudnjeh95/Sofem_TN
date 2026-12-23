@@ -258,7 +258,7 @@ def _changes(data: MaintenanceUpdate) -> dict:
 @atomic
 def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), user=Depends(get_current_user), request: Request = None):
     # Get old values for logging
-    old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite FROM ordres_maintenance WHERE id=%s FOR UPDATE", (oid,), fetch_one=True)
+    old_om = q(conn, "SELECT om_numero, machine_id, statut, priorite, type_maintenance FROM ordres_maintenance WHERE id=%s FOR UPDATE", (oid,), fetch_one=True)
     if not old_om:
         raise HTTPException(404, "OM non trouvée")
     if data.technicien_id is not None:
@@ -285,6 +285,14 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
                 conn, "SELECT 1 FROM ordres_maintenance WHERE machine_id=%s AND id<>%s AND statut='EN_COURS' LIMIT 1",
                 (mid, oid), fetch_one=True):
             exe(conn, "UPDATE machines SET statut='OPERATIONNELLE' WHERE id=%s", (mid,))
+        # The planned service is done: the hours to the next one start again (a repair does not count as a service).
+        if data.statut == "TERMINE" and (changes.get("type_maintenance") or old_om["type_maintenance"]) == "PREVENTIVE":
+            from routes.machines import _AUTO_HOURS
+            entretien = q(conn, f"""UPDATE machines m SET dernier_entretien_heures = ROUND((m.compteur_heures + {_AUTO_HOURS})::numeric, 1)
+                                    WHERE m.id=%s AND COALESCE(m.intervalle_heures, 0) > 0
+                                    RETURNING dernier_entretien_heures AS h""", (mid,), fetch_one=True)
+            if entretien:
+                changes["dernier_entretien_heures"] = float(entretien["h"])
 
     # Log the activity
     user_id = user.get("id") if user else None
@@ -297,7 +305,7 @@ def update_maintenance(oid: int, data: MaintenanceUpdate, conn=Depends(get_db), 
         changes_summary=f"OM {old_om.get('om_numero')} mise à jour"
     )
     
-    return {"message": "Ordre mis à jour"}
+    return {"message": "Ordre mis à jour", "entretien_heures": changes.get("dernier_entretien_heures")}
 
 
 @router.delete("/{oid}", dependencies=[Depends(require_maintenance_write)])

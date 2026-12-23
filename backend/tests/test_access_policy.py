@@ -214,7 +214,7 @@ OPERATOR_ALLOWED = {
     "POST /api/auth/mfa/backup-codes", "POST /api/auth/mfa/setup/start", "POST /api/auth/mfa/setup/finish",
     "GET /api/auth/sso/config", "GET /api/auth/sso/login", "GET /api/auth/sso/callback",
     # own work
-    "GET /api/of", "GET /api/of/{of_id}", "PUT /api/of/{of_id}/operations/{op_id}",
+    "GET /api/of", "GET /api/of/{of_id}", "GET /api/of/{of_id}/plans", "GET /api/of/{of_id}/plans/{doc_id}/download", "PUT /api/of/{of_id}/operations/{op_id}",
     "GET /api/dashboard/operator/{operateur_id}",
     "GET /api/dashboard/operator/{opId}/alerts", "GET /api/dashboard/operator/{opId}/tasks-timeline",
     "GET /api/dashboard/operator/{opId}/material-status", "GET /api/dashboard/operator/{opId}/messages",
@@ -471,7 +471,7 @@ PAGE_PRIMARY = {
     "monitor": ["GET /api/of", "GET /api/machines"], "analytics": ["GET /api/analytics/production"], "studio": ["GET /api/analytics/studio/profit", "GET /api/analytics/studio/operations", "GET /api/analytics/studio/capacity", "GET /api/analytics/studio/scrap"],
     "reports": ["GET /api/rapports/production-mensuelle", "GET /api/rapports/stock-alertes"],
     "quotes": ["GET /api/devis"], "orders": ["GET /api/commandes-client"], "delivery": ["GET /api/bl"],
-    "invoices": ["GET /api/factures"], "creditNotes": ["GET /api/avoirs"], "customers": ["GET /api/clients"],
+    "invoices": ["GET /api/factures"], "toInvoice": ["GET /api/factures/a-facturer"], "creditNotes": ["GET /api/avoirs"], "customers": ["GET /api/clients"],
     "pricing": ["GET /api/pricing/conditions"], "attendance": ["GET /api/shifts/attendance"],
     "workOrders": ["GET /api/of", "GET /api/of/{of_id}"], "planning": ["GET /api/planning"],
     "machines": ["GET /api/machines"], "maintenance": ["GET /api/maintenance", "GET /api/maintenance/stats/overview"],

@@ -1,14 +1,14 @@
 import { Flash } from '../../components/Flash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Moon, Pause, Play, RefreshCw, Sun, CheckCircle2, Lock } from 'lucide-react'
+import { AlertTriangle, FileText, Moon, Pause, Play, RefreshCw, Sun, CheckCircle2, Lock } from 'lucide-react'
 import { useAuth } from '../../auth/authContext'
 import { Field, inputCls } from '../../components/Field'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
 import { setLang, LANGS, LANG_LABEL, useT } from '../../i18n'
-import { api } from '../../lib/api'
+import { api, openDocument } from '../../lib/api'
 import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
 import { fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
@@ -117,6 +117,10 @@ function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const q = useQuery({ queryKey: ['opd', 'of', ofId], enabled: open, queryFn: () => api<{ numero?: string; produit_nom?: string | null; quantite?: number | string; date_echeance?: string | null; operations?: { ordre?: number; operation_nom?: string; machine_nom?: string | null }[]; plan_numero?: string | null; atelier?: string | null; notes?: string | null; bom?: { materiau_id: number; materiau_nom?: string; quantite_requise?: number | string; unite?: string }[] }>(`/api/of/${ofId}`) })
+  // Drawings and instructions the office chose to show here. A failure must not hide the rest of the details.
+  const plans = useQuery({ queryKey: ['opd', 'plans', ofId], enabled: open, retry: false, queryFn: () => api<{ id: number; filename: string }[]>(`/api/of/${ofId}/plans`) })
+  const files = Array.isArray(plans.data) ? plans.data : []
+  const [fileErr, setFileErr] = useState('')
   const d = q.data
   const [blocked, setBlocked] = useState(false)
   // The paper sheet for the bench: what to make, how, and with what. No prices.
@@ -141,10 +145,15 @@ function OrderDetails({ ofId, name }: { ofId: number; name: string }) {
           {d && (
             <>
               {d.plan_numero && <p><span className="text-muted">{t('wf.plan')} : </span><strong className="font-mono">{d.plan_numero}</strong></p>}
+              {files.map((f) => (
+                <button key={f.id} type="button" onClick={() => { setFileErr(''); openDocument(`/api/of/${ofId}/plans/${f.id}/download`).catch((x) => setFileErr((x as Error).message)) }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-accent bg-surface px-4 py-2 text-start font-semibold text-accent"><FileText size={20} aria-hidden className="shrink-0" /><span className="min-w-0 break-words">{f.filename}</span></button>
+              ))}
+              {(fileErr || plans.error) && <p role="alert" className="text-danger">{fileErr || t('opd.plansError')}</p>}
               {d.atelier && <p><span className="text-muted">{t('wo.workshop')} : </span>{d.atelier}</p>}
               {d.notes && <p className="whitespace-pre-line">{d.notes}</p>}
               {!!d.bom?.length && <ul className="list-disc ps-5">{d.bom.map((b) => <li key={b.materiau_id}>{b.materiau_nom} — <span className="num">{b.quantite_requise} {b.unite}</span></li>)}</ul>}
-              {!d.plan_numero && !d.atelier && !d.notes && !d.bom?.length && <p className="text-muted">{t('opd.noDetails')}</p>}
+              {!d.plan_numero && !d.atelier && !d.notes && !d.bom?.length && files.length === 0 && <p className="text-muted">{t('opd.noDetails')}</p>}
               <button type="button" onClick={print} className="min-h-11 rounded-lg border border-line bg-surface px-4 text-sm font-semibold hover:border-accent">{t('opd.sheet.print')}</button>
               {blocked && <p role="alert" className="text-danger">{t('receivables.print.blocked')}</p>}
             </>
