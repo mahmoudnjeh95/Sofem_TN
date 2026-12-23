@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClientProvider, useQuery, type QueryClient } from '@tanstack/react-query'
 import { AuthProvider } from './AuthProvider'
@@ -11,9 +12,10 @@ const who = (username: string, role = 'MANAGER') => ({ token: 'tok-' + username,
 let auth: Ctx
 let qc: QueryClient
 function Probe() {
-  auth = useAuth()
-  const q = useQuery({ queryKey: ['salaries'], queryFn: () => api<string>('/api/salaries'), enabled: !!auth.session })
-  return <p>{auth.session ? `${auth.session.username}: ${q.data ?? '…'}` : 'signed out'}</p>
+  const ctx = useAuth()
+  useEffect(() => { auth = ctx })
+  const q = useQuery({ queryKey: ['salaries'], queryFn: () => api<string>('/api/salaries'), enabled: !!ctx.session })
+  return <p>{ctx.session ? `${ctx.session.username}: ${q.data ?? '…'}` : 'signed out'}</p>
 }
 function open() {
   qc = createQueryClient({ retry: false })
