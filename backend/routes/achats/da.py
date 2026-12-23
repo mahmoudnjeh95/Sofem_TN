@@ -10,11 +10,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, transaction
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic, transaction
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import DACreate, DAUpdate, CancelRequest
+from routes.annulation import cancel_keeping_notes
+from routes.achats.suivi import ANNULES, bcs_actifs, est_en_stock, lock_bc
 from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
@@ -44,13 +46,12 @@ def _make_bc_br(db, da_id, override_fournisseur_id=None):
         FROM demandes_achat da
         LEFT JOIN materiaux m ON da.materiau_id = m.id
         LEFT JOIN LATERAL (
-            SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom
-            FROM materiau_fournisseurs mf
-            JOIN fournisseurs f ON f.id = mf.fournisseur_id
-            WHERE mf.materiau_id = m.id
-            ORDER BY mf.id ASC
-            LIMIT 1
-        ) sup ON TRUE
+            SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom FROM fournisseurs f
+            WHERE f.id = COALESCE(da.fournisseur_id, (
+                SELECT mf.fournisseur_id FROM materiau_fournisseurs mf
+                WHERE mf.materiau_id = m.id
+                ORDER BY mf.principal DESC NULLS LAST, mf.id ASC LIMIT 1))
+        ) sup ON TRUE   -- the supplier chosen on the request, else the material's main one
         WHERE da.id = %s
     """, (da_id,), fetch_one=True)
     if not da:
@@ -109,7 +110,7 @@ def _make_bc_br(db, da_id, override_fournisseur_id=None):
             exe(db, "INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue) VALUES (%s, %s, %s, 0)",
                 (br_id, bc_ligne_id, quantite_commandee))
     except (ValueError, TypeError, KeyError):
-        logger.error(f"create_bc_br failed for DA {da_id}")
+        logger.error(f"create_bc_br failed for DA {da_id}", exc_info=True)
         return None
 
     exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
@@ -175,6 +176,22 @@ def auto_approve_small_da(db, da_id, user=None, settings=None):
                                      f" — {result['bc_numero']} + {result['br_numero']} créés")
     return result
 
+
+# A request may be approved or refused only before it is ordered. APPROVED is kept here for the requests left
+# "approved" without any order by an old cancellation: approving them again orders them.
+DA_OUVERTES = ("DRAFT", "PENDING", "EN_ATTENTE", "APPROVED", None)
+
+
+def _lock_da(db, da_id):
+    return q(db, "SELECT * FROM demandes_achat WHERE id=%s FOR UPDATE", (da_id,), fetch_one=True)
+
+
+def _check_da_ouverte(da, action):
+    if da["statut"] not in DA_OUVERTES:
+        etat = {"ORDERED": "déjà commandée", "RECEIVED": "déjà reçue", "REJECTED": "refusée",
+                "CANCELLED": "annulée", "ANNULE": "annulée"}.get(da["statut"], da["statut"])
+        raise HTTPException(409, f"DA {da['numero']} {etat} : elle ne peut plus être {action}")
+
 # ── LIST ──────────────────────────────────────────────────
 
 @router.get("", dependencies=[Depends(require_roles_decorator(PURCHASE_LIST_ROLES))])
@@ -192,13 +209,12 @@ def list_da(response: Response = None, limit: Optional[int] = limit_param(), off
         LEFT JOIN users d ON da.demandeur_id = d.id
         LEFT JOIN users v ON da.valideur_id = v.id
         LEFT JOIN LATERAL (
-            SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom
-            FROM materiau_fournisseurs mf
-            JOIN fournisseurs f ON f.id = mf.fournisseur_id
-            WHERE mf.materiau_id = m.id
-            ORDER BY mf.id ASC
-            LIMIT 1
-        ) sup ON TRUE
+            SELECT f.id AS fournisseur_id, f.nom AS fournisseur_nom FROM fournisseurs f
+            WHERE f.id = COALESCE(da.fournisseur_id, (
+                SELECT mf.fournisseur_id FROM materiau_fournisseurs mf
+                WHERE mf.materiau_id = m.id
+                ORDER BY mf.principal DESC NULLS LAST, mf.id ASC LIMIT 1))
+        ) sup ON TRUE   -- the supplier chosen on the request, else the material's main one
         ORDER BY da.created_at DESC, da.id DESC
     """, [], limit, offset, response))
 
@@ -212,20 +228,22 @@ def list_da(response: Response = None, limit: Optional[int] = limit_param(), off
     da_ids = [da["id"] for da in das]
     placeholders = ",".join(["%s"] * len(da_ids))
     bc_rows = q(db, f"""
-        SELECT bc.da_id, bc.id, bc.numero AS bc_numero, bc.statut,
+        SELECT lien.da_id, bc.id, bc.numero AS bc_numero, bc.statut,
                br.id br_id, br.numero AS br_numero, br.statut br_statut
-        FROM bons_commande bc
-        LEFT JOIN bons_reception br ON br.bc_id = bc.id
-        WHERE bc.da_id IN ({placeholders})
-        ORDER BY bc.id DESC
-    """, da_ids)
+        FROM (SELECT da_id, id AS bc_id FROM bons_commande WHERE da_id IN ({placeholders})
+              UNION SELECT da_id, bc_id FROM bc_lignes WHERE da_id IN ({placeholders})) lien
+        JOIN bons_commande bc ON bc.id = lien.bc_id
+        LEFT JOIN bons_reception br ON br.bc_id = bc.id AND COALESCE(br.statut,'') NOT IN {ANNULES}
+        WHERE COALESCE(bc.statut,'') NOT IN {ANNULES}
+        ORDER BY bc.id DESC, br.id DESC
+    """, da_ids + da_ids)
 
     if isinstance(bc_rows, dict):
         bc_rows = [bc_rows]
     if not bc_rows:
         bc_rows = []
 
-    # Group by da_id, keep only the latest BC per DA
+    # Group by da_id, keep only the latest live BC per DA (a cancelled order leaves the request open)
     bc_by_da: dict = {}
     for row in bc_rows:
         did = row["da_id"]
@@ -275,11 +293,12 @@ def create_da(data: DACreate, user=Depends(get_current_user), db=Depends(get_db)
 @log_status_transition(entity_type="DA")
 @atomic
 def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Depends(get_db), request: Request = None):
-    da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
+    da = _lock_da(db, da_id)   # two people deciding at once: the second one sees the first one's decision
     if not da:
         raise HTTPException(404, "DA introuvable")
-        
+
     if data.statut == "APPROVED":
+        _check_da_ouverte(da, "approuvée")
         # ── Purchase approval threshold check ──────────────
         try:
             from routes.settings import get_all_settings
@@ -300,12 +319,11 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
         except Exception:
             swallow()  # Threshold check is advisory; don't block on config errors
 
-        existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
-        if existing:
-            exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
+        if bcs_actifs(db, da_id):
+            exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
             log_activity(db, "UPDATE", "DA", da_id, da["numero"],
                          user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                         old_value={"statut": da["statut"]}, new_value={"statut": "APPROVED"},
+                         old_value={"statut": da["statut"]}, new_value={"statut": "ORDERED"},
                          changes_summary=f"DA {da['numero']} approuvée — BC/BR déjà existants")
             return {"message": "DA approuvée — BC/BR déjà existants"}
         result = _make_bc_br(db, da_id, override_fournisseur_id=data.fournisseur_id)
@@ -318,8 +336,21 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
                 "message": f"DA approuvée — {result['bc_numero']} + {result['br_numero']} créés",
                 **result,
             }
+        raise HTTPException(500, "Le bon de commande n'a pas pu être créé : la demande reste à approuver")
 
     updates = data.dict(exclude_none=True)
+    if data.statut is not None:
+        if data.statut == da["statut"]:
+            updates.pop("statut")
+        elif data.statut == "REJECTED":
+            _check_da_ouverte(da, "refusée")
+            if bcs_actifs(db, da_id):
+                raise HTTPException(409, f"DA {da['numero']} déjà commandée : annulez d'abord le bon de commande")
+        elif data.statut in ("DRAFT", "PENDING", "EN_ATTENTE"):
+            if da["statut"] != "REJECTED":
+                _check_da_ouverte(da, "modifiée")
+        else:
+            raise HTTPException(400, "Ce statut suit la commande et la réception : il ne se modifie pas à la main")
     # Prevent edits to quantity for already received DAs
     if updates.get('quantite') is not None and da.get('statut') in ('RECEIVED', 'RECU'):
         raise HTTPException(400, 'Impossible de modifier la quantité pour une DA déjà reçue')
@@ -536,13 +567,12 @@ def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_
         # One transaction per DA: a failure undoes that DA's writes only; the others go on.
         try:
             with transaction(db):
-                da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
-                if not da or da["statut"] not in ("EN_ATTENTE", "PENDING", "DRAFT"):
+                da = _lock_da(db, da_id)
+                if not da or da["statut"] not in DA_OUVERTES:
                     results.append({"id": da_id, "ok": False, "error": "Statut invalide"})
                     continue
-                existing = q(db, "SELECT id FROM bons_commande WHERE da_id=%s LIMIT 1", (da_id,), fetch_one=True)
-                if existing:
-                    exe(db, "UPDATE demandes_achat SET statut='APPROVED' WHERE id=%s", (da_id,))
+                if bcs_actifs(db, da_id):
+                    exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
                     results.append({"id": da_id, "ok": True, "message": "Déjà commandé"})
                     continue
                 result = _make_bc_br(db, da_id)
@@ -576,13 +606,13 @@ def cancel_da(
     RECEIVED DAs cannot be cancelled (goods already received).
     
     Cascade Rules:
-      1. DA CANCELLED → All linked BCs → ANNULE (unless already RECU)
-      2. DA CANCELLED → All linked BRs → ANNULE (unless already COMPLET)
+      1. DA CANCELLED → its BCs and their waiting BRs → ANNULE
+      2. Refused once goods of a linked BC are in stock, or when the BC also answers other requests
     """
-    da = q(db, "SELECT * FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
+    da = _lock_da(db, da_id)
     if not da:
         raise HTTPException(404, "DA introuvable")
-    if da["statut"] == "ANNULE":
+    if da["statut"] in ANNULES:
         raise HTTPException(400, "DA déjà annulée")
     if da["statut"] == "RECEIVED":
         raise HTTPException(400,
@@ -592,63 +622,47 @@ def cancel_da(
     user_id = user.get("id")
     user_nom = f"{user.get('prenom', '')} {user.get('nom', '')}".strip()
 
-    numero = cancel_document(
-        db,
-        table="demandes_achat",
-        doc_id=da_id,
-        reason=data.reason
-    )
+    bcs = []
+    for lien in bcs_actifs(db, da_id):
+        bc = lock_bc(db, lien["id"])
+        if bc["statut"] in ANNULES:
+            continue
+        brs = q(db, "SELECT id, numero AS br_numero, statut, posted_to_stock FROM bons_reception WHERE bc_id=%s ORDER BY id",
+                (bc["id"],)) or []
+        recus = [br["br_numero"] for br in brs if est_en_stock(br)]
+        if recus:
+            raise HTTPException(409, f"Des marchandises de cette demande sont déjà en stock ({', '.join(recus)}) : "
+                                     "annulez la réception encore en attente pour clôturer le reste")
+        if lien["partage"]:
+            raise HTTPException(409, f"Le BC {bc['numero']} commande aussi d'autres besoins : annulez ce BC d'abord")
+        bcs.append((bc, [br for br in brs if br["statut"] not in ANNULES]))
+
+    numero = cancel_keeping_notes(db, "demandes_achat", da_id, data.reason)
+    exe(db, "UPDATE demandes_achat SET cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW() WHERE id=%s",
+        (data.reason[:500], user_id, da_id))
 
     warnings = []
-
-    # If DA was ORDERED, cancel associated BC if not yet received
-    if da["statut"] == "ORDERED":
-        bcs = q(db, """
-            SELECT id, numero AS bc_numero, statut, fournisseur
-            FROM bons_commande
-            WHERE da_id = %s
-              AND statut NOT IN ('CANCELLED','ANNULE','RECU')
-        """, (da_id,))
-
-        for bc in bcs:
-            exe(db, """
-                UPDATE bons_commande
-                SET statut='ANNULE', cancel_reason=%s,
-                    cancelled_by=%s, cancelled_at=NOW()
-                WHERE id=%s
-            """, (f"DA {numero} annulée — {data.reason}", user_id, bc["id"]))
-
-            log_activity(db, "CANCEL", "BC", bc["id"], bc["bc_numero"],
+    for bc, brs in bcs:
+        exe(db, """
+            UPDATE bons_commande
+            SET statut='ANNULE', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW()
+            WHERE id=%s
+        """, (f"DA {numero} annulée — {data.reason}"[:500], user_id, bc["id"]))
+        log_activity(db, "CANCEL", "BC", bc["id"], bc["numero"],
+                     user_id, user_nom,
+                     reason=f"DA {numero} annulée",
+                     changes_summary=f"BC {bc['numero']} annulé — DA {numero} annulée")
+        if bc["statut"] == "ENVOYE":
+            warnings.append(
+                f"⚠ BC {bc['numero']} ({bc['fournisseur']}) était déjà envoyé "
+                f"au fournisseur — contacter le fournisseur pour annuler"
+            )
+        for br in brs:
+            exe(db, "UPDATE bons_reception SET statut='ANNULE' WHERE id=%s", (br["id"],))
+            log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
                          user_id, user_nom,
-                         reason=f"DA {numero} annulée",
-                         changes_summary=f"BC {bc['bc_numero']} annulé — DA {numero} annulée")
-
-            if bc["statut"] == "ENVOYE":
-                warnings.append(
-                    f"⚠ BC {bc['bc_numero']} ({bc['fournisseur']}) était déjà envoyé "
-                    f"au fournisseur — contacter le fournisseur pour annuler"
-                )
-            
-            # CASCADE: Also cancel associated BR (Bon de Réception) if not yet received
-            brs = q(db, """
-                SELECT id, br_numero, statut FROM bons_reception
-                WHERE bc_id = %s
-                  AND statut NOT IN ('CANCELLED','ANNULE','COMPLET')
-            """, (bc["id"],))
-            
-            for br in brs:
-                exe(db, """
-                    UPDATE bons_reception
-                    SET statut='ANNULE', cancel_reason=%s,
-                        cancelled_by=%s, cancelled_at=NOW()
-                    WHERE id=%s
-                """, (f"BC {bc['bc_numero']} annulé — DA {numero} annulée — {data.reason}", 
-                      user_id, br["id"]))
-                
-                log_activity(db, "CANCEL", "BR", br["id"], br["br_numero"],
-                             user_id, user_nom,
-                             reason=f"BC {bc['bc_numero']} annulé",
-                             changes_summary=f"BR {br['br_numero']} annulée — cascade DA annulation")
+                         reason=f"BC {bc['numero']} annulé",
+                         changes_summary=f"BR {br['br_numero']} annulé — DA {numero} annulée")
 
     msg = f"DA {numero} annulée"
     if warnings:

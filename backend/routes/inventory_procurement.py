@@ -213,7 +213,7 @@ def post_inventory_receipt(
     db=Depends(get_db),
     request: Request = None,
 ):
-    br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
+    br = q(db, "SELECT * FROM bons_reception WHERE id=%s FOR UPDATE", (br_id,), fetch_one=True)
     if not br:
         raise HTTPException(404, "BR introuvable")
     if br.get("posted_to_stock"):
@@ -246,15 +246,7 @@ def post_inventory_receipt(
         if not material_id or quantity <= 0:
             continue
 
-        already_posted = q(db, """
-            SELECT id FROM mouvements_stock
-            WHERE document_type='BR' AND document_id=%s AND materiau_id=%s
-            LIMIT 1
-        """, (br_id, material_id), fetch_one=True)
-        if already_posted:
-            continue
-
-        material = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s", (material_id,), fetch_one=True)
+        material = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s FOR UPDATE", (material_id,), fetch_one=True)
         if not material:
             continue
 

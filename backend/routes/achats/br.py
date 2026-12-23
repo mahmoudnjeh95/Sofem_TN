@@ -9,6 +9,8 @@ from auth import require_any_role, require_roles_decorator, get_current_user, ge
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import BRCreate, BRConfirm
+from routes.annulation import notes_avec_motif
+from routes.achats.suivi import ANNULES, create_pending_br, est_en_stock, lock_bc, lock_materials, sync_bc
 from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_with_data
 from datetime import datetime
@@ -174,6 +176,15 @@ def confirmer_reception(br_id: int, confirm_data: BRConfirm, user=Depends(get_cu
         return _confirmer_reception_impl(br_id, confirm_data, user, db, request)
 
 
+def _lock_br(db, br_id):
+    """The receipt, freshly read once its order and requests are locked."""
+    br = q(db, "SELECT bc_id FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
+    if not br:
+        return None
+    lock_bc(db, br["bc_id"])
+    return q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
+
+
 def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, request: Request = None):
     """
     Confirm reception of an auto-generated BR (EN_ATTENTE).
@@ -182,7 +193,7 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
       - Create new BR for remaining quantity
     Otherwise marks as COMPLET
     """
-    br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
+    br = _lock_br(db, br_id)   # confirmed twice at the same moment: the second one is refused below
     if not br: raise HTTPException(404, "BR introuvable")
     if br.get("posted_to_stock"):
         raise HTTPException(409, "BR deja poste au stock")
@@ -199,12 +210,12 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
     lignes = q(db, """
         SELECT brl.id, brl.bc_ligne_id, brl.quantite_recue, brl.prix_unitaire,
                brl.quantite_commandee, bcl.materiau_id,
-               bcl.unite, m.nom materiau_nom, m.stock_actuel,
-               COALESCE(m.prix_wac, m.prix_unitaire, 0) AS mat_prix_wac
+               bcl.unite, m.nom materiau_nom
         FROM br_lignes brl
         JOIN bc_lignes bcl ON bcl.id = brl.bc_ligne_id
         LEFT JOIN materiaux m ON m.id = bcl.materiau_id
         WHERE brl.br_id = %s
+        ORDER BY brl.id
     """, (br_id,))
     if not lignes:
         lignes = []
@@ -212,6 +223,7 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
         lignes = [lignes]
     elif not isinstance(lignes, list):
         lignes = []
+    lock_materials(db, [l.get("materiau_id") for l in lignes])
 
     logger.info(f"[BR Confirm] INITIAL QUERY: Retrieved {len(lignes)} lignes from DB")
     for i, l in enumerate(lignes[:3]):  # Log first 3 lines
@@ -273,124 +285,70 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
             continue
         
         # Update br_lignes with manually entered price, quantity, and lot
-        qte_recue, prix_unitaire, lot_numero, date_exp = _line_vals(l)
-        logger.info(f"[BR Confirm] BEFORE UPDATE br_lignes id={l['id']}: quantite_recue was {l.get('quantite_recue')}, will set to {qte_recue}")
+        qte, prix, lot_numero, date_exp = _line_vals(l)
         exe(db, "UPDATE br_lignes SET quantite_recue=%s, prix_unitaire=%s, lot_numero=%s, date_expiration=%s WHERE id=%s",
-            (qte_recue, prix_unitaire, lot_numero, date_exp, l["id"]))
-        
-        # Verify what was stored
-        stored = q(db, "SELECT id, quantite_recue, prix_unitaire FROM br_lignes WHERE id=%s", (l["id"],), fetch_one=True)
-        logger.info(f"[BR Confirm] AFTER UPDATE br_lignes id={l['id']}: quantite_recue={stored.get('quantite_recue') if stored else 'NOT FOUND'}, prix_unitaire={stored.get('prix_unitaire') if stored else 'NOT FOUND'}")
+            (qte, prix, lot_numero, date_exp, l["id"]))
 
         # Sync price to BC line (use manually entered price)
         exe(db, "UPDATE bc_lignes SET prix_unitaire=%s WHERE id=%s",
-            (prix_unitaire, l.get("bc_ligne_id")))
+            (prix, l.get("bc_ligne_id")))
 
-        if l.get("materiau_id") and qte_recue > 0:
-            try:
-                avant = float(l.get("stock_actuel") or 0)
-                apres = avant + qte_recue
-                new_wac = wac_apres_entree(avant, l.get("mat_prix_wac"), qte_recue, prix_unitaire)
-                exe(db, "UPDATE materiaux SET stock_actuel=%s, prix_wac=%s WHERE id=%s",
-                    (apres, new_wac, l.get("materiau_id")))
-                existing_move = q(db, """
-                    SELECT id FROM mouvements_stock
-                    WHERE document_type='BR' AND document_id=%s AND materiau_id=%s
-                    LIMIT 1
-                """, (br_id, l.get("materiau_id")), fetch_one=True)
-                if not existing_move:
-                    exe(db, """
-                        INSERT INTO mouvements_stock
-                          (materiau_id, type, quantite, stock_avant, stock_apres, motif,
-                           document_type, document_id, reference, unit_cost, lot_numero,
-                           date_expiration)
-                        VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """, (l.get("materiau_id"), qte_recue, avant, apres,
-                          f"Reception {br.get('numero', '—')}",
-                          'BR', br_id, br.get('numero', '—'), prix_unitaire, lot_numero,
-                          date_exp))
-                stock_updates.append({
-                    "materiau": l.get("materiau_nom", "—"),
-                    "quantite": qte_recue,
-                    "prix": prix_unitaire,
-                    "stock_avant": avant,
-                    "stock_apres": apres
-                })
-            except (ValueError, TypeError) as e:
-                logger.warning(f"Error updating stock for material {l.get('materiau_id')}: {e}")
+        if l.get("materiau_id") and qte > 0:
+            # Read now, not once for all lines: the same material may be on several lines
+            mat = q(db, "SELECT stock_actuel, COALESCE(prix_wac, prix_unitaire, 0) AS wac FROM materiaux WHERE id=%s",
+                    (l["materiau_id"],), fetch_one=True)
+            avant = float(mat["stock_actuel"] or 0)
+            apres = avant + qte
+            exe(db, "UPDATE materiaux SET stock_actuel=%s, prix_wac=%s WHERE id=%s",
+                (apres, wac_apres_entree(avant, mat["wac"], qte, prix), l["materiau_id"]))
+            exe(db, """
+                INSERT INTO mouvements_stock
+                  (materiau_id, type, quantite, stock_avant, stock_apres, motif,
+                   document_type, document_id, reference, unit_cost, lot_numero,
+                   date_expiration)
+                VALUES (%s, 'ENTREE', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """, (l["materiau_id"], qte, avant, apres,
+                  f"Reception {br.get('numero', '—')}",
+                  'BR', br_id, br.get('numero', '—'), prix, lot_numero,
+                  date_exp))
+            stock_updates.append({
+                "materiau": l.get("materiau_nom", "—"),
+                "quantite": qte,
+                "prix": prix,
+                "stock_avant": avant,
+                "stock_apres": apres
+            })
 
     # Determine BR status based on partial reception
     br_statut = "PARTIEL" if is_partial_reception else "COMPLET"
-    bc_statut = "RECU_PARTIEL" if is_partial_reception else "RECU"
-    
+    # What was typed at reception is kept, after the note the receipt already had
+    saisie = (confirm_data.notes or "").strip()
+    ancien = (br.get("notes") or "").strip()
+    notes = f"{ancien}\n{saisie}" if saisie and ancien and saisie != ancien else (saisie or br.get("notes"))
+
     # Mark BR with appropriate status
     logger.info(f"[BR Confirm] Updating BR {br_id} to status: {br_statut}")
     exe(db, """
         UPDATE bons_reception
-        SET statut=%s, date_reception=CURRENT_DATE, posted_to_stock=TRUE, received_by=%s
+        SET statut=%s, date_reception=CURRENT_DATE, posted_to_stock=TRUE, received_by=%s, notes=%s
         WHERE id=%s
-    """, (br_statut, user.get('id'), br_id))
+    """, (br_statut, user.get('id'), notes, br_id))
     logger.info(f"[BR Confirm] BR {br_id} status update complete")
-
-    # Mark BC with appropriate status
-    exe(db, "UPDATE bons_commande SET statut=%s WHERE id=%s", (bc_statut, br["bc_id"]))
-    logger.info(f"[BR Confirm] BC {br['bc_id']} status updated to {bc_statut}")
-
-    # Mark DA as RECEIVED only if complete reception
-    if not is_partial_reception:
-        da = q(db, "SELECT id FROM demandes_achat WHERE id=(SELECT da_id FROM bons_commande WHERE id=%s)",
-               (br["bc_id"],), fetch_one=True)
-        if da:
-            exe(db, "UPDATE demandes_achat SET statut='RECEIVED' WHERE id=%s", (da["id"],))
-            logger.info(f"[BR Confirm] DA marked as RECEIVED")
 
     new_br_id = None
     new_br_numero = None
-    
-    # Create new BR for remaining quantity if partial reception
-    if is_partial_reception and remaining_qty_total > 0:
-        try:
-            logger.info(f"[BR Confirm] Creating new BR for remaining quantity: {remaining_qty_total}")
-            year = datetime.now().year
-            tmp = temp_numero("BR", db)
-            new_br_row = q(db, """
-                INSERT INTO bons_reception (numero, bc_id, date_reception, statut, notes)
-                VALUES (%s, %s, NULL, 'EN_ATTENTE', %s)
-                RETURNING id
-            """, (tmp, br["bc_id"], f"Reste suite à réception partielle de {br.get('numero')}"), 
-                fetch_one=True)
-            
-            if new_br_row:
-                new_br_id = new_br_row["id"]
-                new_br_numero = finalize_number(db, "bons_reception", "numero", new_br_id, "BR", year)
-                logger.info(f"[BR Confirm] Created new BR {new_br_numero} (ID: {new_br_id}) for remaining quantity {remaining_qty_total}")
-                
-                # Create BR lines for remaining quantity (per-ligne remaining)
-                for l in lignes:
-                    if isinstance(l, dict) and l.get("bc_ligne_id"):
-                        bc_ligne_id = l.get("bc_ligne_id")
-                        remaining_for_ligne = remaining_by_ligne.get(bc_ligne_id, 0)
-                        
-                        logger.info(f"[BR Confirm] [NEW BR LINE] bc_ligne_id={bc_ligne_id}: looking up remaining_by_ligne[{bc_ligne_id}]...")
-                        logger.info(f"[BR Confirm] [NEW BR LINE] remaining_by_ligne dict contains: {list(remaining_by_ligne.keys())}")
-                        logger.info(f"[BR Confirm] [NEW BR LINE] remaining_for_ligne = remaining_by_ligne.get({bc_ligne_id}, 0) = {remaining_for_ligne}")
-                        
-                        # Only create line if there's remaining quantity for this line
-                        if remaining_for_ligne > 0:
-                            logger.info(f"[BR Confirm] [NEW BR LINE] ✓ INSERTING: br_id={new_br_id}, bc_ligne_id={bc_ligne_id}, quantite_commandee={remaining_for_ligne}, quantite_recue=0")
-                            exe(db, """
-                                INSERT INTO br_lignes (br_id, bc_ligne_id, quantite_commandee, quantite_recue, prix_unitaire, prix_unitaire_snapshot)
-                                VALUES (%s, %s, %s, %s, %s, %s)
-                            """, (new_br_id, bc_ligne_id, remaining_for_ligne, 0, _line_vals(l)[1], _line_vals(l)[1]))
-                            # Verify insertion
-                            inserted = q(db, "SELECT id, br_id, bc_ligne_id, quantite_commandee, quantite_recue FROM br_lignes WHERE br_id=%s AND bc_ligne_id=%s ORDER BY id DESC LIMIT 1", 
-                                        (new_br_id, bc_ligne_id), fetch_one=True)
-                            logger.info(f"[BR Confirm] [NEW BR LINE] ✓ VERIFIED: inserted id={inserted.get('id') if inserted else '?'}, quantite_commandee={inserted.get('quantite_commandee') if inserted else '?'}, quantite_recue={inserted.get('quantite_recue') if inserted else '?'}")
-                        else:
-                            logger.info(f"[BR Confirm] [NEW BR LINE] ✗ SKIPPING: bc_ligne_id={bc_ligne_id} (remaining={remaining_for_ligne})")
-        except Exception as e:
-            logger.error(f"[BR Confirm] Error creating new BR for remaining quantity: {e}", exc_info=True)
-            # Non-fatal - partial reception is still confirmed
+
+    # A receipt for what is still due. If it cannot be created nothing is confirmed: the rest must not be lost.
+    reste = [(l["bc_ligne_id"], remaining_by_ligne[l["bc_ligne_id"]], _line_vals(l)[1])
+             for l in lignes if remaining_by_ligne.get(l.get("bc_ligne_id"), 0) > 0]
+    if is_partial_reception and reste:
+        new_br_id, new_br_numero = create_pending_br(
+            db, br["bc_id"], f"Reste suite à réception partielle de {br.get('numero')}", reste)
+        logger.info(f"[BR Confirm] Created new BR {new_br_numero} (ID: {new_br_id}) for remaining quantity {remaining_qty_total}")
+
+    # The order, and each request it answers, follow what is received and what is still pending
+    bc_statut = sync_bc(db, br["bc_id"])
+    logger.info(f"[BR Confirm] BC {br['bc_id']} status updated to {bc_statut}")
 
     log_activity(db, "UPDATE", "BR", br_id, br["numero"],
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
@@ -411,7 +369,7 @@ def _confirmer_reception_impl(br_id: int, confirm_data: BRConfirm, user, db, req
     logger.info(f"[BR Confirm] Final response: is_partial={is_partial_reception}, remaining={remaining_qty_total}, new_br={new_br_numero}, new_br_id={new_br_id}")
     
     if is_partial_reception and new_br_numero:
-        response["info"] = f"Quantité reçue ({qte_recue}) < Quantité commandée. Nouveau BR créé pour le reste ({remaining_qty_total}): {new_br_numero}"
+        response["info"] = f"Réception partielle : nouveau BR créé pour le reste ({remaining_qty_total:g}) : {new_br_numero}"
     
     logger.info(f"[BR Confirm] Returning response: {response}")
     return response
@@ -575,59 +533,69 @@ def cancel_br(br_id: int, cancel_data: dict, user=Depends(get_current_user), db=
     """
     Cancel a BR (Bon de Réception)
     """
-    br = q(db, "SELECT * FROM bons_reception WHERE id=%s", (br_id,), fetch_one=True)
+    br = _lock_br(db, br_id)
     if not br:
         raise HTTPException(404, "BR introuvable")
-    
-    if br["statut"] in ("ANNULE", "ARCHIVED"):
+    if br["statut"] in ANNULES:
         raise HTTPException(400, f"BR déjà {br['statut']}")
-    
-    reason = cancel_data.get("reason", "—") if isinstance(cancel_data, dict) else "—"
-    
-    logger.info(f"[BR Cancel] Cancelling BR {br_id} ({br.get('numero')}): {reason}")
-    
-    # Mark BR as ANNULE
-    exe(db, "UPDATE bons_reception SET statut=%s WHERE id=%s", ("ANNULE", br_id))
-    logger.info(f"[BR Cancel] BR {br_id} marked as ANNULE")
-    
-    # Revert stock changes (subtract received quantity)
+
+    en_stock = est_en_stock(br)
+    if br.get("fa_id"):
+        fa = q(db, "SELECT numero FROM factures_achat WHERE id=%s AND COALESCE(statut,'') NOT IN ('ANNULEE','ANNULE')",
+               (br["fa_id"],), fetch_one=True)
+        if fa:
+            raise HTTPException(409, f"BR {br['numero']} facturé ({fa['numero']}) : annulez d'abord la facture fournisseur")
+    reason = str((cancel_data.get("reason") if isinstance(cancel_data, dict) else "") or "—").strip()
+
+    exe(db, "UPDATE bons_reception SET statut='ANNULE', notes=%s WHERE id=%s",
+        (notes_avec_motif(br.get("notes"), reason), br_id))
+
     lignes = q(db, """
         SELECT brl.*, bcl.materiau_id
         FROM br_lignes brl
         JOIN bc_lignes bcl ON brl.bc_ligne_id = bcl.id
         WHERE brl.br_id = %s
-    """, (br_id,))
-    
-    if lignes and isinstance(lignes, dict):
-        lignes = [lignes]
-    elif not lignes:
-        lignes = []
-    elif not isinstance(lignes, list):
-        lignes = []
-    
-    for ligne in lignes:
-        if isinstance(ligne, dict) and ligne.get("materiau_id"):
+        ORDER BY brl.id
+    """, (br_id,)) or []
+
+    # Goods leave the stock again only if they had entered it (a quantity may be typed before the confirmation)
+    if en_stock:
+        lock_materials(db, [l.get("materiau_id") for l in lignes])
+        for ligne in lignes:
             qte_recue = float(ligne.get("quantite_recue") or 0)
-            if qte_recue > 0:
-                mat = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s", 
-                        (ligne["materiau_id"],), fetch_one=True)
-                if mat:
-                    avant = float(mat["stock_actuel"])
-                    apres = avant - qte_recue  # Subtract received quantity
-                    exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s",
-                        (apres, ligne["materiau_id"]))
-                    exe(db, """
-                        INSERT INTO mouvements_stock
-                          (materiau_id, type, quantite, stock_avant, stock_apres, motif)
-                        VALUES (%s, 'SORTIE', %s, %s, %s, %s)
-                    """, (ligne["materiau_id"], qte_recue, avant, apres,
-                          f"Annulation {br.get('numero', '—')}"))
-                    logger.info(f"[BR Cancel] Stock reverted for materiau {ligne['materiau_id']}: -{qte_recue}")
-    
+            if not ligne.get("materiau_id") or qte_recue <= 0:
+                continue
+            mat = q(db, "SELECT stock_actuel FROM materiaux WHERE id=%s", (ligne["materiau_id"],), fetch_one=True)
+            avant = float(mat["stock_actuel"] or 0)
+            apres = avant - qte_recue
+            exe(db, "UPDATE materiaux SET stock_actuel=%s WHERE id=%s", (apres, ligne["materiau_id"]))
+            exe(db, """
+                INSERT INTO mouvements_stock
+                  (materiau_id, type, quantite, stock_avant, stock_apres, motif)
+                VALUES (%s, 'SORTIE', %s, %s, %s, %s)
+            """, (ligne["materiau_id"], qte_recue, avant, apres, f"Annulation {br.get('numero', '—')}"))
+
+    # What had been received is due again: beside the order's other receipts it needs one to wait for it.
+    # (With no other receipt the order goes back to draft, and sending it creates a new one: see sync_bc.)
+    nouveau = None
+    autres = q(db, f"SELECT 1 FROM bons_reception WHERE bc_id=%s AND COALESCE(statut,'') NOT IN {ANNULES} LIMIT 1",
+               (br["bc_id"],), fetch_one=True)
+    rendu = [(l["bc_ligne_id"], l["quantite_recue"], l.get("prix_unitaire")) for l in lignes
+             if float(l.get("quantite_recue") or 0) > 0]
+    if en_stock and autres and rendu:
+        nouveau = create_pending_br(db, br["bc_id"], f"Remplace {br['numero']} annulé", rendu)[1]
+
+    bc_statut = sync_bc(db, br["bc_id"])
+
     log_activity(db, "UPDATE", "BR", br_id, br.get("numero"),
                  user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                 old_value={"statut": br["statut"]}, 
+                 old_value={"statut": br["statut"]},
                  new_value={"statut": "ANNULE"},
-                 changes_summary=f"BR {br.get('numero')} annulé — Motif: {reason} — Stock revert: {len(lignes)} matériau(x)")
-    
-    return {"message": f"BR {br.get('numero')} annulé et stock réversé", "numero": br.get("numero")}
+                 changes_summary=f"BR {br.get('numero')} annulé — Motif: {reason}" + (" — stock réversé" if en_stock else "")
+                                 + (f" — {nouveau} créé" if nouveau else ""))
+
+    suite = {"DRAFT": "le bon de commande revient en brouillon : envoyez-le de nouveau pour recréer la réception, ou annulez-le",
+             "RECU": "la commande est clôturée avec les quantités déjà reçues"}.get(bc_statut)
+    return {"message": f"BR {br.get('numero')} annulé" + (" et stock réversé" if en_stock else "")
+                       + (f" — {suite}" if suite else "") + (f" — {nouveau} attend de nouveau ces quantités" if nouveau else ""),
+            "numero": br.get("numero"), "bc_statut": bc_statut}

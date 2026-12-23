@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from concurrency import check_version
-from database import get_db, q, exe, serialize, temp_numero, finalize_number, cancel_document, log_activity, atomic, preview_rollback
+from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic, preview_rollback
 from auth import require_any_role, require_roles_decorator, get_pdf_user, get_current_user, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
@@ -22,6 +22,8 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader as _IR
 from reportlab.pdfgen import canvas as rl_canvas
+from routes.annulation import cancel_keeping_notes
+from routes.achats.suivi import BR_ACTIF, BR_EN_ATTENTE, BR_EN_STOCK, das_du_bc, lock_bc, set_da_statut
 from routes.settings import get_all_settings, company_ids
 from routes.of.of_completed import get_of_completed
 from utils.email_utils import enqueue_email
@@ -152,7 +154,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
     if statut not in valid:
         raise HTTPException(400, f"Statut invalide. Valeurs: {', '.join(valid)}")
     
-    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
+    bc = lock_bc(db, bc_id)   # a double click must not create two receipts
     if not bc:
         raise HTTPException(404, "BC non trouvé")
     check_version(db, "bons_commande", bc_id, request)
@@ -177,7 +179,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
     if current_statut == "DRAFT" and statut == "ENVOYE":
         try:
             # Check if BR already exists for this BC (created by DA confirmation)
-            existing_br = q(db, "SELECT id FROM bons_reception WHERE bc_id=%s LIMIT 1", (bc_id,), fetch_one=True)
+            existing_br = q(db, f"SELECT id FROM bons_reception br WHERE br.bc_id=%s AND {BR_ACTIF} LIMIT 1", (bc_id,), fetch_one=True)
             
             if not existing_br:
                 # BR doesn't exist yet, create it
@@ -460,26 +462,23 @@ def cancel_bc(
     ISO 9001 — Cancel a BC with mandatory reason.
     CASCADE: Canceling BC also cancels linked BR automatically.
     RECU BCs cannot be cancelled (goods already received).
-    When BC is cancelled, linked DA goes back to APPROVED status.
+    When BC is cancelled, the DAs it answered are open again (PENDING).
     
     Cascade Rules:
       1. BC CANCELLED → All linked BRs → ANNULE (unless already COMPLET)
-      2. BC CANCELLED → Linked DA → APPROVED (if was ORDERED)
+      2. BC CANCELLED → its DAs → PENDING, to be approved (ordered) again
     """
-    bc = q(db, "SELECT * FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
+    bc = lock_bc(db, bc_id)
     if not bc:
         raise HTTPException(404, "BC introuvable")
     if bc["statut"] in ("CANCELLED", "ANNULE"):
         raise HTTPException(400, "BC déjà annulé")
     
-    # ── Check if any linked BR has received items (RECU or RECU_PARTIEL) ──
-    received_br = q(db, """
-        SELECT id FROM bons_reception 
-        WHERE bc_id=%s AND statut IN ('RECU', 'RECU_PARTIEL')
-        LIMIT 1
-    """, (bc_id,), fetch_one=True)
-    
-    if received_br:
+    # ── Goods already in stock: the order cannot be undone ──
+    received_br = q(db, f"SELECT br.id FROM bons_reception br WHERE br.bc_id=%s AND {BR_EN_STOCK} LIMIT 1",
+                    (bc_id,), fetch_one=True)
+
+    if received_br or bc["statut"] in ("RECU", "RECU_PARTIEL"):
         raise HTTPException(400,
                             "Un BC avec items reçus ne peut pas être annulé. "
                             "Effectuer un ajustement de stock si nécessaire.")
@@ -496,21 +495,16 @@ def cancel_bc(
             f"contacter le fournisseur pour annuler la commande physiquement"
         )
 
-    numero = cancel_document(
-        db,
-        table="bons_commande",
-        doc_id=bc_id,
-        reason=data.reason,
-    )
+    numero = cancel_keeping_notes(db, "bons_commande", bc_id, data.reason)
     # A cancelled BC is ANNULE (the BC status list, the UI and the BR cascade all use it);
     # cancel_document writes the generic CANCELLED.
-    exe(db, "UPDATE bons_commande SET statut='ANNULE' WHERE id=%s", (bc_id,))
+    exe(db, "UPDATE bons_commande SET statut='ANNULE', cancel_reason=%s, cancelled_by=%s, cancelled_at=NOW() WHERE id=%s",
+        (data.reason[:500], user_id, bc_id))
 
     # CASCADE: Also cancel associated BR (Bon de Réception) if not yet received
-    brs = q(db, """
-        SELECT id, numero AS br_numero, statut FROM bons_reception
-        WHERE bc_id = %s
-          AND statut NOT IN ('CANCELLED','ANNULE','COMPLET')
+    brs = q(db, f"""
+        SELECT br.id, br.numero AS br_numero, br.statut FROM bons_reception br
+        WHERE br.bc_id = %s AND {BR_EN_ATTENTE}
     """, (bc_id,))
     
     for br in brs:
@@ -525,23 +519,17 @@ def cancel_bc(
                      reason=f"BC {numero} annulé — {data.reason}",
                      changes_summary=f"BR {br['br_numero']} annulée — cascade BC annulation")
 
-    # Restore linked DA to APPROVED status so it can be re-ordered
-    if bc.get("da_id"):
-        da = q(db, "SELECT * FROM demandes_achat WHERE id=%s",
-               (bc["da_id"],), fetch_one=True)
-        if da and da["statut"] == "ORDERED":
-            exe(db, """
-                UPDATE demandes_achat
-                SET statut='APPROVED'
-                WHERE id=%s
-            """, (bc["da_id"],))
+    # The need is still there: the requests are open again, to be approved (ordered) once more
+    for da_id in das_du_bc(db, bc_id):
+        da = q(db, "SELECT numero, statut FROM demandes_achat WHERE id=%s", (da_id,), fetch_one=True)
+        if da["statut"] in ("ORDERED", "APPROVED"):
+            set_da_statut(db, da_id, "PENDING")
             log_activity(
-                db, "UPDATE", "DA", bc["da_id"], da.get("da_numero"),
+                db, "UPDATE", "DA", da_id, da["numero"],
                 user_id, user_nom,
-                old_value={"statut": "ORDERED"},
-                new_value={"statut": "APPROVED"},
-                changes_summary=(f"DA {da.get('da_numero')} remise à APPROVED "
-                                 f"suite à annulation BC {numero}")
+                old_value={"statut": da["statut"]},
+                new_value={"statut": "PENDING"},
+                changes_summary=f"DA {da['numero']} à approuver de nouveau suite à annulation BC {numero}"
             )
 
     msg = f"BC {numero} annulé"
