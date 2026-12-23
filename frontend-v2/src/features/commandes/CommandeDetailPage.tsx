@@ -33,7 +33,13 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/** Remounted for each record: a message, a reason or an open dialog never carries over to another one. */
 export function CommandeDetailPage() {
+  const id = useParams().id
+  return <CommandeDetail key={id} />
+}
+
+function CommandeDetail() {
   const { t, i18n } = useT()
   const id = Number(useParams().id)
   const navigate = useNavigate()
@@ -197,10 +203,10 @@ export function CommandeDetailPage() {
       {c.notes && <Section label={t('quotes.notes')}><p>{c.notes}</p></Section>}
 
       <section className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        {!cancelled && <button type="button" onClick={() => { setErr(''); setAsking('cancel') }} className={btn}>{t('orders.cancel')}</button>}
+        {!cancelled && <button type="button" onClick={() => { setErr(''); setReason(''); setAsking('cancel') }} className={btn}>{t('orders.cancel')}</button>}
         {c.ordres_fabrication.every((o) => o.statut === 'CANCELLED') && c.bons_livraison.length === 0 && <button type="button" onClick={() => { setErr(''); setAsking('delete') }} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('orders.delete')}</button>}
       </section>
-      <ConfirmDialog open={asking === 'cancel'} title={t('orders.cancel')} message={t('orders.cancelAsk')} confirmLabel={t('orders.confirmCancel')} confirmDisabled={reason.trim().length < 5} onCancel={() => setAsking(null)}
+      <ConfirmDialog open={asking === 'cancel'} title={t('orders.cancel')} message={t('orders.cancelAsk')} confirmLabel={t('orders.confirmCancel')} confirmDisabled={reason.trim().length < 5 || statut.isPending} onCancel={() => setAsking(null)}
         onConfirm={() => void run(async () => { await statut.mutateAsync({ statut: 'ANNULEE', reason: reason.trim() }); setAsking(null) })}>
         {c.ordres_fabrication.some((o) => o.statut !== 'CANCELLED') && <p role="status" className="mb-2 text-sm text-warning">{t('orders.cancelOfs', { n: c.ordres_fabrication.filter((o) => o.statut !== 'CANCELLED').length })}</p>}
         <label className="flex flex-col gap-1 text-sm">{t('orders.cancelReason')}
@@ -208,7 +214,7 @@ export function CommandeDetailPage() {
         </label>
         {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       </ConfirmDialog>
-      <ConfirmDialog open={asking === 'delete'} title={t('orders.delete')} message={t('orders.deleteAsk')} confirmLabel={t('orders.confirmDelete')} onCancel={() => setAsking(null)}
+      <ConfirmDialog open={asking === 'delete'} title={t('orders.delete')} message={t('orders.deleteAsk')} confirmLabel={t('orders.confirmDelete')} confirmDisabled={del.isPending} onCancel={() => setAsking(null)}
         onConfirm={() => void run(async () => { await del.mutateAsync(); navigate('/sales/orders') })}>
         {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       </ConfirmDialog>

@@ -24,7 +24,13 @@ const primary = 'rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hov
 /** Same rule as the server: an accepted or converted quote is the record of the customer's agreement. */
 const DELETABLE = new Set(['BROUILLON'])  // once sent, the number is known to the customer
 
+/** Remounted for each record: a message, a reason or an open dialog never carries over to another one. */
 export function DevisDetailPage() {
+  const id = useParams().id
+  return <DevisDetail key={id} />
+}
+
+function DevisDetail() {
   const { t, i18n } = useT()
   const id = Number(useParams().id)
   const navigate = useNavigate()
@@ -171,7 +177,7 @@ export function DevisDetailPage() {
       {DELETABLE.has(d.statut) && (
         <section className="mt-8 border-t border-line pt-4">
           <button type="button" onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('quotes.delete')}</button>
-          <ConfirmDialog open={asking} title={t('quotes.delete')} message={t('quotes.deleteAsk')} confirmLabel={t('quotes.confirmDelete')} onCancel={() => setAsking(false)}
+          <ConfirmDialog open={asking} title={t('quotes.delete')} message={t('quotes.deleteAsk')} confirmLabel={t('quotes.confirmDelete')} confirmDisabled={del.isPending} onCancel={() => setAsking(false)}
             onConfirm={async () => { await run(async () => { await del.mutateAsync(); navigate('/sales/quotes') }); setAsking(false) }} />
         </section>
       )}

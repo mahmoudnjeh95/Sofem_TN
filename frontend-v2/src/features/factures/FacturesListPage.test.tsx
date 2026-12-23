@@ -143,3 +143,16 @@ test('roles outside the policy never see the credit note action', async () => {
   await u.click(screen.getByRole('checkbox', { name: 'Sélectionner FAC-0021' }))
   expect(screen.queryByRole('button', { name: /Annuler par avoir/ })).toBeNull()
 })
+
+test('bulk credit note: a reason typed then abandoned is not kept for the next selection', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'FINANCE')
+  const u = userEvent.setup()
+  mockApi({ 'GET /api/factures': [{ ...FAC, id: 31, numero: 'FAC-0031', statut: 'ENVOYEE' }], 'GET /api/factures/stats': STATS })
+  mount()
+  await u.click(await screen.findByRole('checkbox', { name: 'Sélectionner FAC-0031' }))
+  await u.click(screen.getByRole('button', { name: 'Annuler par avoir (1)' }))
+  await u.type(screen.getByLabelText('Motif commun (obligatoire)'), 'Erreur')
+  await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Annuler' }))
+  await u.click(screen.getByRole('button', { name: 'Annuler par avoir (1)' }))
+  expect(screen.getByLabelText('Motif commun (obligatoire)')).toHaveValue('')
+})

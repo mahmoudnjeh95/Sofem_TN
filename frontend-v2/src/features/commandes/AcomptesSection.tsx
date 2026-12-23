@@ -13,9 +13,14 @@ import { StatusBadge } from '../../components/StatusBadge'
 export type Acompte = {
   id: number; numero: string; date_facture: string; statut: string; montant_ht: number; montant_tva: number
   montant_ttc: number; montant_paye: number; commande_numero?: string | null; deduit_sur?: string | null
+  /** Part cancelled by credit notes: no longer deductible, no longer invoiced. */
+  montant_avoir_ht?: number
 }
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
+
+/** What a down payment is still worth once its credit notes are taken off. */
+const left = (r: Acompte) => Math.max(0, Math.round((Number(r.montant_ht || 0) - Number(r.montant_avoir_ht || 0)) * 1000) / 1000)
 
 /** Down-payment invoices of a customer order: list, and a new one (amount HT or % of the order HT). */
 export function AcomptesSection({ commandeId, montantHt, disabled }: { commandeId: number; montantHt: number; disabled?: boolean }) {
@@ -40,7 +45,7 @@ export function AcomptesSection({ commandeId, montantHt, disabled }: { commandeI
   })
 
   const live = rows.filter((r) => r.statut !== 'ANNULEE')
-  const done = live.reduce((s, r) => s + Number(r.montant_ht || 0), 0)
+  const done = live.reduce((s, r) => s + left(r), 0)
   const n = Number(value.replace(',', '.'))
   const ht = mode === 'pct' ? (montantHt * n) / 100 : n
 
@@ -75,7 +80,7 @@ export function AcomptesSection({ commandeId, montantHt, disabled }: { commandeI
                 <span className="text-muted">{fmtDate(r.date_facture)}</span>
                 <StatusBadge kind="facture" value={r.statut} />
                 <span className="num">{fmt(r.montant_ht)} HT · {fmt(r.montant_ttc)} TTC</span>
-                <span className="text-sm text-muted">{r.deduit_sur ? t('acompte.deductedOn', { numero: r.deduit_sur }) : r.statut === 'BROUILLON' ? t('acompte.draftHint') : r.statut === 'ANNULEE' ? '' : t('acompte.toDeduct')}</span>
+                <span className="text-sm text-muted">{r.deduit_sur ? t('acompte.deductedOn', { numero: r.deduit_sur }) : r.statut === 'BROUILLON' ? t('acompte.draftHint') : r.statut === 'ANNULEE' ? '' : left(r) <= 0 ? t('acompte.credited') : Number(r.montant_avoir_ht) > 0 ? t('acompte.toDeductLeft', { left: fmt(left(r)) }) : t('acompte.toDeduct')}</span>
               </li>
             ))}
           </ul>

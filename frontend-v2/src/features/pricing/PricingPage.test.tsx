@@ -159,3 +159,15 @@ test('a base price typed by hand is kept when another product is chosen', async 
   await u.click(await screen.findByRole('option', { name: /Axe/ }))
   expect(sim.getByLabelText('Prix de base (facultatif)')).toHaveValue('99')
 })
+
+test('deleting a condition cannot be confirmed twice', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ ...base, 'DELETE /api/pricing/conditions/1': () => new Promise(() => {}) })
+  renderWithProviders(<PricingPage />)
+  await u.click(await screen.findByText('Remise client'))
+  await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Supprimer la condition' }))
+  const ok = screen.getByRole('button', { name: 'Confirmer la suppression' })
+  await u.click(ok)
+  await waitFor(() => expect(ok).toBeDisabled())
+  expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+})
