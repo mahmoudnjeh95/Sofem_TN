@@ -131,7 +131,8 @@ _SOURCES = {
     # Unified customer payments. Cheques/traites with a mirror instrument are handled by CHQ / LC.
     "ENC": """
         SELECT e.id AS source_id,
-               CASE WHEN e.methode IN ('VIREMENT','ESPECES') THEN TRUE
+               -- a planned transfer / cash instalment (EN_ATTENTE) has not reached the account yet
+               CASE WHEN e.methode IN ('VIREMENT','ESPECES') THEN (e.statut <> 'EN_ATTENTE' OR COALESCE(e.rapproche, FALSE))
                     ELSE (e.statut = 'ENCAISSE' OR e.rapproche) END AS moved,
                e.statut IN ('REFUSE','ANNULE') AS cancelled,
                CASE WHEN e.methode IN ('VIREMENT','ESPECES') THEN e.date_paiement

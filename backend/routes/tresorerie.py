@@ -142,6 +142,46 @@ def _sync_encaissement_status(db, encaissement_id, instrument_statut):
         logger.warning(f"_sync_encaissement_status({encaissement_id}) failed: {e}")
 
 
+def check_not_refunded(db, encaissement_id):
+    """A payment part of which went back to the customer cannot be cancelled, refused or deleted:
+    the refund would then have been paid out of nothing."""
+    if encaissement_id and q(db, "SELECT 1 AS ok FROM remboursements_clients WHERE encaissement_id=%s AND statut='VALIDE' LIMIT 1",
+                             (encaissement_id,), fetch_one=True):
+        raise HTTPException(409, "Une partie de cet encaissement a été remboursée : annulez d'abord le remboursement")
+
+
+def _check_instrument_statut(db, table, instrument_id, statut):
+    """Lock a cheque / bill and refuse what its status forbids. REFUSE (bounced) and ANNULE are
+    final, as for the payment behind it: presented again, it is a new payment (the bank ledger
+    keeps the first presentation and its reversal)."""
+    x = q(db, f"SELECT id, numero, statut, encaissement_id FROM {table} WHERE id=%s FOR UPDATE", (instrument_id,), fetch_one=True)
+    if not x:
+        raise HTTPException(404, "Chèque introuvable" if table == "cheques" else "Lettre de change introuvable")
+    if x["statut"] in ("REFUSE", "ANNULE") and statut != x["statut"]:
+        raise HTTPException(409, f"{x['numero']} est {'refusé' if x['statut'] == 'REFUSE' else 'annulé'} : "
+                                 "saisissez un nouveau règlement")
+    if statut in ("REFUSE", "ANNULE") and statut != x["statut"]:
+        check_not_refunded(db, x.get("encaissement_id"))
+
+
+def _check_instrument_deletable(db, source, x):
+    """The cheque / bill of a payment goes with the payment; one of a closed period or already
+    reconciled with the bank stays."""
+    if x.get("encaissement_id"):
+        raise HTTPException(409, "Cet effet appartient à un règlement client : supprimez le règlement dans Encaissements")
+    from routes.tresorerie_comptes import check_periode
+    check_periode(db, x.get("date_encaisse") or x.get("date_recu"), "La suppression de cet effet")
+    if q(db, "SELECT 1 AS ok FROM mouvements_tresorerie WHERE source_type=%s AND source_id=%s AND rapproche LIMIT 1",
+         (source, x["id"]), fetch_one=True):
+        raise HTTPException(409, "Effet rapproché avec le relevé bancaire : annulez d'abord le rapprochement")
+
+
+def _remise_en_cours_sql(col: str, alias: str) -> str:
+    """Number of the deposit an instrument is waiting in (NULL when it is free)."""
+    return (f"(SELECT b.numero FROM batch_items bi JOIN batch_soumissions b ON b.id = bi.batch_id "
+            f"WHERE bi.{col} = {alias}.id AND b.statut <> 'ENCAISSE' ORDER BY b.id LIMIT 1)")
+
+
 # ── CHEQUES ────────────────────────────────────────────────────
 
 @router.get("/cheques", dependencies=[Depends(require_treasury)])
@@ -157,7 +197,8 @@ def list_cheques(
     db=Depends(get_db)
 ):
     """List cheques with advanced filtering"""
-    query = """SELECT ch.*, COALESCE(cl.nom, 'Inconnu') as client_name 
+    query = f"""SELECT ch.*, COALESCE(cl.nom, 'Inconnu') as client_name,
+                     {_remise_en_cours_sql("cheque_id", "ch")} AS remise_en_cours
               FROM cheques ch 
               LEFT JOIN clients cl ON ch.client_id = cl.id 
               WHERE 1=1"""
@@ -248,6 +289,7 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
         notes = data.get('notes')
 
         with transaction(db):
+            _check_instrument_statut(db, "cheques", cheque_id, statut)
             exe(db, """
                 UPDATE cheques
                 SET statut=%s, date_soumis=%s, date_encaisse=%s, reference_banque=%s, notes=%s, updated_at=CURRENT_TIMESTAMP
@@ -265,6 +307,8 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
             _send_tresorerie_notif(db, 'CHEQUE', cheque, statut, user)
 
         return serialize(cheque)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error updating cheque: {e}")
         raise HTTPException(400, str(e))
@@ -273,9 +317,10 @@ def update_cheque(cheque_id: int, data: dict, user=Depends(get_current_user), db
 @router.delete("/cheques/{cheque_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def delete_cheque(cheque_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
-    cheque = q(db, "SELECT numero, facture_id FROM cheques WHERE id=%s", (cheque_id,), fetch_one=True)
+    cheque = q(db, "SELECT * FROM cheques WHERE id=%s FOR UPDATE", (cheque_id,), fetch_one=True)
     if not cheque:
         raise HTTPException(404, "Chèque introuvable")
+    _check_instrument_deletable(db, "CHQ", cheque)
     exe(db, "DELETE FROM cheques WHERE id=%s", (cheque_id,))
     _recompute_facture_paid(db, cheque.get('facture_id'))
     _audit_tresorerie(db, user, "CHEQUE_DELETE", cheque.get('numero'),
@@ -376,7 +421,8 @@ def list_lettres(
     db=Depends(get_db)
 ):
     """List bills of exchange with advanced filtering"""
-    query = """SELECT l.*, COALESCE(cl.nom, 'Inconnu') as client_name, COALESCE(f.nom, 'Inconnu') as fournisseur_name
+    query = f"""SELECT l.*, COALESCE(cl.nom, 'Inconnu') as client_name, COALESCE(f.nom, 'Inconnu') as fournisseur_name,
+                     {_remise_en_cours_sql("lettre_id", "l")} AS remise_en_cours
               FROM lettres_change l
               LEFT JOIN clients cl ON l.client_id = cl.id
               LEFT JOIN fournisseurs f ON l.fournisseur_id = f.id
@@ -517,6 +563,7 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
         update_values.append(lettre_id)
 
         with transaction(db):
+            _check_instrument_statut(db, "lettres_change", lettre_id, statut)
             exe(db, f"""
                 UPDATE lettres_change 
                 SET {', '.join(update_fields)}
@@ -547,6 +594,8 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
             _send_tresorerie_notif(db, 'LETTRE', lettre, data.get('statut'), user)
 
         return serialize(lettre)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error updating lettre de change: {e}")
         raise HTTPException(400, str(e))
@@ -555,9 +604,10 @@ def update_lettre(lettre_id: int, data: dict, user=Depends(get_current_user), db
 @router.delete("/lettres-change/{lettre_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def delete_lettre(lettre_id: int, reason: str = None, user=Depends(get_current_user), db=Depends(get_db)):
-    lettre = q(db, "SELECT numero, facture_id FROM lettres_change WHERE id=%s", (lettre_id,), fetch_one=True)
+    lettre = q(db, "SELECT * FROM lettres_change WHERE id=%s FOR UPDATE", (lettre_id,), fetch_one=True)
     if not lettre:
         raise HTTPException(404, "Lettre de change introuvable")
+    _check_instrument_deletable(db, "LC", lettre)
     exe(db, "DELETE FROM lettres_change WHERE id=%s", (lettre_id,))
     _recompute_facture_paid(db, lettre.get('facture_id'))
     _audit_tresorerie(db, user, "LETTRE_DELETE", lettre.get('numero'),
@@ -705,122 +755,121 @@ def list_batches(db=Depends(get_db), statut: str = None):
     return batches if isinstance(batches, list) else []
 
 
+_LOTS = (("CHEQUE", "cheque_id", "cheques", "Chèque"), ("LETTRE_CHANGE", "lettre_id", "lettres_change", "Traite"))
+
+
+def _ids(v, champ):
+    try:
+        return sorted({int(x) for x in (v or [])})
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{champ} : liste d'identifiants attendue")
+
+
+def _batch_for_update(db, batch_id, attendu, action):
+    b = q(db, "SELECT * FROM batch_soumissions WHERE id=%s FOR UPDATE", (batch_id,), fetch_one=True)
+    if not b:
+        raise HTTPException(404, "Bordereau introuvable")
+    if b.get("statut") != attendu:
+        raise HTTPException(409, f"Bordereau {b['numero']} au statut {b.get('statut')} : {action} impossible")
+    return b
+
+
+def _move_batch_items(db, batch_id, depuis, statut, date_col, jour):
+    """Move the instruments of a deposit that are still in one of the ``depuis`` statuses, with their
+    payment and invoices. The others (bounced, cancelled or cashed on their own) are left as they
+    are. Returns (number, total) moved."""
+    n, total = 0, 0.0
+    for _type, col, table, _nom in _LOTS:
+        items = q(db, f"""SELECT x.id, x.montant, x.facture_id, x.encaissement_id FROM batch_items bi
+                          JOIN {table} x ON x.id = bi.{col}
+                          WHERE bi.batch_id=%s AND x.statut = ANY(%s) ORDER BY x.id FOR UPDATE OF x""",
+                  (batch_id, list(depuis))) or []
+        for x in items:
+            exe(db, f"UPDATE {table} SET statut=%s, {date_col}=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+                (statut, jour, x["id"]))
+            _recompute_facture_paid(db, x.get("facture_id"))
+            _sync_encaissement_status(db, x.get("encaissement_id"), statut)
+            n += 1
+            total += float(x["montant"] or 0)
+    return n, round(total, 3)
+
+
 @router.post("/batches", dependencies=[Depends(require_treasury)], status_code=201)
 @atomic
 def create_batch(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
-    """Create a new submission batch"""
-    try:
-        year = datetime.now().year
-        date_soumis = data.get('date_soumis')
-        montant_total = float(data.get('montant_total', 0))
-        devise = data.get('devise', 'TND')
-        notes = data.get('notes', '')
-        cheque_ids = data.get('cheque_ids', [])
-        lettre_ids = data.get('lettre_ids', [])
-        
-        # Generate batch number
-        tmp = temp_numero("BATCH", db)
-        batch = q(db, """
-            INSERT INTO batch_soumissions (numero, date_soumis, montant_total, devise, notes, created_by, statut, compte_id)
-            VALUES (%s, %s, %s, %s, %s, %s, 'PLANIFIE', %s)
-            RETURNING id
-        """, (tmp, date_soumis, montant_total, devise, notes, user.get('id'), data.get('compte_id') or None), fetch_one=True)
-        
-        batch_id = batch['id']
-        
-        # Add cheques to batch
-        for cheque_id in cheque_ids:
-            exe(db, """
-                INSERT INTO batch_items (batch_id, item_type, cheque_id)
-                VALUES (%s, 'CHEQUE', %s)
-            """, (batch_id, cheque_id))
-            exe(db, "UPDATE cheques SET statut='A_SOUMETTRE' WHERE id=%s", (cheque_id,))
-        
-        # Add lettres to batch
-        for lettre_id in lettre_ids:
-            exe(db, """
-                INSERT INTO batch_items (batch_id, item_type, lettre_id)
-                VALUES (%s, 'LETTRE_CHANGE', %s)
-            """, (batch_id, lettre_id))
-            exe(db, "UPDATE lettres_change SET statut='A_SOUMETTRE' WHERE id=%s", (lettre_id,))
-        
-        logger.info(f"Batch created by {user.get('email')}: {len(cheque_ids)} cheques, {len(lettre_ids)} lettres")
-        return {"id": batch_id, "message": "Batch créé"}
-    except Exception as e:
-        logger.error(f"Error creating batch: {e}")
-        raise HTTPException(400, str(e))
+    """New deposit of customer cheques / bills still in hand (A_SOUMETTRE or RECU) and in no other
+    open deposit. Their status does not change here: a payment already counted keeps counting."""
+    ids = {"CHEQUE": _ids(data.get("cheque_ids"), "cheque_ids"), "LETTRE_CHANGE": _ids(data.get("lettre_ids"), "lettre_ids")}
+    if not any(ids.values()):
+        raise HTTPException(400, "Choisissez au moins un chèque ou une traite")
+    items = []
+    for item_type, col, table, nom in _LOTS:
+        if not ids[item_type]:
+            continue
+        sup = "FALSE" if table == "cheques" else \
+            "(x.destination_type = 'SUPPLIER' OR x.fa_id IS NOT NULL OR (x.fournisseur_id IS NOT NULL AND x.client_id IS NULL))"
+        # Lock first, then look for another deposit: one made meanwhile is seen
+        q(db, f"SELECT id FROM {table} WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (ids[item_type],))
+        found = q(db, f"""SELECT x.id, x.numero, x.montant, x.statut, {sup} AS fournisseur,
+                                 {_remise_en_cours_sql(col, "x")} AS remise
+                          FROM {table} x WHERE x.id = ANY(%s) ORDER BY x.id""", (ids[item_type],)) or []
+        if len(found) != len(ids[item_type]):
+            raise HTTPException(404, f"{nom} introuvable")
+        for x in found:
+            if x["fournisseur"]:
+                raise HTTPException(409, f"{nom} {x['numero']} : c'est un effet fournisseur, il ne se remet pas à l'encaissement")
+            if x["remise"]:
+                raise HTTPException(409, f"{nom} {x['numero']} : déjà dans le bordereau {x['remise']}")
+            if x["statut"] not in ("A_SOUMETTRE", "RECU"):
+                raise HTTPException(409, f"{nom} {x['numero']} au statut {x['statut']} : seul un effet à soumettre ou reçu peut être remis")
+            items.append((item_type, col, x))
+    compte_id = data.get("compte_id") or None
+    if compte_id and not q(db, "SELECT 1 AS ok FROM comptes_tresorerie WHERE id=%s AND type='BANQUE' AND actif",
+                           (compte_id,), fetch_one=True):
+        raise HTTPException(400, "Choisissez un compte bancaire actif")
+    batch = q(db, """
+        INSERT INTO batch_soumissions (numero, date_soumis, montant_total, devise, notes, created_by, statut, compte_id)
+        VALUES (%s, %s, %s, %s, %s, %s, 'PLANIFIE', %s) RETURNING id
+    """, (temp_numero("BATCH", db), data.get("date_soumis") or datetime.now().date(),
+          round(sum(float(x["montant"] or 0) for _, _, x in items), 3), data.get("devise") or "TND",
+          data.get("notes") or "", user.get("id"), compte_id), fetch_one=True)
+    for item_type, col, x in items:
+        exe(db, f"INSERT INTO batch_items (batch_id, item_type, {col}, montant) VALUES (%s, %s, %s, %s)",
+            (batch["id"], item_type, x["id"], x["montant"]))
+    logger.info(f"Batch {batch['id']} created: {len(items)} instruments")
+    return {"id": batch["id"], "message": "Batch créé"}
 
 
 @router.put("/batches/{batch_id}/submit", dependencies=[Depends(require_treasury)])
 @atomic
 def submit_batch(batch_id: int, data: dict, db=Depends(get_db)):
-    """Mark batch as submitted to bank"""
-    try:
-        reference_banque = data.get('reference_banque')
-        date_soumis = data.get('date_soumis', datetime.now().date())
-        
-        exe(db, """
-            UPDATE batch_soumissions 
-            SET statut='SOUMIS', date_soumis=%s, reference_banque=%s
-            WHERE id=%s
-        """, (date_soumis, reference_banque, batch_id))
-        
-        # Update all items in batch to SOUMIS
-        items = q(db, """
-            SELECT cheque_id, lettre_id FROM batch_items WHERE batch_id=%s
-        """, (batch_id,))
-        
-        for item in items:
-            if item.get('cheque_id'):
-                exe(db, "UPDATE cheques SET statut='SOUMIS', date_soumis=%s WHERE id=%s", 
-                    (date_soumis, item['cheque_id']))
-            if item.get('lettre_id'):
-                exe(db, "UPDATE lettres_change SET statut='SOUMIS', date_soumis=%s WHERE id=%s", 
-                    (date_soumis, item['lettre_id']))
-        
-        logger.info(f"Batch {batch_id} submitted to bank")
-        return {"message": "Batch soumis à la banque"}
-    except Exception as e:
-        logger.error(f"Error submitting batch: {e}")
-        raise HTTPException(400, str(e))
+    """The deposit is handed to the bank: its instruments become SOUMIS and their payments count."""
+    _batch_for_update(db, batch_id, "PLANIFIE", "remise à la banque")
+    jour = data.get("date_soumis") or datetime.now().date()
+    n, total = _move_batch_items(db, batch_id, ("A_SOUMETTRE", "RECU"), "SOUMIS", "date_soumis", jour)
+    if not n:
+        raise HTTPException(409, "Plus aucun effet à remettre dans ce bordereau")
+    exe(db, """UPDATE batch_soumissions SET statut='SOUMIS', date_soumis=%s, reference_banque=%s, montant_total=%s,
+                      updated_at=CURRENT_TIMESTAMP WHERE id=%s""", (jour, data.get("reference_banque"), total, batch_id))
+    logger.info(f"Batch {batch_id} submitted to bank")
+    return {"message": "Batch soumis à la banque"}
 
 
 @router.put("/batches/{batch_id}", dependencies=[Depends(require_treasury)])
 @atomic
 def update_batch(batch_id: int, data: dict, db=Depends(get_db)):
-    """Update batch status (e.g., mark as ENCAISSE when money received)"""
-    try:
-        statut = data.get('statut')
-        date_encaisse = data.get('date_encaisse', datetime.now().date())
-        
-        if statut == 'ENCAISSE':
-            # Update batch status only (batch table has no date_encaisse column)
-            exe(db, """
-                UPDATE batch_soumissions 
-                SET statut='ENCAISSE'
-                WHERE id=%s
-            """, (batch_id,))
-            
-            # Update all items in batch to ENCAISSE with date
-            items = q(db, """
-                SELECT cheque_id, lettre_id FROM batch_items WHERE batch_id=%s
-            """, (batch_id,))
-            
-            for item in items:
-                if item.get('cheque_id'):
-                    exe(db, "UPDATE cheques SET statut='ENCAISSE', date_encaisse=%s WHERE id=%s", 
-                        (date_encaisse, item['cheque_id']))
-                if item.get('lettre_id'):
-                    exe(db, "UPDATE lettres_change SET statut='ENCAISSE', date_encaisse=%s WHERE id=%s", 
-                        (date_encaisse, item['lettre_id']))
-            
-            logger.info(f"Batch {batch_id} marked as received")
-            return {"message": "Batch marqué comme reçu"}
-        else:
-            raise HTTPException(400, "Statut non supporté")
-    except Exception as e:
-        logger.error(f"Error updating batch: {e}")
-        raise HTTPException(400, str(e))
+    """The bank credited the deposit: what is still SOUMIS is cashed, a bounced cheque stays bounced."""
+    if data.get("statut") != "ENCAISSE":
+        raise HTTPException(400, "Statut non supporté")
+    from routes.tresorerie_comptes import check_not_future, check_periode
+    _batch_for_update(db, batch_id, "SOUMIS", "encaissement")
+    jour = data.get("date_encaisse") or datetime.now().date()
+    check_periode(db, jour, "L'encaissement du bordereau")
+    check_not_future(jour, "L'encaissement du bordereau")
+    n, total = _move_batch_items(db, batch_id, ("SOUMIS",), "ENCAISSE", "date_encaisse", jour)
+    exe(db, "UPDATE batch_soumissions SET statut='ENCAISSE', updated_at=CURRENT_TIMESTAMP WHERE id=%s", (batch_id,))
+    logger.info(f"Batch {batch_id} marked as received ({n} instruments, {total})")
+    return {"message": "Batch marqué comme reçu", "nb_encaisses": n, "montant_encaisse": total}
 
 
 # ── CONFIGURATION ──────────────────────────────────────────────
