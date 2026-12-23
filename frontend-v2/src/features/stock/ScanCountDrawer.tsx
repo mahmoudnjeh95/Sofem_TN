@@ -8,6 +8,7 @@ import { Field, inputCls } from '../../components/Field'
 import { api } from '../../lib/api'
 import { addToRows, findMaterial, parseCountCsv, toMovements, type CountRow, type Mat } from './countLogic'
 import { useConfirm } from '../../components/confirmContext'
+import { normalizeDecimalText, parseDecimal } from '../../lib/decimal'
 
 type Mode = 'count' | 'receipt'
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -19,6 +20,16 @@ function readSaved(): { mode: Mode; rows: CountRow[] } {
     if (s && Array.isArray(s.rows)) return { mode: s.mode === 'receipt' ? 'receipt' : 'count', rows: s.rows }
   } catch { /* unreadable: start empty */ }
   return { mode: 'count', rows: [] }
+}
+
+/** Keeps the text as typed until the field is left: "12," or "0.0" must not become 12 or 0 under the fingers (12,5 was saved as 125). */
+function QtyInput({ label, qty, onQty }: { label: string; qty: number; onQty: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input aria-label={label} inputMode="decimal" value={draft ?? String(qty)} className={`${inputCls} num w-28 text-end`}
+      onChange={(e) => { const text = normalizeDecimalText(e.target.value).replace(/[^0-9.]/g, ''); setDraft(text); onQty(parseDecimal(text) || 0) }}
+      onBlur={() => setDraft(null)} />
+  )
 }
 
 /** Count or receive stock by scanner (keyboard wedge: code + Enter) or by spreadsheet import. */
@@ -88,7 +99,7 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
     setRows((r) => r.filter((x) => failed.has(x.id)))
     setInfo(t('mat.scan.applied', { ok, ko }))
   }
-  const setQty = (id: number, v: string) => { const n = Number(v.replace(',', '.')); setRows((r) => r.map((x) => (x.id === id ? { ...x, qty: Number.isFinite(n) ? n : 0 } : x))) }
+  const setQty = (id: number, qty: number) => setRows((r) => r.map((x) => (x.id === id ? { ...x, qty } : x)))
 
   return (
     <Drawer open={open} dirty={rows.length > 0} onOpenChange={onOpenChange} title={t('mat.scan.title')} width="max-w-3xl"
@@ -125,7 +136,7 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
                 <tr key={r.id} className="border-t border-line">
                   <td className="py-1.5"><span className="font-medium">{r.nom}</span> <span className="num text-sm text-muted">{r.code}</span></td>
                   <td className="num py-1.5 text-end">{r.system} {r.unite}</td>
-                  <td className="py-1.5 text-end"><input aria-label={`${r.nom} ${t(mode === 'count' ? 'mat.scan.colCounted' : 'mat.scan.colReceived')}`} inputMode="decimal" value={r.qty} onChange={(e) => setQty(r.id, e.target.value)} className={`${inputCls} num w-28 text-end`} /></td>
+                  <td className="py-1.5 text-end"><QtyInput label={`${r.nom} ${t(mode === 'count' ? 'mat.scan.colCounted' : 'mat.scan.colReceived')}`} qty={r.qty} onQty={(n) => setQty(r.id, n)} /></td>
                   {mode === 'count' && <td className={`num py-1.5 text-end font-semibold ${r.qty - r.system === 0 ? 'text-muted' : r.qty < r.system ? 'text-danger' : 'text-success'}`}>{r.qty - r.system > 0 ? '+' : ''}{Math.round((r.qty - r.system) * 1000) / 1000}</td>}
                   <td><button type="button" aria-label={t('mat.scan.remove')} onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))} className="rounded p-2 text-muted hover:text-danger"><X size={16} aria-hidden /></button></td>
                 </tr>))}</tbody></table>

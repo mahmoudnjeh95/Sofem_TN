@@ -123,3 +123,16 @@ test('the screen reads only the receipt it shows, never the whole list', async (
   expect(await screen.findByRole('heading', { name: /BR-0030/ })).toBeInTheDocument()
   expect(calls.filter((c) => c.method === 'GET').map((c) => c.path)).toEqual(['/api/achats/br/30'])
 })
+
+test('a double click on the cancellation sends it once', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/achats/br/30': BR_LIST.find((b) => b.id === 30), 'PUT /api/achats/br/30/cancel': () => new Promise(() => {}) })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Annuler le bon de réception' }))
+  await u.type(document.getElementById('br-reason')!, 'doublon')
+  const ok = screen.getByRole('button', { name: 'Confirmer l’annulation' })
+  await u.click(ok)
+  await waitFor(() => expect(ok).toBeDisabled())
+  await u.click(ok)
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+})
