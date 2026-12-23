@@ -7,7 +7,7 @@ const MACHINES = [
   { id: 1, code: 'MCH-0001', nom: 'Tour CNC', type: 'Tour', atelier: 'Atelier A', marque: 'Mazak', modele: 'QT-200', numero_serie: 'S1', statut: 'OPERATIONNELLE', date_acquisition: '2022-03-01', notes: 'RAS' },
   { id: 2, code: 'MCH-0002', nom: 'Fraiseuse', type: 'Fraiseuse', atelier: 'Atelier B', statut: 'EN_PANNE' },
 ]
-const base = { 'GET /api/machines': MACHINES, 'GET /api/machines/1': { ...MACHINES[0], historique_maintenance: [{ id: 5, numero: 'OM-1', type: 'PREVENTIVE', statut: 'TERMINE', created_at: '2026-10-01T10:00:00', technicien_nom: 'Ben' }] } }
+const base = { 'GET /api/machines': MACHINES, 'GET /api/machines/1': { ...MACHINES[0], historique_maintenance: [{ id: 5, om_numero: 'OM-1', titre: 'Vidange', type_maintenance: 'PREVENTIVE', statut: 'TERMINE', created_at: '2026-10-01T10:00:00', technicien_nom: 'Ben' }] } }
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
 const dlg = () => within(screen.getByRole('dialog'))

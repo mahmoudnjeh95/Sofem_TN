@@ -17,7 +17,7 @@ import { fmtDate } from '../../lib/format'
 import { hoursLeft, isHoursDue } from './maintenanceDue'
 import { Link } from 'react-router-dom'
 
-type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; compteur_heures?: number | string | null; heures_base?: number | string | null; heures_auto?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
+type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; compteur_heures?: number | string | null; heures_base?: number | string | null; heures_auto?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null; historique_maintenance?: { id: number; om_numero?: string | null; titre?: string | null; type_maintenance?: string | null; statut?: string; created_at?: string; date_planifiee?: string | null; technicien_nom?: string | null }[] }
 type F = { code: string; nom: string; type: string; atelier: string; marque: string; modele: string; serie: string; statut: string; date: string; notes: string }
 const STATUSES = ['OPERATIONNELLE', 'EN_MAINTENANCE', 'EN_PANNE', 'ARRETEE']
 const WORKSHOPS = ['Atelier A', 'Atelier B', 'Atelier C']
@@ -98,7 +98,7 @@ export function MachinesPage() {
               <section className="border-t border-line pt-5">
                 <h3 className="mb-2 font-semibold">{t('mch.history')}</h3>
                 {(detail.data?.historique_maintenance ?? []).length === 0 ? <p className="text-muted">{t('mch.historyNone')}</p> : (
-                  <ul>{detail.data!.historique_maintenance!.map((h) => <li key={h.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span className="num font-medium">{h.numero}</span><span>{h.type}</span><span className="text-muted">{h.technicien_nom}</span><span className="num text-muted">{fmtDate(h.created_at)}</span></li>)}</ul>
+                  <ul>{detail.data!.historique_maintenance!.map((h) => <li key={h.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span className="num font-medium">{h.om_numero}</span><span className="min-w-0 flex-1">{h.titre}{h.type_maintenance && <span className="text-sm text-muted"> · {t(`mnt.type.${h.type_maintenance}`, { defaultValue: h.type_maintenance })}</span>}</span><span className="text-muted">{h.technicien_nom}</span>{h.statut && <StatusBadge kind="maintenance" value={h.statut} />}<span className="num text-muted">{fmtDate(h.date_planifiee ?? h.created_at)}</span></li>)}</ul>
                 )}
               </section>
             )}

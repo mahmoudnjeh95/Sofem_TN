@@ -5310,7 +5310,7 @@
   "bulk.mailOk": "Yes, send",
   "bulk.mailDone": "{{n}} e-mail(s) being sent.",
   "bulk.noEmail": "no e-mail address on customer {{name}}",
-  "bulk.mailRefused": "{{numero}} not e-mailed: {{error}}",
+  "bulk.mailRefused": "Not e-mailed, {{numero}}: {{error}}",
   "att.view": "View",
   "att.view.day": "By day",
   "att.view.month": "By month",

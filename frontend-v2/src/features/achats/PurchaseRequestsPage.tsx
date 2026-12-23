@@ -84,7 +84,8 @@ export function PurchaseRequestsPage() {
     setBulkNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details: r.errors.map((e) => t('bulk.rowRefused', { numero: numero(e.id), error: e.error })).join(' · ') }) } : { ok: true, text: orders ? t('pr.bulk.doneOrders', { n: r.ok, orders }) : t('pr.bulk.done', { n: r.ok }) })
   }
 
-  const supplierOf = (d: DA) => materiaux.find((m) => m.id === d.materiau_id)?.fournisseur ?? ''
+  // The supplier the order will go to (chosen on the request, else the material's main one), as the server says.
+  const supplierOf = (d: DA) => d.fournisseur_nom ?? materiaux.find((m) => m.id === d.materiau_id)?.fournisseur ?? ''
   const columns: Col<DA>[] = [
     sel.column,
     { id: 'numero', header: t('pr.number'), accessor: (d) => d.da_numero ?? d.numero, cell: (d) => <span className="num font-medium">{d.da_numero ?? d.numero}</span> },

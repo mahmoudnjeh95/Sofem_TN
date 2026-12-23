@@ -343,6 +343,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
                 <AutoInput id="q-valid" type="date" value={h.date_validite} auto={head.auto.has('date_validite')} onChange={(e) => setH('date_validite', e.target.value)} />
               </Field>
             )}
+            {isOrder && <Field label={t('orders.customerRef')} htmlFor="q-ref"><input id="q-ref" maxLength={80} value={h.reference_client ?? ''} onChange={(e) => setH('reference_client', e.target.value)} className={inputCls} /></Field>}
           </div>
         </section>
 
@@ -380,7 +381,6 @@ function SalesDocForm({ mode }: { mode: Mode }) {
         </section>
 
         <section className="rounded-xl border border-line bg-surface p-5">
-          {isOrder && <Field label={t('orders.customerRef')} htmlFor="q-ref" className="mb-4 max-w-sm"><input id="q-ref" maxLength={80} value={h.reference_client ?? ''} onChange={(e) => setH('reference_client', e.target.value)} className={inputCls} /></Field>}
           <Field label={t('quotes.notes')} htmlFor="q-notes"><textarea id="q-notes" rows={3} value={h.notes} onChange={(e) => setH('notes', e.target.value)} className={inputCls} /></Field>
         </section>
 

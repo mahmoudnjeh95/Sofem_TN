@@ -5310,7 +5310,7 @@
   "bulk.mailOk": "نعم، إرسال",
   "bulk.mailDone": "{{n}} رسالة قيد الإرسال.",
   "bulk.noEmail": "لا يوجد بريد إلكتروني في ملف الحريف {{name}}",
-  "bulk.mailRefused": "{{numero}} لم ترسل بالبريد: {{error}}",
+  "bulk.mailRefused": "لم يرسل بالبريد، {{numero}}: {{error}}",
   "att.view": "العرض",
   "att.view.day": "حسب اليوم",
   "att.view.month": "حسب الشهر",

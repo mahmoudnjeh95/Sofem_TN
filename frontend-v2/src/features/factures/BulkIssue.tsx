@@ -33,21 +33,27 @@ export function BulkIssue({ picked, onDone }: { picked: Facture[]; onDone: (note
   async function run(kind: 'issue' | 'mail') {
     setAsking(null); setBusy(true)
     const rows = kind === 'issue' ? drafts : issued
-    const refused = (list: { id: number; message: string }[], key = 'bulk.rowRefused') => list.map((e) => { const f = rows.find((x) => x.id === e.id)!; return t(key, { numero: `${f.numero} (${f.client_name ?? ''})`, error: e.message }) })
-    let text = ''; let refusals: string[] = []
+    const number = new Map(rows.map((f) => [f.id, f.numero]))   // drafts: replaced by the final number once issued
+    // One sentence per reason, with every invoice it concerns (e.g. the mail server is not set up).
+    const refused = (list: { id: number; message: string }[], key: string) => [...new Set(list.map((e) => e.message))].map((error) =>
+      t(key, { error, numero: list.filter((e) => e.message === error).map((e) => `${number.get(e.id)} (${rows.find((x) => x.id === e.id)?.client_name ?? ''})`).join(', ') }))
+    const parts: string[] = []; const refusals: string[] = []
     let toMail = rows
     if (kind === 'issue') {
-      const r = await runBulkRows(rows.map((f) => f.id), (id) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut: 'ENVOYEE', ...(today ? { date_facture: isoToday() } : {}) } }))
+      const r = await runBulkRows(rows.map((f) => f.id), async (id) => {
+        const x = await api<{ numero?: string }>(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut: 'ENVOYEE', ...(today ? { date_facture: isoToday() } : {}) } })
+        if (x?.numero) number.set(id, x.numero)
+      })
       const bad = new Set(r.errors.map((e) => e.id))
       toMail = mailToo ? rows.filter((f) => !bad.has(f.id)) : []
-      refusals = refused(r.errors); text = t('bulk.issueDone', { n: r.ok })
+      refusals.push(...refused(r.errors, 'bulk.rowRefused')); if (r.ok) parts.push(t('bulk.issueDone', { n: r.ok }))
     }
     if (toMail.length) {
       const r = await runBulkRows(toMail.map((f) => f.id), (id) => mail(toMail.find((f) => f.id === id)!))
-      refusals = [...refusals, ...refused(r.errors, 'bulk.mailRefused')]; text = `${text} ${t('bulk.mailDone', { n: r.ok })}`.trim()
+      refusals.push(...refused(r.errors, 'bulk.mailRefused')); if (r.ok) parts.push(t('bulk.mailDone', { n: r.ok }))
     }
     refreshFactures(qc); setBusy(false)
-    onDone({ kind: refusals.length ? 'err' : 'ok', text: [text, ...refusals].join(' ; ') })
+    onDone({ kind: refusals.length ? 'err' : 'ok', text: [parts.join(' '), refusals.join(' ; ')].filter(Boolean).join(' ') })
   }
   const total = money(drafts.reduce((a, f) => a + Number(f.montant_ttc), 0), 'TND', i18n.language)
   return (
