@@ -564,7 +564,7 @@ def create_user(data: UserCreate, db=Depends(get_db), user=Depends(require_admin
     except Exception as log_err:
         logger.warning(f"⚠️  [Auth] Failed to log user creation: {log_err}")
     
-    return {"id": uid, "message": "Utilisateur créé"}
+    return {"id": uid, "username": username, "message": "Utilisateur créé"}
 
 
 @router.put("/users/{uid}", dependencies=[Depends(require_admin)])

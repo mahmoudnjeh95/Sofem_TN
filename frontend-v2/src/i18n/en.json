@@ -5317,5 +5317,14 @@
   "att.month": "Month",
   "att.days": "Days present",
   "att.toFix": "End of shift to fix",
-  "att.monthHint": "Hours of a shift without an end time are not counted: click the date to fix it."
+  "att.monthHint": "Hours of a shift without an end time are not counted: click the date to fix it.",
+  "usr.access.title": "Access for {{name}}",
+  "usr.access.temp": "Give this to the person. They will choose their own password at first sign-in. This password will not be shown again.",
+  "usr.access.keep": "Give this to the person. This password will not be shown again.",
+  "usr.access.site": "Address: {{url}}",
+  "usr.access.copy": "Copy",
+  "usr.access.copied": "Copied.",
+  "usr.access.copyFail": "Could not copy: select the text instead.",
+  "notif.suspension.title": "{{name}}: VAT suspension certificate valid until {{date}}",
+  "notif.suspension.detail": "Ask for the new certificate: after that date their invoices are refused"
 }

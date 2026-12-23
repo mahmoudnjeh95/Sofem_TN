@@ -835,14 +835,14 @@ def test_chef_cannot_change_another_chefs_work_order(fn, monkeypatch):
     assert e.value.status_code == 403
 
 
-ALL_NOTIF_TYPES = ["stock", "retard", "soon", "urgent", "da", "bc", "br", "nc", "maintenance", "charges", "contrats"]
+ALL_NOTIF_TYPES = ["stock", "retard", "soon", "urgent", "da", "bc", "br", "nc", "maintenance", "charges", "contrats", "suspension"]
 NOTIF_EXPECT = {
     "ADMIN": set(ALL_NOTIF_TYPES), "MANAGER": set(ALL_NOTIF_TYPES),
     "SUPERVISOR": {"stock", "retard", "soon", "urgent", "nc"},
     "CHEF_ATELIER": {"stock", "retard", "soon", "urgent", "da", "maintenance"},
     "WAREHOUSE_MANAGER": {"stock", "da", "bc", "br"},
     "QUALITY_MANAGER": {"retard", "nc"},
-    "FINANCE": {"charges", "contrats"},
+    "FINANCE": {"charges", "contrats", "suspension"},
     "OPERATOR": set(),
 }
 

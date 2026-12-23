@@ -5317,5 +5317,14 @@
   "att.month": "Mois",
   "att.days": "Jours de présence",
   "att.toFix": "Départs à corriger",
-  "att.monthHint": "Les heures d’un poste sans heure de départ ne sont pas comptées : cliquez sur la date pour la corriger."
+  "att.monthHint": "Les heures d’un poste sans heure de départ ne sont pas comptées : cliquez sur la date pour la corriger.",
+  "usr.access.title": "Accès de {{name}}",
+  "usr.access.temp": "Transmettez ces informations à la personne. Elle choisira son propre mot de passe à la première connexion. Ce mot de passe ne sera plus affiché.",
+  "usr.access.keep": "Transmettez ces informations à la personne. Ce mot de passe ne sera plus affiché.",
+  "usr.access.site": "Adresse : {{url}}",
+  "usr.access.copy": "Copier",
+  "usr.access.copied": "Copié.",
+  "usr.access.copyFail": "Copie impossible : sélectionnez le texte.",
+  "notif.suspension.title": "{{name}} : attestation de suspension de TVA valable jusqu’au {{date}}",
+  "notif.suspension.detail": "Demandez la nouvelle attestation : après cette date, ses factures sont refusées"
 }

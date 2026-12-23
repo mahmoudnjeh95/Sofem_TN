@@ -37,6 +37,21 @@ const errOf = (x: unknown) => (x as Error).message
 const alertCls = 'rounded-md bg-danger-bg px-3 py-2 text-danger'
 const btnDanger = 'rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg'
 
+type Access = { name: string; username: string; password: string; temp: boolean }
+/** Username and password to give to the person: they are not shown anywhere afterwards. */
+function AccessDialog({ a, onClose }: { a: Access; onClose: () => void }) {
+  const { t } = useT()
+  const [state, setState] = useState<'' | 'ok' | 'fail'>('')
+  const text = [t('usr.access.site', { url: window.location.origin }), `${t('usr.f.username')} : ${a.username}`, `${t('usr.f.password')} : ${a.password}`].join('\n')
+  const copy = async () => { try { await navigator.clipboard.writeText(text); setState('ok') } catch { setState('fail') } }
+  return (
+    <ConfirmDialog open tone="primary" title={t('usr.access.title', { name: a.name })} message={t(a.temp ? 'usr.access.temp' : 'usr.access.keep')} cancelLabel={t('common.close')} confirmLabel={t('usr.access.copy')} onCancel={onClose} onConfirm={() => void copy()}>
+      <pre dir="ltr" className="select-all overflow-x-auto rounded-md bg-surface-3 p-3 text-sm whitespace-pre-wrap">{text}</pre>
+      {state && <p role="status" className="mt-2 text-sm">{t(state === 'ok' ? 'usr.access.copied' : 'usr.access.copyFail')}</p>}
+    </ConfirmDialog>
+  )
+}
+
 export function UsersPage() {
   const { t, i18n } = useT()
   const { session } = useAuth()
@@ -53,6 +68,7 @@ export function UsersPage() {
   const [errs, setErrs] = useState<Errs>({})
   const [saveErr, setSaveErr] = useState('')
   const [notice, setNotice] = useState('')
+  const [access, setAccess] = useState<Access | null>(null)
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const refresh = () => qc.invalidateQueries({ queryKey: ['users'] })
 
@@ -66,8 +82,8 @@ export function UsersPage() {
   const opOptions = (ops.data ?? []).map((o) => ({ value: String(o.id), label: `${o.prenom} ${o.nom}` }))
 
   const save = useMutation({
-    mutationFn: ({ id, body }: { id: number | null; body: Record<string, unknown> }) =>
-      id === null ? api('/api/auth/users', { method: 'POST', body }) : api<{ token?: string }>(`/api/auth/users/${id}`, { method: 'PUT', body }).then(keepSession),
+    mutationFn: ({ id, body }: { id: number | null; body: Record<string, unknown> }): Promise<{ username?: string } | void> =>
+      id === null ? api<{ username?: string; token?: string }>('/api/auth/users', { method: 'POST', body }) : api<{ token?: string }>(`/api/auth/users/${id}`, { method: 'PUT', body }).then(keepSession),
     onSuccess: refresh,
   })
 
@@ -93,7 +109,12 @@ export function UsersPage() {
     if (!cur && f.username.trim()) body.username = f.username.trim()
     if (!cur && f.email.trim()) body.email = f.email.trim()
     if (f.operateur) body.operateur_id = Number(f.operateur)
-    try { await save.mutateAsync({ id: cur?.id ?? null, body }); setOpen(false) } catch (x) { setSaveErr(errOf(x)) }
+    try {
+      const r = await save.mutateAsync({ id: cur?.id ?? null, body })
+      setOpen(false)
+      // The only moment the password can be read: hand it over now.
+      if (f.password) setAccess({ name: `${f.prenom} ${f.nom}`.trim(), username: (r ? r.username : undefined) ?? cur?.username ?? guessUsername(f), password: f.password, temp: f.mustChange })
+    } catch (x) { setSaveErr(errOf(x)) }
   }
 
   const columns: Col<User>[] = [
@@ -127,6 +148,7 @@ export function UsersPage() {
         </div>
       )}
       <Flash text={notice} />
+      {access && <AccessDialog a={access} onClose={() => setAccess(null)} />}
       {users.error ? <QueryError error={users.error} onRetry={() => users.refetch()} /> : (
         <DataTable id="admin-users" empty={{ text: t('empty.users'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.users')}</button> }} rows={users.data ?? []} columns={columns} getRowId={(u) => u.id} loading={users.isLoading} onRowClick={openRow} exportName="utilisateurs"
           facets={[
