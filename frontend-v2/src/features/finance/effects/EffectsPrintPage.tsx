@@ -1,3 +1,4 @@
+import { SmartSelect } from '../../../components/smart-select'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Grid3x3, Printer, Save, Trash2 } from 'lucide-react'
@@ -131,10 +132,8 @@ export function EffectsPrintPage() {
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label={t('eff.layout')} htmlFor="eff-gab">
-            <select id="eff-gab" value={f.gabarit_id ?? ''} onChange={(e) => set('gabarit_id', e.target.value ? Number(e.target.value) : null)} className={inputCls}>
-              <option value="">{t('eff.layoutDefault')}</option>
-              {gabaritsOfType.map((x) => <option key={x.id} value={x.id}>{x.nom}{x.par_defaut ? ' ★' : ''}</option>)}
-            </select>
+            <SmartSelect id="eff-gab" value={f.gabarit_id ?? null} clearable placeholder={t('eff.layoutDefault')} onChange={(v) => set('gabarit_id', v === null ? null : Number(v))}
+              options={gabaritsOfType.map((x) => ({ value: x.id, label: `${x.nom}${x.par_defaut ? ' ★' : ''}` }))} />
           </Field>
           <Field label={t('eff.amount')} htmlFor="eff-montant"><input id="eff-montant" inputMode="decimal" value={f.montant} onChange={(e) => set('montant', e.target.value)} className={`${inputCls} num`} /></Field>
           {text('beneficiaire', t('eff.payee'))}
@@ -237,13 +236,9 @@ function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
           <p className="text-sm text-muted">{t('eff.layoutsHelp')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label={t('eff.type')} value={type} onChange={(e) => load(e.target.value as TypeEffet, null)} className={`${inputCls} w-auto`}>
-            <option value="CHEQUE">{t('eff.cheque')}</option><option value="TRAITE">{t('eff.traite')}</option>
-          </select>
-          <select aria-label={t('eff.layout')} value={id ?? ''} onChange={(e) => load(type, e.target.value ? Number(e.target.value) : null)} className={`${inputCls} w-auto`}>
-            <option value="">{admin ? t('eff.newLayout') : t('eff.layoutDefault')}</option>
-            {rows.map((x) => <option key={x.id} value={x.id}>{x.nom}{x.par_defaut ? ' ★' : ''}</option>)}
-          </select>
+          <div className="w-44"><SmartSelect ariaLabel={t('eff.type')} value={type} onChange={(v) => { if (v !== null) load(v as TypeEffet, null) }} options={[{ value: 'CHEQUE', label: t('eff.cheque') }, { value: 'TRAITE', label: t('eff.traite') }]} /></div>
+          <div className="w-64"><SmartSelect ariaLabel={t('eff.layout')} value={id ?? null} clearable placeholder={admin ? t('eff.newLayout') : t('eff.layoutDefault')} onChange={(v) => load(type, v === null ? null : Number(v))}
+            options={rows.map((x) => ({ value: x.id, label: `${x.nom}${x.par_defaut ? ' ★' : ''}` }))} /></div>
         </div>
       </div>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`mb-3 rounded-md px-3 py-2 text-sm ${msg.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{msg.text}</p>}
@@ -251,9 +246,8 @@ function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
         {admin && <Field label={t('eff.layoutName')} htmlFor="gab-nom" className="sm:col-span-2"><input id="gab-nom" maxLength={100} value={nom} onChange={(e) => setNom(e.target.value)} className={inputCls} /></Field>}
         {admin && <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={parDefaut} onChange={(e) => setParDefaut(e.target.checked)} className="size-4 accent-accent" />{t('eff.layoutIsDefault')}</label>}
         <Field label={t('eff.support')} htmlFor="gab-support">
-          <select id="gab-support" value={gab.support} disabled={!admin} onChange={(e) => setGab({ ...gab, support: e.target.value as Gabarit['support'] })} className={inputCls}>
-            <option value="FORMAT">{t('eff.supportFormat')}</option><option value="A4">{t('eff.supportA4')}</option>
-          </select>
+          <SmartSelect id="gab-support" value={gab.support} disabled={!admin} onChange={(v) => { if (v !== null) setGab({ ...gab, support: v as Gabarit['support'] }) }}
+            options={[{ value: 'FORMAT', label: t('eff.supportFormat') }, { value: 'A4', label: t('eff.supportA4') }]} />
         </Field>
         {numField(t('eff.width'), gab.largeur, (n) => setGab({ ...gab, largeur: n }), 'gab-w', '1')}
         {numField(t('eff.height'), gab.hauteur, (n) => setGab({ ...gab, hauteur: n }), 'gab-h', '1')}
@@ -261,7 +255,7 @@ function GabaritEditor({ data, admin }: { data: Gabarits; admin: boolean }) {
         {numField(t('eff.offsetY'), gab.decalage_y, (n) => setGab({ ...gab, decalage_y: n }), 'gab-dy')}
         {numField(t('eff.fontSize'), gab.taille, (n) => setGab({ ...gab, taille: n }), 'gab-size')}
       </div>
-      <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[34rem] text-start text-sm">
+      <div className="mt-4 overflow-x-auto"><table className="stack-phone w-full min-w-[34rem] text-start text-sm">
         <thead><tr className="text-muted"><th className={th}>{t('eff.field')}</th><th className={th}>X</th><th className={th}>Y</th><th className={th}>{t('eff.fieldWidth')}</th><th className={th}>{t('eff.printed')}</th></tr></thead>
         <tbody>
           {champs.map((k) => {

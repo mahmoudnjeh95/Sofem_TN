@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -169,13 +170,8 @@ export function RFQDetailPage() {
       )}
       {open && (
         <section className="mt-8 border-t border-line pt-4">
-          {!asking ? <button type="button" onClick={() => setAsking(true)} className={btn}>{t('rfq.cancel')}</button> : (
-            <div className="flex flex-wrap items-center gap-3">
-              <p>{t('rfq.cancelAsk')}</p>
-              <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(() => annuler.mutateAsync())}>{t('rfq.confirmCancel')}</button>
-              <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-            </div>
-          )}
+          <button type="button" onClick={() => setAsking(true)} className={btn}>{t('rfq.cancel')}</button>
+          <ConfirmDialog open={asking} title={t('rfq.cancel')} message={t('rfq.cancelAsk')} confirmLabel={t('rfq.confirmCancel')} onCancel={() => setAsking(false)} onConfirm={async () => { await run(() => annuler.mutateAsync()); setAsking(false) }} />
         </section>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -89,7 +90,7 @@ export function PurchaseRequestsPage() {
     { id: 'statut', header: t('pr.status'), accessor: (d) => d.statut, cell: (d) => <StatusBadge kind="da" value={d.statut} /> },
   ]
 
-  const reset = () => { setPageMsg(''); setErr(''); setFieldErr(''); setMsg(''); setNeedSupplier(false); setSupplier(null); setAsking(false); setReason('') }
+  const reset = () => { setPageMsg(''); setErr(''); setFieldErr(''); setMsg(''); setNeedSupplier(false); setSupplier(null); setAsking(false); setReason(''); setRefusal(null) }
   const openNew = () => { reset(); setCurrent(null); setF({ materiau: null, description: '', descAuto: false, objet: '', qty: '', unite: 'pcs', urgence: 'NORMAL', notes: '' }); setMode('new') }
   const openRow = (d: DA) => { reset(); setCurrent(d); setF({ materiau: d.materiau_id ?? null, description: d.description ?? '', descAuto: false, objet: d.objet ?? '', qty: String(d.quantite), unite: d.unite ?? 'pcs', urgence: d.urgence, notes: d.notes ?? '' }); setMode('view') }
   const pickItem = (v: string | number | null) => {
@@ -127,15 +128,17 @@ export function PurchaseRequestsPage() {
       else setErr((x as Error).message)
     }
   }
+  // Rejecting asks why: the person who requested it reads the answer on the request.
+  const [refusal, setRefusal] = useState<string | null>(null)
   async function reject() {
-    if (!(await ask({ title: t('pr.reject'), message: t('pr.rejectAsk'), confirmLabel: t('pr.reject') }))) return
+    if (!refusal?.trim()) return setErr(t('pr.rejectNeedReason'))
     setErr(''); setMsg('')
-    try { await update.mutateAsync({ statut: 'REJECTED' }); setMode(null); setPageMsg(t('pr.rejected')) } catch (x) { setErr((x as Error).message) }
+    try { await update.mutateAsync({ statut: 'REJECTED', motif_refus: refusal.trim() }); setMode(null); setRefusal(null); setPageMsg(t('pr.rejected')) } catch (x) { setErr((x as Error).message) }
   }
   async function doCancel() {
     if (!reason.trim()) return setErr(t('pr.cancelNeedReason'))
     setErr('')
-    try { await cancel.mutateAsync(reason.trim()); setMode(null) } catch (x) { setErr((x as Error).message) }
+    try { await cancel.mutateAsync(reason.trim()); setAsking(false); setMode(null) } catch (x) { setErr((x as Error).message) }
   }
 
   const pending = !!current && OPEN.includes(current.statut)
@@ -197,9 +200,10 @@ export function PurchaseRequestsPage() {
               <div className="flex flex-wrap gap-2">
                 <button type="submit" form="pr-edit" disabled={update.isPending} className={btn}>{t('pr.update')}</button>
                 {!needSupplier && <button type="button" disabled={update.isPending} onClick={() => approve(false)} className={primary}>{t('pr.approve')}</button>}
-                <button type="button" disabled={update.isPending} onClick={reject} className={btn}>{t('pr.reject')}</button>
+                <button type="button" disabled={update.isPending} onClick={() => { setErr(''); setRefusal('') }} className={btn}>{t('pr.reject')}</button>
               </div>
             )}
+            {current.motif_refus && <p className="rounded-md bg-warning-bg px-3 py-2 text-warning">{t('pr.rejectedBecause', { motif: current.motif_refus })}</p>}
             {needSupplier && (
               <div className="space-y-3 rounded-md border border-line bg-surface-2 p-4">
                 <p>{t('pr.needSupplier')}</p>
@@ -209,17 +213,21 @@ export function PurchaseRequestsPage() {
             )}
             {!CLOSED.includes(current.statut) && (
               <section className="border-t border-line pt-4">
-                {!asking ? <button type="button" onClick={() => setAsking(true)} className={btn}>{t('pr.cancel')}</button> : (
-                  <div className="space-y-3">
-                    <label htmlFor="pr-reason" className="block text-sm font-medium text-muted">{t('pr.cancelReason')}</label>
-                    <input id="pr-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} />
-                    <div className="flex gap-2"><button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={doCancel}>{t('pr.confirmCancel')}</button><button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button></div>
-                  </div>
-                )}
+                <button type="button" onClick={() => { setErr(''); setAsking(true) }} className={btn}>{t('pr.cancel')}</button>
               </section>
             )}
           </div>
         )}
+        <ConfirmDialog open={refusal !== null} title={t('pr.reject')} message={t('pr.rejectAsk')} confirmLabel={t('pr.rejectOk')} confirmDisabled={update.isPending} onCancel={() => setRefusal(null)} onConfirm={() => void reject()}>
+          <label htmlFor="pr-refusal" className="mb-1 block text-sm font-medium">{t('pr.rejectReason')}</label>
+          <input id="pr-refusal" value={refusal ?? ''} onChange={(e) => setRefusal(e.target.value)} className={inputCls} />
+          {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+        </ConfirmDialog>
+        <ConfirmDialog open={asking} title={t('pr.cancel')} message={t('pr.cancelAsk')} confirmLabel={t('pr.confirmCancel')} onCancel={() => setAsking(false)} onConfirm={() => void doCancel()}>
+          <label htmlFor="pr-reason" className="mb-1 block text-sm font-medium">{t('pr.cancelReason')}</label>
+          <input id="pr-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} />
+          {err && <p role="alert" className="mt-2 rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+        </ConfirmDialog>
       </Drawer>
     </div>
   )

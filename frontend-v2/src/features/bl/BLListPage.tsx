@@ -79,15 +79,8 @@ export function BLListPage() {
           <span className="font-medium">{t('bulk.selected', { n: sel.count })}</span>
           <BulkPrintButton kind="bl" ids={sel.ids} onError={(m) => setNote({ kind: 'err', text: m })} />
           {canBulkDeliverBL(role) && <button type="button" disabled={drafts.length === 0 || valider.isPending} onClick={() => setAskDeliver(true)} className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-semibold text-on-accent disabled:opacity-50"><CheckCircle2 size={14} aria-hidden />{t('bulk.deliver', { n: drafts.length })}</button>}
-          {canBulkCancelBL(role) && (!asking ? (
-            <button type="button" disabled={drafts.length === 0 || annuler.isPending} onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><XCircle size={14} aria-hidden />{t('bulk.cancelBl', { n: drafts.length })}</button>
-          ) : (
-            <>
-              <span>{t('bulk.cancelBlAsk', { n: drafts.length })}</span>
-              <button type="button" onClick={() => void cancelDrafts()} className="rounded-md bg-danger px-3 py-1.5 font-semibold text-bg">{t('bulk.cancelConfirm')}</button>
-              <button type="button" onClick={() => setAsking(false)} className="rounded-md border border-line px-3 py-1.5">{t('common.cancel')}</button>
-            </>
-          ))}
+          {canBulkCancelBL(role) && <button type="button" disabled={drafts.length === 0 || annuler.isPending} onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><XCircle size={14} aria-hidden />{t('bulk.cancelBl', { n: drafts.length })}</button>}
+          <ConfirmDialog open={asking} title={t('bulk.cancelBl', { n: drafts.length })} message={t('bulk.cancelBlAsk', { n: drafts.length })} confirmLabel={t('bulk.cancelConfirm')} onCancel={() => setAsking(false)} onConfirm={() => void cancelDrafts()} />
           <button type="button" onClick={sel.clear} className="text-accent hover:underline">{t('bulk.clear')}</button>
         </div>
       )}

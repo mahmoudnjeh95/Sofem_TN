@@ -1,5 +1,6 @@
 """SOFEM MES v10.0 — Settings"""
 
+import os
 import re
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -213,6 +214,15 @@ def get_flat_settings(db=Depends(get_db)):
 def get_session_settings(db=Depends(get_db)):
     """Only what the application itself needs for any signed-in person, shop floor included: the inactivity delay."""
     return {"session_timeout_min": get_all_settings(db).get("session_timeout_min")}
+
+
+@router.get("/setup", dependencies=[Depends(require_admin)])
+def get_setup_status(db=Depends(get_db)):
+    """What a new installation still has to provide before documents can be sent and filed."""
+    from fiscal import MF_RE
+    mf = re.sub(r"\s+", "", str(get_all_settings(db).get("societe_mf") or "")).upper()
+    return {"email": bool(os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")),
+            "matricule": bool(MF_RE.match(mf)) and mf[:7].strip("0") != ""}
 
 
 @router.put("/bulk", dependencies=[Depends(require_admin)])

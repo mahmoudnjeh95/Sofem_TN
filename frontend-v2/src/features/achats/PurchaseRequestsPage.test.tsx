@@ -192,14 +192,19 @@ test('a rejected request is locked and cannot be approved', async () => {
   expect(dlg().queryByRole('button', { name: 'Approuver' })).toBeNull()
   expect(dlg().getByText('Cette demande n’est plus modifiable.')).toBeInTheDocument()
 })
-test('a pending request can be rejected with a PUT of statut REJECTED', async () => {
+test('rejecting a pending request asks why and sends the reason', async () => {
   const u = userEvent.setup()
   const calls = mockApi({ ...base, 'PUT /api/achats/da/1': { message: 'DA mise à jour' } })
   renderWithProviders(<PurchaseRequestsPage />)
   await u.click(await screen.findByText('DA-2026-001'))
   await u.click(dlg().getByRole('button', { name: 'Rejeter la demande' }))
+  await u.click(dlg().getByRole('button', { name: 'Confirmer le refus' }))
+  expect(await dlg().findByText('Indiquez le motif du refus.')).toBeInTheDocument()
+  expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+  await u.type(dlg().getByLabelText('Motif du refus'), 'Déjà en stock')
+  await u.click(dlg().getByRole('button', { name: 'Confirmer le refus' }))
   expect(await screen.findByText('Demande rejetée')).toBeInTheDocument()
-  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ statut: 'REJECTED' })
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ statut: 'REJECTED', motif_refus: 'Déjà en stock' })
 })
 
 test('an open request offers "Demander des prix" (to the RFQ form)', async () => {

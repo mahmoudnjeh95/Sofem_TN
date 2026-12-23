@@ -1622,6 +1622,9 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/settings/setup": [
+  "ADMIN"
+ ],
  "GET /api/shifts/attendance": [
   "ADMIN",
   "MANAGER",

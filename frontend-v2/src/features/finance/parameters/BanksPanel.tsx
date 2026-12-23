@@ -31,8 +31,8 @@ export function BanksPanel({ canEdit }: { canEdit: boolean }) {
         {canEdit && <button type="button" className={`${btnPrimary} inline-flex items-center gap-2`} onClick={() => setEdit('new')}><Plus size={16} aria-hidden />{t('fp.bank.new')}</button>}
       </div>
       <Flash text={note} className="mb-3" />
-      <div className="overflow-x-auto rounded-xl border border-line">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-xl border border-line max-sm:px-3">
+        <table className="stack-phone w-full text-sm">
           <thead className="bg-surface-2 text-left text-muted">
             <tr><th className="px-3 py-2">{t('fp.bank.code')}</th><th className="px-3 py-2">{t('fp.bank.nom')}</th><th className="px-3 py-2">{t('fp.bank.codeRib')}</th><th className="px-3 py-2">{t('fp.bank.bic')}</th><th className="px-3 py-2">{t('fp.bank.format')}</th><th className="px-3 py-2">{t('fp.bank.status')}</th><th className="px-3 py-2" /></tr>
           </thead>

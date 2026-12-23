@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -169,15 +170,9 @@ export function DevisDetailPage() {
 
       {DELETABLE.has(d.statut) && (
         <section className="mt-8 border-t border-line pt-4">
-          {!asking ? (
-            <button type="button" onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('quotes.delete')}</button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <p>{t('quotes.deleteAsk')}</p>
-              <button type="button" className="rounded-md bg-danger px-3 py-2 font-semibold text-bg" onClick={() => run(async () => { await del.mutateAsync(); navigate('/sales/quotes') })}>{t('quotes.confirmDelete')}</button>
-              <button type="button" className={btn} onClick={() => setAsking(false)}>{t('common.cancel')}</button>
-            </div>
-          )}
+          <button type="button" onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg"><Trash2 size={16} aria-hidden />{t('quotes.delete')}</button>
+          <ConfirmDialog open={asking} title={t('quotes.delete')} message={t('quotes.deleteAsk')} confirmLabel={t('quotes.confirmDelete')} onCancel={() => setAsking(false)}
+            onConfirm={async () => { await run(async () => { await del.mutateAsync(); navigate('/sales/quotes') }); setAsking(false) }} />
         </section>
       )}
     </div>

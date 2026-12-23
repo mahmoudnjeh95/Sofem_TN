@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { parseDecimal } from '../../lib/decimal'
 import { useT } from '../../i18n'
@@ -77,6 +78,7 @@ function ClientFormBody({ client, all, onDone, onError, error, onBusy }: Props) 
       await deactivate.mutateAsync({ id: client!.id, reason })
       onDone()
     } catch (err) {
+      setAsking(false)
       onError((err as Error).message)
     }
   }
@@ -145,18 +147,10 @@ function ClientFormBody({ client, all, onDone, onError, error, onBusy }: Props) 
 
       {client && (
         <section className="mt-8 border-t border-line pt-4">
-          {!asking ? (
-            <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('customers.deactivate')}</button>
-          ) : (
-            <div className="space-y-3">
-              <p>{t('customers.deactivateAsk')}</p>
-              <Field label={t('customers.reason')} htmlFor="c-reason"><input id="c-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
-              <div className="flex gap-2">
-                <button type="button" onClick={confirmDeactivate} className="rounded-md bg-danger px-3 py-2 font-semibold text-bg">{t('customers.confirmDeactivate')}</button>
-                <button type="button" onClick={() => setAsking(false)} className="rounded-md border border-line px-3 py-2">{t('common.cancel')}</button>
-              </div>
-            </div>
-          )}
+          <button type="button" onClick={() => setAsking(true)} className="rounded-md border border-line px-3 py-2 text-danger hover:bg-danger-bg">{t('customers.deactivate')}</button>
+          <ConfirmDialog open={asking} title={t('customers.deactivate')} message={t('customers.deactivateAsk')} confirmLabel={t('customers.confirmDeactivate')} onCancel={() => setAsking(false)} onConfirm={() => void confirmDeactivate()}>
+            <Field label={t('customers.reason')} htmlFor="c-reason"><input id="c-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
+          </ConfirmDialog>
         </section>
       )}
     </>

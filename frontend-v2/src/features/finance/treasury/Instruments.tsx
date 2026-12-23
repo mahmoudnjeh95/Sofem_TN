@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -39,14 +40,11 @@ function DeleteBlock({ path, label, confirm, onDone }: { path: string; label: st
   async function run() { setErr(''); try { await del.mutateAsync(); onDone() } catch (x) { setErr((x as Error).message) } }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{label}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{confirm}</p>
-          <Field label={t('trs.reason')} htmlFor="trs-reason"><input id="trs-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
-          {err && <p role="alert" className={alertCls}>{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('trs.deleteOk')}</button>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{label}</button>
+      <ConfirmDialog open={step} title={label} message={confirm} confirmLabel={t('trs.deleteOk')} confirmDisabled={del.isPending} onCancel={() => setStep(false)} onConfirm={() => void run()}>
+        <Field label={t('trs.reason')} htmlFor="trs-reason"><input id="trs-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

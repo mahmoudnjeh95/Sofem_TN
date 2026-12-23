@@ -103,8 +103,8 @@ export function FinancialParamsPage() {
             <button type="button" role="tab" aria-selected={section === BANKS} onClick={() => setSection(BANKS)} className={tab(section === BANKS)}>{t('fp.ss.banques')}</button>
           </div>
           {section === BANKS ? <BanksPanel canEdit={!!data?.peut_modifier} /> : (
-          <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto rounded-xl border border-line max-sm:px-3">
+            <table className="stack-phone w-full text-sm">
               <thead className="bg-surface-2 text-left text-muted">
                 <tr><th className="px-3 py-2">{t('fp.col.param')}</th><th className="px-3 py-2">{t('fp.col.value')}</th><th className="px-3 py-2">{t('fp.col.since')}</th><th className="px-3 py-2">{t('fp.col.next')}</th><th className="px-3 py-2">{t('fp.col.source')}</th><th className="px-3 py-2" /></tr>
               </thead>
@@ -152,7 +152,7 @@ function HistoryDrawer({ p, onClose, onChanged }: { p: Param; onClose: () => voi
   return (
     <Drawer open onOpenChange={(o) => { if (!o) onClose() }} title={`${t('fp.history')} — ${p.libelle}`} width="max-w-2xl">
       {err && <p role="alert" className={`${alertCls} mb-3`}>{err}</p>}
-      <table className="w-full text-sm">
+      <table className="stack-phone w-full text-sm">
         <thead className="text-left text-muted"><tr><th className="py-1">{t('fp.col.date')}</th><th className="py-1">{t('fp.col.value')}</th><th className="py-1">{t('fp.col.source')}</th><th className="py-1">{t('fp.col.author')}</th><th /></tr></thead>
         <tbody>
           {(h.data?.lignes ?? []).map((r) => (

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -219,12 +220,10 @@ function Remove({ slot, onDone }: { slot: Slot; onDone: () => void }) {
   async function run() { setErr(''); try { await del.mutateAsync(); onDone() } catch (x) { setErr((x as Error).message) } }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('pl.delete')}</button> : (
-        <div className="space-y-3">
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('pl.deleteConfirm')}</button></div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('pl.delete')}</button>
+      <ConfirmDialog open={step} title={t('pl.delete')} message={t('pl.deleteAsk')} confirmLabel={t('pl.deleteConfirm')} confirmDisabled={del.isPending} onCancel={() => { setStep(false); setErr('') }} onConfirm={() => void run()}>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

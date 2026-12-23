@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -220,15 +221,9 @@ function PlanPanel({ id, onGone }: { id: number; onGone: () => void }) {
       </section>
       {open && (
         <section className="border-t border-line pt-5">
-          {!confirm ? <button type="button" onClick={() => setConfirm(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('venc.ech.cancel')}</button> : (
-            <div className="space-y-3">
-              <p className="font-medium">{t('venc.ech.cancelConfirm', { numero: p.numero })}</p>
-              <div className="flex gap-3">
-                <button type="button" onClick={() => run(() => cancel.mutateAsync(), onGone)} disabled={cancel.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('venc.ech.cancelOk')}</button>
-                <button type="button" onClick={() => setConfirm(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
-              </div>
-            </div>
-          )}
+          <button type="button" onClick={() => setConfirm(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('venc.ech.cancel')}</button>
+          <ConfirmDialog open={confirm} title={t('venc.ech.cancel')} message={t('venc.ech.cancelConfirm', { numero: p.numero })} confirmLabel={t('venc.ech.cancelOk')} confirmDisabled={cancel.isPending} onCancel={() => setConfirm(false)}
+            onConfirm={() => { setConfirm(false); void run(() => cancel.mutateAsync(), onGone) }} />
         </section>
       )}
     </div>

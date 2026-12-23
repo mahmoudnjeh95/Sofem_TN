@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -106,13 +107,10 @@ function Delete({ type, onDone }: { type: OpType; onDone: (message: string) => v
   async function run() { setErr(''); try { const res = await del.mutateAsync(); onDone(res.message ?? '') } catch (x) { setErr((x as Error).message) } }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('opt.delete')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('opt.deleteConfirm')}</p>
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('opt.deleteOk')}</button>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('opt.delete')}</button>
+      <ConfirmDialog open={step} title={t('opt.delete')} message={t('opt.deleteConfirm')} confirmLabel={t('opt.deleteOk')} confirmDisabled={del.isPending} onCancel={() => setStep(false)} onConfirm={() => void run()}>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

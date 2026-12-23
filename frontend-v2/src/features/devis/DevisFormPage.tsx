@@ -1,4 +1,3 @@
-import { Flash } from '../../components/Flash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -318,7 +317,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
                 onCreate={(qy) => { void createClient(qy) }}
               />
             </Field>
-            <Flash text={info} className="" />
+            {info && <p role="status" className="text-sm text-success sm:col-span-2">{info}</p>}
             {credit && (
               <p role="alert" data-testid="credit-warning" className="rounded-md bg-warning-bg px-4 py-3 text-sm text-warning sm:col-span-2">
                 {t('quotes.creditWarn', { encours: money(credit.encours, 'TND', i18n.language), plafond: money(credit.plafond, 'TND', i18n.language), apres: money(credit.apres, 'TND', i18n.language) })}

@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -120,14 +121,11 @@ function Deactivate({ machine, onDone }: { machine: Machine; onDone: () => void 
   async function run() { setErr(''); try { await del.mutateAsync(); onDone() } catch (x) { setErr((x as Error).message) } }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('mch.deactivate')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('mch.deactivateConfirm')}</p>
-          <Field label={t('mch.deactivateReason')} htmlFor="mc-reason"><input id="mc-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <div className="flex gap-3"><button type="button" onClick={() => { setStep(false); setErr('') }} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="button" onClick={run} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('mch.deactivateOk')}</button></div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('mch.deactivate')}</button>
+      <ConfirmDialog open={step} title={t('mch.deactivate')} message={t('mch.deactivateConfirm')} confirmLabel={t('mch.deactivateOk')} confirmDisabled={del.isPending} onCancel={() => { setStep(false); setErr('') }} onConfirm={() => void run()}>
+        <Field label={t('mch.deactivateReason')} htmlFor="mc-reason"><input id="mc-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

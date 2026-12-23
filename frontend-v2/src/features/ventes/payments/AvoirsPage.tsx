@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FileDown } from 'lucide-react'
@@ -135,17 +136,11 @@ function CancelPanel({ avoir, onDone }: { avoir: Avoir; onDone: () => void }) {
   }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('venc.av.cancel')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('venc.av.cancelConfirm', { numero: avoir.numero })}</p>
-          <Field label={t('venc.av.cancelMotif')} htmlFor="av-motif"><input id="av-motif" value={motif} onChange={(e) => setMotif(e.target.value)} className={inputCls} /></Field>
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <div className="flex gap-3">
-            <button type="button" onClick={go} disabled={run.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('venc.av.cancelOk')}</button>
-            <button type="button" onClick={() => setStep(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button>
-          </div>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('venc.av.cancel')}</button>
+      <ConfirmDialog open={step} title={t('venc.av.cancel')} message={t('venc.av.cancelConfirm', { numero: avoir.numero })} confirmLabel={t('venc.av.cancelOk')} confirmDisabled={run.isPending} onCancel={() => setStep(false)} onConfirm={() => void go()}>
+        <Field label={t('venc.av.cancelMotif')} htmlFor="av-motif"><input id="av-motif" value={motif} onChange={(e) => setMotif(e.target.value)} className={inputCls} /></Field>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

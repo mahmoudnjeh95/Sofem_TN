@@ -15,6 +15,7 @@
   "writes": [
    "description",
    "fournisseur_id",
+   "motif_refus",
    "notes",
    "objet",
    "quantite",

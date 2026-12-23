@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -208,16 +209,11 @@ function Remove({ prod, onDone }: { prod: Prod; onDone: () => void }) {
   }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('prd.delete')}</button> : (
-        <div className="space-y-3">
-          <p className="font-medium">{t('prd.deleteConfirm')}</p>
-          <Field label={t('prd.deleteReason')} htmlFor="p-del"><input id="p-del" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          {linked
-            ? <button type="button" onClick={() => run(true)} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('prd.deleteForce')}</button>
-            : <button type="button" onClick={() => run(false)} disabled={del.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('prd.deleteConfirmBtn')}</button>}
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('prd.delete')}</button>
+      <ConfirmDialog open={step} title={t('prd.delete')} message={t('prd.deleteConfirm')} confirmLabel={linked ? t('prd.deleteForce') : t('prd.deleteConfirmBtn')} confirmDisabled={del.isPending} onCancel={() => setStep(false)} onConfirm={() => void run(linked)}>
+        <Field label={t('prd.deleteReason')} htmlFor="p-del"><input id="p-del" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

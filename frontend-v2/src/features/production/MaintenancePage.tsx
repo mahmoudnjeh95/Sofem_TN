@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useMemo, useState } from 'react'
 import { Stat, StatGrid } from '../../components/Stat'
 import { Plus } from 'lucide-react'
@@ -161,13 +162,11 @@ function Cancel({ om, onDone }: { om: OM; onDone: () => void }) {
   }
   return (
     <section className="border-t border-line pt-5">
-      {!step ? <button type="button" onClick={() => setStep(true)} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('mnt.cancel')}</button> : (
-        <div className="space-y-3">
-          <Field label={t('mnt.cancelReason')} htmlFor="mt-reason"><input id="mt-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
-          {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
-          <button type="button" onClick={run} disabled={cancel.isPending} className="rounded-md bg-danger px-4 py-2 font-semibold text-on-accent disabled:opacity-60">{t('mnt.cancelConfirm')}</button>
-        </div>
-      )}
+      <button type="button" onClick={() => { setErr(''); setStep(true) }} className="rounded-md border border-danger px-4 py-2 font-medium text-danger hover:bg-danger-bg">{t('mnt.cancel')}</button>
+      <ConfirmDialog open={step} title={t('mnt.cancel')} message={t('mnt.cancelAsk')} confirmLabel={t('mnt.cancelConfirm')} confirmDisabled={cancel.isPending} onCancel={() => setStep(false)} onConfirm={() => void run()}>
+        <Field label={t('mnt.cancelReason')} htmlFor="mt-reason"><input id="mt-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>
+        {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
+      </ConfirmDialog>
     </section>
   )
 }

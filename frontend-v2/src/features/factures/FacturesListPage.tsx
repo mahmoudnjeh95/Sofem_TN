@@ -93,15 +93,8 @@ export function FacturesListPage() {
       {sel.count > 0 && (
         <div role="toolbar" aria-label={t('bulk.bar')} className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-accent bg-accent-bg px-4 py-2 text-sm">
           <span className="font-medium">{t('bulk.selected', { n: sel.count })}</span>
-          {!asking ? (
-            <button type="button" disabled={drafts.length === 0 || cancelRow.isPending} onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><XCircle size={14} aria-hidden />{t('bulk.cancelDrafts', { n: drafts.length })}</button>
-          ) : (
-            <>
-              <span>{t('bulk.cancelAsk', { n: drafts.length })}</span>
-              <button type="button" onClick={() => void cancelDrafts()} className="rounded-md bg-danger px-3 py-1.5 font-semibold text-bg">{t('bulk.cancelConfirm')}</button>
-              <button type="button" onClick={() => setAsking(false)} className="rounded-md border border-line px-3 py-1.5">{t('common.cancel')}</button>
-            </>
-          )}
+          <button type="button" disabled={drafts.length === 0 || cancelRow.isPending} onClick={() => setAsking(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><XCircle size={14} aria-hidden />{t('bulk.cancelDrafts', { n: drafts.length })}</button>
+          <ConfirmDialog open={asking} title={t('bulk.cancelDrafts', { n: drafts.length })} message={t('bulk.cancelAsk', { n: drafts.length })} confirmLabel={t('bulk.cancelConfirm')} onCancel={() => setAsking(false)} onConfirm={() => void cancelDrafts()} />
           {canBulkCredit(role) && <button type="button" disabled={creditable.length === 0 || createAvoir.isPending} onClick={() => setAskCredit(true)} className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 font-medium text-danger hover:bg-danger-bg disabled:opacity-50"><FileMinus2 size={14} aria-hidden />{t('bulk.creditNote', { n: creditable.length })}</button>}
           <BulkPrintButton kind="facture" ids={sel.ids} onError={(m) => setNote({ kind: 'err', text: m })} />
           <button type="button" onClick={sel.clear} className="text-accent hover:underline">{t('bulk.clear')}</button>

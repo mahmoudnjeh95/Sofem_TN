@@ -1,16 +1,8 @@
 # SOFEM MES: UI/UX audit (frontend-v2)
 
-## Status (checked 2026-12-22)
+## Status (checked 2026-12-23)
 
-Every finding below was compared with the code, and every page was opened in a browser (all seven office roles, the operator screen, phone width, Arabic and English) with test data. The findings are fixed except these:
-
-| Finding | State |
-| --- | --- |
-| One confirmation dialog everywhere | Partly. Some panels (order, user, supplier) confirm inside the panel, with Cancel. |
-| Reject a purchase request asks for no reason | Partly. It now asks to confirm; no reason is stored. |
-| Wide tables | Partly. Receivables at 1366 px, and financial parameters and cheque layouts on a phone, scroll sideways inside their own box. |
-| Cheque and bill printing uses the browser's own drop-down lists | Open (cosmetic). |
-| Employees buttons sit in the table toolbar, not the page header | Open (cosmetic). |
+Every finding below was compared with the code, and every page was opened in a browser (all seven office roles, the operator screen, phone width, Arabic and English) with test data. The findings are fixed. The last five (one confirmation dialog, a stored reason when rejecting a purchase request, wide tables, cheque drop-down lists, the Employees buttons) were closed on 2026-12-23. Yes/no confirmations now use the shared dialog; panels that are forms (VAT filing, a manual accounting entry, converting a quote) and the shop-floor "finish" step stay in the page on purpose.
 
 ## Summary
 

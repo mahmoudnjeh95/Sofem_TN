@@ -79,6 +79,8 @@ export function useCreatePaiement() {
 }
 
 export type DA = {
+  motif_refus?: string | null
+ 
   id: number; numero: string; da_numero?: string; materiau_id?: number | null; materiau_nom?: string | null; description: string; objet?: string | null
   quantite: number; unite?: string | null; urgence: string; statut: string; notes?: string | null; demandeur_nom?: string | null; of_numero?: string | null
   fournisseur_id?: number | null; fournisseur_nom?: string | null; bc?: { id?: number; bc_numero?: string; statut?: string; br_numero?: string } | null

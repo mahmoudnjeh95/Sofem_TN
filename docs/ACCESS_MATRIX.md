@@ -2,13 +2,13 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-583 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+584 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 583 | 286 | 297 |
+| Administrateur (`ADMIN`) | 584 | 287 | 297 |
 | Responsable (`MANAGER`) | 535 | 274 | 261 |
 | Superviseur (`SUPERVISOR`) | 124 | 71 | 53 |
 | Chef d'atelier (`CHEF_ATELIER`) | 144 | 79 | 65 |
@@ -756,6 +756,7 @@
 | `GET /api/settings/logo` | ● | · | · | · | · | · | · | · |
 | `PUT /api/settings/logo` | ● | · | · | · | · | · | · | · |
 | `GET /api/settings/session` | ● | ● | ● | ● | ● | ● | ● | ● |
+| `GET /api/settings/setup` | ● | · | · | · | · | · | · | · |
 | `PUT /api/settings/{cle}` | ● | · | · | · | · | · | · | · |
 | `GET /api/shifts/attendance` | ● | ● | ● | · | · | · | · | · |
 | `POST /api/shifts/end` | ● | ● | ● | ● | ● | ● | ● | ● |
