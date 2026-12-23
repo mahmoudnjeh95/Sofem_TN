@@ -68,7 +68,12 @@ jobs:
           set -euo pipefail
           STAMP=$(TZ=Africa/Tunis date +%Y%m%d_%H%M)
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
-          pg_dump --format=custom --no-owner --no-privileges --file "sofem_$STAMP.dump" "$DB"
+          # The database may be waking up or restarting: three tries, so one dropped connection does not cost the night.
+          for try in 1 2 3; do
+            pg_dump --format=custom --no-owner --no-privileges --file "sofem_$STAMP.dump" "$DB" && break
+            [ "$try" = 3 ] && { echo "::error::No backup tonight: pg_dump failed 3 times"; exit 1; }
+            echo "::warning::pg_dump failed (try $try), new try in 60 s"; sleep 60
+          done
           ls -lh "sofem_$STAMP.dump"
 
       - name: Prove the dump restores
