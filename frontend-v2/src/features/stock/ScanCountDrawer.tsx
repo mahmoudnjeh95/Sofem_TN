@@ -32,6 +32,36 @@ function QtyInput({ label, qty, onQty }: { label: string; qty: number; onQty: (n
   )
 }
 
+/** What the count has not reached yet: nothing is forgotten on a shelf, and an item without a barcode is typed here. */
+function NotCounted({ mats, onCount }: { mats: Mat[]; onCount: (m: Mat, qty: number) => void }) {
+  const { t } = useT()
+  const [find, setFind] = useState('')
+  const [typed, setTyped] = useState<Record<number, string>>({})
+  const k = find.trim().toLowerCase()
+  const shown = mats.filter((m) => !k || `${m.code ?? ''} ${m.nom}`.toLowerCase().includes(k))
+  if (!mats.length) return <p className="text-success">{t('mat.scan.allCounted')}</p>
+  return (
+    <details className="rounded-lg border border-line p-3">
+      <summary className="cursor-pointer font-medium">{t('mat.scan.left', { n: mats.length })}</summary>
+      <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('mat.scan.leftFind')} aria-label={t('mat.scan.leftFind')} className={`${inputCls} my-3`} />
+      <ul className="max-h-72 overflow-y-auto">
+        {shown.slice(0, 100).map((m) => (
+          <li key={m.id} className="border-t border-line py-1.5">
+            <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); const v = (typed[m.id] ?? '').trim(); if (v) onCount(m, parseDecimal(v) || 0) }}>
+              <span className="min-w-0 flex-1"><span className="font-medium">{m.nom}</span> <span className="num text-sm text-muted">{m.code}</span></span>
+              <input inputMode="decimal" aria-label={`${m.nom} ${t('mat.scan.colCounted')}`} value={typed[m.id] ?? ''} className={`${inputCls} num w-24 text-end`}
+                onChange={(e) => setTyped({ ...typed, [m.id]: normalizeDecimalText(e.target.value).replace(/[^0-9.]/g, '') })} />
+              <span className="w-12 text-sm text-muted">{m.unite}</span>
+              <button type="submit" disabled={!(typed[m.id] ?? '').trim()} className="rounded-md border border-line px-3 py-2 font-medium hover:border-accent disabled:opacity-60">{t('mat.scan.leftAdd')}</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      {shown.length > 100 && <p className="pt-2 text-sm text-muted">{t('mat.scan.leftMore', { n: shown.length - 100 })}</p>}
+    </details>
+  )
+}
+
 /** Count or receive stock by scanner (keyboard wedge: code + Enter) or by spreadsheet import. */
 export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; onOpenChange: (o: boolean) => void; mats: Mat[] }) {
   const { t } = useT()
@@ -141,6 +171,7 @@ export function ScanCountDrawer({ open, onOpenChange, mats }: { open: boolean; o
                   <td><button type="button" aria-label={t('mat.scan.remove')} onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))} className="rounded p-2 text-muted hover:text-danger"><X size={16} aria-hidden /></button></td>
                 </tr>))}</tbody></table>
           )}
+          {mode === 'count' && rows.length > 0 && <NotCounted mats={mats.filter((m) => !counted.some((r) => r.id === m.id))} onCount={(m, qty) => { setErr(''); setInfo(''); setRows((r) => addToRows(r, m, qty)) }} />}
         </div>
       )}
     </Drawer>

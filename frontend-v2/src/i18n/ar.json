@@ -5276,5 +5276,10 @@
   "notif.approbation_ok.title": "{{numero}}: تمت الموافقة",
   "notif.approbation_ok.detail": "من طرف {{who}}. يمكنك الآن إرسالها.",
   "notif.approbation_non.title": "{{numero}}: رُفضت الموافقة",
-  "notif.approbation_non.detail": "من طرف {{who}}. السبب: {{motif}}"
+  "notif.approbation_non.detail": "من طرف {{who}}. السبب: {{motif}}",
+  "mat.scan.left": "لم يُجرد بعد: {{n}} مادة",
+  "mat.scan.leftFind": "ابحث عن مادة غير مجرودة",
+  "mat.scan.leftAdd": "إضافة",
+  "mat.scan.leftMore": "… و{{n}} أخرى: حدد البحث.",
+  "mat.scan.allCounted": "تم جرد كل المواد."
 }

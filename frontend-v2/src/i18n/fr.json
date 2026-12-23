@@ -5276,5 +5276,10 @@
   "notif.approbation_ok.title": "{{numero}} : approbation accordée",
   "notif.approbation_ok.detail": "Par {{who}}. Vous pouvez maintenant l’envoyer.",
   "notif.approbation_non.title": "{{numero}} : approbation refusée",
-  "notif.approbation_non.detail": "Par {{who}}. Motif : {{motif}}"
+  "notif.approbation_non.detail": "Par {{who}}. Motif : {{motif}}",
+  "mat.scan.left": "Pas encore compté : {{n}} article(s)",
+  "mat.scan.leftFind": "Chercher un article non compté",
+  "mat.scan.leftAdd": "Ajouter",
+  "mat.scan.leftMore": "… et {{n}} autre(s) : affinez la recherche.",
+  "mat.scan.allCounted": "Tous les articles sont comptés."
 }

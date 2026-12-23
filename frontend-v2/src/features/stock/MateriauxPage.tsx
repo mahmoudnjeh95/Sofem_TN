@@ -79,6 +79,9 @@ export function MateriauxPage() {
   // ?m=<id> (from search, the dashboard) opens that material once the list is in.
   const [params, setParams] = useSearchParams()
   const wanted = params.get('m')
+  // ?scan=1 (from the stock dashboard) opens the count.
+  const scanning = scanOpen || params.has('scan')
+  const onScanChange = (o: boolean) => { setScanOpen(o); if (!o && params.has('scan')) setParams({}, { replace: true }) }
   const [handled, setHandled] = useState<string | null>(null)
   const linked = wanted && wanted !== handled ? data?.find((m) => String(m.id) === wanted) : undefined
   if (linked) { setHandled(wanted); openRow(linked) }
@@ -111,7 +114,7 @@ export function MateriauxPage() {
     <div>
       <PageHeader title={t('nav.i.materials')} subtitle={lowCount > 0 ? t('mat.lowCount', { n: lowCount }) : undefined}
         actions={<div className="flex flex-wrap gap-2"><button type="button" onClick={() => setScanOpen(true)} className={`${btn} inline-flex items-center gap-2`}><ScanLine size={16} aria-hidden />{t('mat.scan.open')}</button><button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('mat.new')}</button></div>} />
-      <ScanCountDrawer open={scanOpen} onOpenChange={setScanOpen} mats={data ?? []} />
+      <ScanCountDrawer open={scanning} onOpenChange={onScanChange} mats={data ?? []} />
       {error ? <QueryError error={error} onRetry={() => refetch()} /> : (
         <DataTable id="materiaux" rows={data ?? []} columns={columns} getRowId={(m) => m.id} loading={isLoading} onRowClick={openRow} exportName="articles"
           empty={{ text: t('empty.materials'), action: <button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent-bg"><Plus size={14} aria-hidden />{t('empty.action.materials')}</button> }}

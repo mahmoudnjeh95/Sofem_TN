@@ -11,6 +11,7 @@ The suggestions below have been built, or were already in the app (5.1, 6.1, 10.
 | # | Built | Not built |
 |---|---|---|
 | 4.3 | Search box, chosen operators on top, matching specialty first; assignments are kept; operators busy on a running operation are marked on the work-order page | The busy mark in the new work-order form |
+| 6.4 | Count kept after a reload; list of items not counted yet with a typed quantity; count opened from the stock dashboard (the last two were missing when this table was first written) | |
 | 7.4 | A reminder when the month's charges are not generated | Automatic generation (left to a person on purpose) |
 | 8.2 | Attendance by day, absentees, fixing a forgotten end of shift | Filling payroll figures automatically (left to payroll staff on purpose; attendance is shown beside each payslip); the chef d'atelier has no access (server rule) |
 | 9.2 | Choosing the operator fills the name | A PIN-only account from the Users page (the Operators page already creates one) |
