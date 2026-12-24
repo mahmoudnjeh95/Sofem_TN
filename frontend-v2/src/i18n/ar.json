@@ -5339,5 +5339,19 @@
   "pinv.files.remove": "إزالة {{name}}",
   "pinv.files.removeTitle": "إزالة هذا الملف؟",
   "pinv.files.removeOk": "نعم، إزالة",
-  "pinv.files.failed": "تم حفظ الفاتورة لكن لم يرفق الملف: {{error}}. أرفقه أدناه."
+  "pinv.files.failed": "تم حفظ الفاتورة لكن لم يرفق الملف: {{error}}. أرفقه أدناه.",
+  "acct.rc.kind": "ما طبيعة هذا المبلغ الوارد؟",
+  "acct.rc.kind.client": "دفعة من حريف",
+  "acct.rc.kind.other": "مبلغ آخر (فوائد، مساهمة…)",
+  "acct.rc.pay.client": "الحريف",
+  "acct.rc.pay.why.NUMERO": "مقترح: رقم فاتورته موجود في بيان البنك",
+  "acct.rc.pay.why.NOM": "مقترح: اسمه موجود في بيان البنك",
+  "acct.rc.pay.why.MONTANT": "مقترح: المبلغ المستحق عليه مطابق تماما",
+  "acct.rc.pay.reference": "مرجع التحويل",
+  "acct.rc.pay.noInvoice": "لا توجد فاتورة غير مدفوعة لهذا الحريف: سيسجل المبلغ كتسبقة.",
+  "acct.rc.pay.advance": "سيبقى {{amount}} تسبقة في حساب الحريف.",
+  "acct.rc.pay.tooMuch": "المجموع الموزع يتجاوز المبلغ الوارد بـ {{amount}}.",
+  "acct.rc.pay.pending": "يوجد شيك أو كمبيالة بنفس المبلغ في الانتظار ({{numero}}، {{client}}). إذا كان هو نفسه، قم بتأكيده في الشيكات والكمبيالات بدل تسجيل دفعة جديدة.",
+  "acct.rc.pay.save": "تسجيل الدفعة ومطابقتها",
+  "acct.rc.pay.done": "تم تسجيل الدفعة {{numero}} ومطابقتها."
 }

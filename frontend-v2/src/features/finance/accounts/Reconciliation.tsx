@@ -7,6 +7,7 @@ import { Field, inputCls } from '../../../components/Field'
 import { QueryError } from '../../../components/QueryState'
 import { SmartSelect } from '../../../components/smart-select'
 import { api } from '../../../lib/api'
+import { LinePayment } from './LinePayment'
 import { MANUAL_CATEGORIES, fmtDay, isSameAmount, refreshAccounts, tnd, useRapprochement, useRefresh, type Compte, type ImportResp, type LigneReleve, type Mouvement } from './api'
 
 /** Bank reconciliation: import a statement, match its lines to movements, or post a missing line (fees, interest…). */
@@ -22,6 +23,9 @@ export function Reconciliation({ compte, canChief }: { compte: Compte; canChief:
   const [sel, setSel] = useState<LigneReleve | null>(null)
   const [pick, setPick] = useState<number | null>(null)
   const [cat, setCat] = useState<string>('FRAIS_BANCAIRES')
+
+  const [asPayment, setAsPayment] = useState(true)
+  const isCredit = sel !== null && Number(sel.montant) > 0
 
   const data = rc.data
   const lines = data?.lignes_non_rapprochees ?? []
@@ -117,8 +121,14 @@ export function Reconciliation({ compte, canChief }: { compte: Compte; canChief:
             </div>
           ) : (
             <div className="space-y-3">
-              <p className="text-muted">{t('acct.rc.noCandidate')}</p>
-              {canChief && (
+              {isCredit && (
+                <div role="radiogroup" aria-label={t('acct.rc.kind')} className="flex flex-wrap gap-4">
+                  {([true, false] as const).map((v) => <label key={String(v)} className="flex items-center gap-2"><input type="radio" name="acct-rc-kind" checked={asPayment === v} onChange={() => setAsPayment(v)} />{t(v ? 'acct.rc.kind.client' : 'acct.rc.kind.other')}</label>)}
+                </div>
+              )}
+              {isCredit && asPayment && <LinePayment key={sel.id} line={sel} onDone={(m) => { setMsg(m); setSel(null) }} />}
+              {!(isCredit && asPayment) && <p className="text-muted">{t('acct.rc.noCandidate')}</p>}
+              {canChief && !(isCredit && asPayment) && (
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="min-w-64 flex-1">
                     <Field label={t('acct.rc.createCategory')} htmlFor="acct-rc-cat">
@@ -139,7 +149,7 @@ export function Reconciliation({ compte, canChief }: { compte: Compte; canChief:
           <h3 className="font-semibold">{t('acct.rc.linesTitle', { n: lines.length })}</h3>
           {lines.length === 0 && !rc.isLoading ? <p className="text-sm text-success">{t('acct.rc.allMatched')}</p> : (
             <DataTable id="acct-rc-lines" rows={lines} columns={lineCols} getRowId={(l) => l.id} loading={rc.isLoading} pageSize={10}
-              onRowClick={(l) => { setSel(l); setPick(null); setErr('') }} exportName={`releve-non-rapproches-${compte.code}`} />
+              onRowClick={(l) => { setSel(l); setPick(null); setErr(''); setMsg(''); setAsPayment(true) }} exportName={`releve-non-rapproches-${compte.code}`} />
           )}
         </div>
         <div className="space-y-2">

@@ -5339,5 +5339,19 @@
   "pinv.files.remove": "Retirer {{name}}",
   "pinv.files.removeTitle": "Retirer ce fichier ?",
   "pinv.files.removeOk": "Oui, retirer",
-  "pinv.files.failed": "Facture enregistrée, mais le fichier n’a pas été joint : {{error}}. Joignez-le ci-dessous."
+  "pinv.files.failed": "Facture enregistrée, mais le fichier n’a pas été joint : {{error}}. Joignez-le ci-dessous.",
+  "acct.rc.kind": "Que représente cette entrée ?",
+  "acct.rc.kind.client": "Paiement d'un client",
+  "acct.rc.kind.other": "Autre entrée (intérêts, apport…)",
+  "acct.rc.pay.client": "Client",
+  "acct.rc.pay.why.NUMERO": "Proposé : le numéro de sa facture est dans le libellé",
+  "acct.rc.pay.why.NOM": "Proposé : son nom est dans le libellé",
+  "acct.rc.pay.why.MONTANT": "Proposé : il doit exactement ce montant",
+  "acct.rc.pay.reference": "Référence du virement",
+  "acct.rc.pay.noInvoice": "Ce client n'a pas de facture à payer : le montant sera une avance.",
+  "acct.rc.pay.advance": "{{amount}} resteront en avance sur le compte du client.",
+  "acct.rc.pay.tooMuch": "Le total réparti dépasse le montant reçu de {{amount}}.",
+  "acct.rc.pay.pending": "Un effet du même montant attend déjà ({{numero}}, {{client}}). Si c'est lui, confirmez-le dans Chèques et traites au lieu d'enregistrer un nouveau paiement.",
+  "acct.rc.pay.save": "Enregistrer le paiement et rapprocher",
+  "acct.rc.pay.done": "Paiement {{numero}} enregistré et rapproché."
 }

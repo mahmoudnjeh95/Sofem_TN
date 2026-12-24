@@ -1784,6 +1784,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/tresorerie/releve-lignes/{lid}/pistes": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/tresorerie/virements": [
   "ADMIN",
   "FINANCE",
@@ -2821,6 +2826,11 @@
  ],
  "POST /api/tresorerie/releve-lignes/{lid}/creer-mouvement": [
   "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tresorerie/releve-lignes/{lid}/encaisser": [
+  "ADMIN",
+  "FINANCE",
   "MANAGER"
  ],
  "POST /api/tresorerie/sync": [
