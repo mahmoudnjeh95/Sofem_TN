@@ -5373,5 +5373,8 @@
   "taxpay.amount": "المبلغ المدفوع",
   "taxpay.amountHint": "مع الخطايا إن وجدت",
   "taxpay.reference": "المرجع",
-  "taxpay.save": "حفظ"
+  "taxpay.save": "حفظ",
+  "backup.ok": "آخر نسخة احتياطية مؤكدة: {{date}}.",
+  "backup.late": "توقف النسخ الاحتياطي الليلي: آخر نسخة بتاريخ {{date}}. راجع « Nightly database backup » في GitHub › Actions.",
+  "backup.unknown": "تاريخ آخر نسخة احتياطية ليلية غير معروف بعد."
 }

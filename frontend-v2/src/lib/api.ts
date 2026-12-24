@@ -236,11 +236,15 @@ export async function apiForm<T = unknown>(path: string, form: FormData, method 
   return data
 }
 
-type LoginResponse = Omit<Session, 'token'> & { token?: string; operateur_id: number | null }
-const sessionFrom = (r: LoginResponse): Session => ({ token: r.token ?? '', role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined })
+type LoginResponse = Omit<Session, 'token'> & { token?: string; operateur_id: number | null; langue?: string | null }
+const profileOf = (r: LoginResponse): Session => ({ token: r.token ?? '', role: r.role, nom: r.nom, prenom: r.prenom, operateur_id: r.operateur_id, username: r.username ?? undefined })
+/** Told once per sign-in, with the language of the account (lib/lang.ts listens: importing it here would be a loop). */
+let onSignIn: (langue: string | null | undefined) => void = () => {}
+export const setOnSignIn = (fn: typeof onSignIn) => { onSignIn = fn }
 function startSession(r: LoginResponse): Session {
-  const s = sessionFrom(r)
+  const s = profileOf(r)
   saveSession(s)
+  onSignIn(r.langue)
   return s
 }
 
@@ -270,7 +274,7 @@ export async function setupPassword(setupToken: string, newPassword: string): Pr
  *  app shows the backup codes first, then calls `adoptSession`) with the backup codes, shown once. */
 export async function mfaSetupFinish(setupToken: string, code: string): Promise<{ session: Session; backupCodes: string[] }> {
   const r = await api<LoginResponse & { backup_codes: string[] }>('/api/auth/mfa/setup/finish', { method: 'POST', noAuthRedirect: true, cookieSession: true, body: { setup_token: setupToken, code } })
-  return { session: sessionFrom(r), backupCodes: r.backup_codes }
+  return { session: profileOf(r), backupCodes: r.backup_codes }
 }
 
 /** Changing one's own password ends every older session. The server renews this one: by cookie, or (bearer sessions) with a new token to store. */

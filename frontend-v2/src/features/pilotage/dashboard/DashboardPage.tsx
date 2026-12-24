@@ -1,4 +1,5 @@
 import { SetupCard } from './SetupCard'
+import { BackupLine } from './BackupLine'
 import { axisX, axisY, moneyAxis } from '../../../lib/chartScale'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -188,6 +189,7 @@ export function DashboardPage() {
       <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching}
         onRefresh={() => { void dash.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
 
+      {role === 'ADMIN' && <BackupLine onlyLate />}
       {role === 'ADMIN' && <SetupCard />}
 
       <div className="grid items-start gap-6 xl:grid-cols-3">

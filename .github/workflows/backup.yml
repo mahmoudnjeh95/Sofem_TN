@@ -109,3 +109,12 @@ jobs:
           path: sofem_${{ env.STAMP }}.dump.gpg
           retention-days: 30
           if-no-files-found: error
+
+      - name: Tell the application
+        # Shown on the administrator's home page when the last one is too old. The backup is safe whatever happens here.
+        continue-on-error: true
+        env:
+          DB: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          psql "$DB" -v ON_ERROR_STOP=1 -c "INSERT INTO sauvegardes (nom) VALUES ('sofem_$STAMP')" \
+            || echo "::warning::The backup is done, but its date could not be written for the application"

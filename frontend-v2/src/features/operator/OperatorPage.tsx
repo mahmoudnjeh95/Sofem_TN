@@ -7,7 +7,8 @@ import { Field, inputCls } from '../../components/Field'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { StatusBadge } from '../../components/StatusBadge'
-import { setLang, LANGS, LANG_LABEL, useT } from '../../i18n'
+import { chooseLang } from '../../lib/lang'
+import { LANGS, LANG_LABEL, useT } from '../../i18n'
 import { api, openDocument } from '../../lib/api'
 import { LogoutButton } from '../../components/ConfirmLogout'
 import { useTheme } from '../../lib/themeContext'
@@ -100,7 +101,7 @@ function Header({ shiftStart, onEndShift, onLogout }: { shiftStart?: string; onE
       <span className="font-mono text-2xl font-semibold tabular-nums">{now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
       <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-lg border border-line">
         {LANGS.map((l) => (
-          <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => setLang(l)} className={`min-h-11 px-4 text-sm font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}><span lang={l}>{LANG_LABEL[l]}</span></button>
+          <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => chooseLang(l)} className={`min-h-11 px-4 text-sm font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}><span lang={l}>{LANG_LABEL[l]}</span></button>
         ))}
       </div>
       <button type="button" onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')} aria-label={resolved === 'dark' ? t('common.theme.dark') : t('common.theme.light')} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line text-muted hover:text-fg">

@@ -81,6 +81,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/auth/roles", PUBLIC),
     (WR,  "/api/auth/mfa/setup/*", PUBLIC),            # signing in, role must enrol: a signed setup token instead of a session
     (R,   "/api/auth/me", AUTHENTICATED),
+    (WR,  "/api/auth/langue", AUTHENTICATED),           # one's own language
     (ANY, "/api/auth/mfa/*", AUTHENTICATED),           # the user's own status / enrol / confirm / disable / backup codes
     (WR,  "/api/auth/password/change", AUTHENTICATED),
     (ANY, "/api/auth/*", ADMIN_ONLY),                     # users, MFA, audit log, PIN checks

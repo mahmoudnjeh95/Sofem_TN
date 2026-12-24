@@ -333,6 +333,9 @@
  "GET /api/admin/backups/download": [
   "ADMIN"
  ],
+ "GET /api/admin/backups/status": [
+  "ADMIN"
+ ],
  "GET /api/admin/data-health": [
   "ADMIN"
  ],
@@ -2959,6 +2962,16 @@
   "ADMIN",
   "FINANCE",
   "MANAGER"
+ ],
+ "PUT /api/auth/langue": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
  ],
  "PUT /api/auth/users/{uid}": [
   "ADMIN"

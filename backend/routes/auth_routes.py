@@ -22,6 +22,9 @@ from rate_limit import (client_ip, check_login_allowed, record_login_failure,
 from models import PINLogin, UserCreate, UserUpdate, PasswordSetup, PasswordChange
 from activity_logger import log_database_operation, log_delete, log_with_data, log_function_call
 from datetime import datetime, timedelta
+from typing import Literal
+
+from pydantic import BaseModel
 from urllib.parse import urlencode
 from safe import swallow, swallow_audit
 import mfa
@@ -134,6 +137,7 @@ def _issue_session(db, matched, request=None, method="password"):
         "prenom": matched["prenom"],
         "username": matched.get("username"),
         "operateur_id": operateur_id,
+        "langue": matched.get("langue"),           # the app opens in the language this person chose
         "mfa_enabled": bool(matched.get("mfa_enabled")),
         # during the grace period: the date by which this account must have enrolled (the app shows a reminder)
         "mfa_setup_due": (str(mfa.policy(matched.get("role")).grace_until)
@@ -473,6 +477,17 @@ def sso_callback(code: str = Query(None), state: str = Query(None), db=Depends(g
 @router.get("/me")
 def me(user: dict = Depends(get_current_user)):
     return user
+
+
+class Langue(BaseModel):
+    langue: Literal["fr", "en", "ar"]
+
+
+@router.put("/langue")
+def set_langue(data: Langue, user: dict = Depends(get_current_user), db=Depends(get_db)):
+    """The language this person reads, on any device."""
+    exe(db, "UPDATE users SET langue=%s WHERE id=%s", (data.langue, user["id"]))
+    return {"langue": data.langue}
 
 
 @router.get("/roles")

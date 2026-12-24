@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Check, Eye, EyeOff, LockKeyhole, X } from 'lucide-react'
-import { setLang, LANGS, LANG_LABEL, useT } from '../i18n'
+import { chooseLang } from '../lib/lang'
+import { LANGS, LANG_LABEL, useT } from '../i18n'
 import { inputCls } from '../components/Field'
 import { passwordChecks, passwordScore, type PasswordRule } from '../lib/password'
 
@@ -9,7 +10,7 @@ export function LangSwitch({ dark = false }: { dark?: boolean }) {
   return (
     <div role="group" aria-label={t('common.language')} className={`flex overflow-hidden rounded-md border ${dark ? 'border-white/20' : 'border-line'}`}>
       {LANGS.map((l) => (
-        <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => setLang(l)}
+        <button key={l} type="button" aria-pressed={i18n.language === l} onClick={() => chooseLang(l)}
           className={`px-2.5 py-1.5 text-xs font-semibold ${i18n.language === l ? 'bg-accent text-on-accent' : dark ? 'text-white/70 hover:text-white' : 'text-muted hover:text-fg'}`}><span lang={l}>{LANG_LABEL[l]}</span></button>
       ))}
     </div>

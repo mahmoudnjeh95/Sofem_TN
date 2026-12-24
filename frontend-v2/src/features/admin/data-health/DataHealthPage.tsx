@@ -1,3 +1,5 @@
+import { BackupLine } from '../../pilotage/dashboard/BackupLine'
+import { getSession } from '../../../lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
@@ -55,6 +57,7 @@ export function DataHealthPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('dh.title', { defaultValue: 'Qualité des données' })} subtitle={t('dh.subtitle', { defaultValue: 'Lecture seule : rien n’est modifié ici.' })} />
+      {getSession()?.role === 'ADMIN' && <BackupLine />}
       {d && (
         <p role="status" className={`rounded-md px-3 py-2 ${d.resume.problemes ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>
           {d.resume.problemes ? t('dh.found', { defaultValue: 'Points à vérifier : {{n}}', n: d.resume.problemes }) : t('dh.clean', { defaultValue: 'Aucun problème détecté' })}

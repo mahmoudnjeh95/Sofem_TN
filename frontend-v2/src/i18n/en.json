@@ -5373,5 +5373,8 @@
   "taxpay.amount": "Amount paid",
   "taxpay.amountHint": "Including penalties, if any",
   "taxpay.reference": "Reference",
-  "taxpay.save": "Save"
+  "taxpay.save": "Save",
+  "backup.ok": "Last verified backup: {{date}}.",
+  "backup.late": "The nightly backup has stopped: the last one is from {{date}}. Check “Nightly database backup” in GitHub › Actions.",
+  "backup.unknown": "The date of the last nightly backup is not known yet."
 }
