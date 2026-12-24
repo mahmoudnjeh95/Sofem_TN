@@ -13,6 +13,8 @@ import { useBRsAFacturer, useCreateFAFromBRs } from './achatsApi'
 import { DateInput } from '../../components/DateInput'
 import { DraftBanner } from '../../components/DraftBanner'
 import { useDraft } from '../../lib/useDraft'
+import { api } from '../../lib/api'
+import { SCAN_ACCEPT, scanBody } from '../../lib/scan'
 import { useOnChange } from '../../lib/useOnChange'
 
 export function FAFormPage() {
@@ -34,6 +36,7 @@ export function FAFormPage() {
   const [paperHt, setPaperHt] = useState('')
   const [paperTva, setPaperTva] = useState('')
   const [notes, setNotes] = useState('')
+  const [scan, setScan] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   // Only what the user typed or chose (the BR selection is derived from the supplier).
@@ -83,7 +86,10 @@ export function FAFormPage() {
       const r = await create.mutateAsync({ br_ids: [...selected].sort((a, b) => a - b), ...(numeroF.trim() ? { numero_fournisseur: numeroF.trim() } : {}), date_facture: date, date_echeance: due, ...(paperNum !== undefined ? { montant_papier: paperNum } : {}), ...(paperHtNum !== undefined ? { ht_papier: paperHtNum } : {}), ...(paperTvaNum !== undefined ? { tva_papier: paperTvaNum } : {}), taux_tva: tva, notes: notes.trim() || null })
       draft.clear()
       if (r.ecart_papier) setInfo(t('pinv.createdGap', { amount: r.ecart_papier }))
-      navigate(`/purchasing/invoices/${r.id}`)
+      // The invoice is booked whatever happens to its scan: a refusal is told on the invoice's page, where it can be sent again.
+      let scanError: string | undefined
+      if (scan) try { await api(`/api/achats/fa/${r.id}/files`, { method: 'POST', body: await scanBody(scan) }) } catch (e) { scanError = (e as Error).message }
+      navigate(`/purchasing/invoices/${r.id}`, { state: { scanError } })
     } catch (e) { setError((e as Error).message) }
   }
 
@@ -128,7 +134,7 @@ export function FAFormPage() {
             {!farField && gap !== null && (Math.abs(gap) > 0.0005 ? <p className="mt-3 rounded-md bg-warning-bg px-3 py-2 text-warning">{t('pinv.gap', { amount: fmt(gap) })}</p> : <p className="mt-3 text-success">{t('pinv.gapNone')}</p>)}
           </section>
         )}
-        <section className="rounded-xl border border-line bg-surface p-5"><Field label={t('pinv.notes')} htmlFor="fa-notes"><textarea id="fa-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field></section>
+        <section className="rounded-xl border border-line bg-surface p-5"><Field label={t('pinv.files')} htmlFor="fa-scan" className="mb-4"><input id="fa-scan" type="file" accept={SCAN_ACCEPT} onChange={(e) => setScan(e.target.files?.[0] ?? null)} className="block w-full text-sm" /></Field><Field label={t('pinv.notes')} htmlFor="fa-notes"><textarea id="fa-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} /></Field></section>
         {info && <p role="status" className="rounded-md bg-warning-bg px-4 py-3 text-warning">{info}</p>}
         {error && <p role="alert" className="rounded-md bg-danger-bg px-4 py-3 text-danger">{error}</p>}
       </div>

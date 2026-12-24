@@ -5,6 +5,11 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "DELETE /api/achats/fa/{fa_id}/files/{file_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "DELETE /api/auth/users/{uid}": [
   "ADMIN"
  ],

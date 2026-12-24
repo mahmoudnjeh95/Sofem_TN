@@ -5332,5 +5332,12 @@
   "orders.customerRefEdit": "Edit the customer’s order number",
   "common.edit": "Edit",
   "imp.entity.soldes_clients": "Unpaid customer invoices",
-  "imp.rejects": "Download the rows to correct ({{n}})"
+  "imp.rejects": "Download the rows to correct ({{n}})",
+  "pinv.files": "Supplier’s invoice (scan or photo)",
+  "pinv.files.add": "Attach a file",
+  "pinv.files.none": "No file. Attach the PDF received or a photo of the paper invoice.",
+  "pinv.files.remove": "Remove {{name}}",
+  "pinv.files.removeTitle": "Remove this file?",
+  "pinv.files.removeOk": "Yes, remove",
+  "pinv.files.failed": "Invoice saved, but the file was not attached: {{error}}. Attach it below."
 }

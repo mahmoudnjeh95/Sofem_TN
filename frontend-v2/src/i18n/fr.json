@@ -5332,5 +5332,12 @@
   "orders.customerRefEdit": "Modifier le n° de commande du client",
   "common.edit": "Modifier",
   "imp.entity.soldes_clients": "Factures clients non payées",
-  "imp.rejects": "Télécharger les lignes à corriger ({{n}})"
+  "imp.rejects": "Télécharger les lignes à corriger ({{n}})",
+  "pinv.files": "Facture du fournisseur (scan ou photo)",
+  "pinv.files.add": "Joindre un fichier",
+  "pinv.files.none": "Aucun fichier. Joignez le PDF reçu ou une photo de la facture papier.",
+  "pinv.files.remove": "Retirer {{name}}",
+  "pinv.files.removeTitle": "Retirer ce fichier ?",
+  "pinv.files.removeOk": "Oui, retirer",
+  "pinv.files.failed": "Facture enregistrée, mais le fichier n’a pas été joint : {{error}}. Joignez-le ci-dessous."
 }

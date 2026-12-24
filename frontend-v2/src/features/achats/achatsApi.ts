@@ -47,7 +47,9 @@ export function useCancelBR(id: number) {
   return useMutation({ mutationFn: (reason: string) => api(`/api/achats/br/${id}/cancel`, { method: 'PUT', body: { reason } }), onSuccess: () => refresh(qc) })
 }
 
-export type FA = { id: number; fournisseur_id?: number | null; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null
+export type FA = {
+  nb_fichiers?: number
+  id: number; fournisseur_id?: number | null; numero: string; fa_numero?: string; fournisseur?: string; numero_fournisseur?: string | null; date_facture: string; date_echeance?: string | null; statut: string; source?: string; montant_ht: number; montant_tva: number; timbre?: number | null; montant_ttc: number; montant_paye?: number | null; bc_numero?: string | null
   /** Withholding the payment form proposes (supplier's nature and rate, base TTC without stamp). */
   retenue_suggeree?: { nature: string; libelle: string; taux: number; base: number; montant: number; coche: boolean } | null; retenue_faite?: boolean }
 export type FALigne = { id?: number; description: string; quantite: number; unite?: string | null; prix_unitaire_snapshot?: number | null; montant?: number | null; taux_tva?: number | null; montant_tva?: number | null }

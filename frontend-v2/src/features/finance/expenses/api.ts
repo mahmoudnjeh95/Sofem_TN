@@ -57,15 +57,7 @@ export function useExpenseAction() {
   })
 }
 
-/** Read a file as base64 (no data: prefix), for the justificatif field. */
-export function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
-    r.onerror = () => reject(r.error)
-    r.readAsDataURL(file)
-  })
-}
+export { readBase64 } from '../../../lib/readBase64'
 
 /** TTC from HT, rate and stamp, rounded to millimes (3 decimals) like the backend. */
 export const ttcOf = (ht: number, rate: number, timbre: number) => Math.round((ht * (1 + rate / 100) + timbre) * 1000) / 1000

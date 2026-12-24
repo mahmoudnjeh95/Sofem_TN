@@ -5332,5 +5332,12 @@
   "orders.customerRefEdit": "تعديل رقم طلبية الحريف",
   "common.edit": "تعديل",
   "imp.entity.soldes_clients": "فواتير الحرفاء غير المدفوعة",
-  "imp.rejects": "تنزيل الأسطر المطلوب تصحيحها ({{n}})"
+  "imp.rejects": "تنزيل الأسطر المطلوب تصحيحها ({{n}})",
+  "pinv.files": "فاتورة المزوّد (مسح أو صورة)",
+  "pinv.files.add": "إرفاق ملف",
+  "pinv.files.none": "لا يوجد ملف. أرفق ملف PDF المستلم أو صورة الفاتورة الورقية.",
+  "pinv.files.remove": "إزالة {{name}}",
+  "pinv.files.removeTitle": "إزالة هذا الملف؟",
+  "pinv.files.removeOk": "نعم، إزالة",
+  "pinv.files.failed": "تم حفظ الفاتورة لكن لم يرفق الملف: {{error}}. أرفقه أدناه."
 }
