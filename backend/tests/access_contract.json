@@ -2662,6 +2662,14 @@
   "FINANCE",
   "MANAGER"
  ],
+ "POST /api/prix-vente/{source}/{ligne_id}": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/prix-vente/{source}/{ligne_id}/apercu": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/produits": [
   "ADMIN",
   "MANAGER"

@@ -16,6 +16,7 @@ import { parseNumber } from '../../components/line-grid/gridLogic'
 import { isoToday } from '../../lib/dates'
 import { useAnnulerBL, useBL, useLivrerOF, useStockDisponible, useValiderBL, type BLDetail, type BLLigne, type LigneLivree, type StockDisponible } from './blApi'
 import { DateInput } from '../../components/DateInput'
+import { PriceChange } from '../ventes/PriceChange'
 import { EmailDocument } from '../../components/EmailDocument'
 
 const btn = 'inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -129,7 +130,7 @@ function BLDetail() {
               <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-end`}>{t('delivery.qty')}</th><th className={`${th} text-end`}>{t('delivery.unitPrice')}</th><th className={`${th} text-end`}>{t('delivery.lineTotal')}</th></tr></thead>
               <tbody>
                 {b.lignes.map((l) => (
-                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-end"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
+                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-end"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}{b.statut !== 'ANNULE' && <PriceChange source="bl" lineId={l.id} label={l.designation} price={Number(l.prix_unitaire_ht) || 0} onDone={(_, text) => { setErr(''); setMsg(text) }} />}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
                 ))}
               </tbody>
             </table></div>

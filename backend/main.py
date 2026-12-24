@@ -56,6 +56,7 @@ from routes.parametres_financiers import router as parametres_financiers_router
 from routes.cloture import router as cloture_router
 from routes.creances_ext import (router_avoirs as avoirs_router, router_retenues as retenues_router,
                                  router_remb as remboursements_router, router_misc as creances_ext_router)
+from routes.prix_vente  import router as prix_vente_router
 from routes.factures_bl  import router as factures_bl_router
 from routes.modeles_document import router as modeles_document_router
 from routes.import_donnees import router as import_donnees_router
@@ -518,6 +519,7 @@ app.include_router(mfa_router, dependencies=POLICY_GUARD)
 app.include_router(facture_router, dependencies=POLICY_GUARD)
 # Before factures_router / bl_router: their "/{id}" routes would catch these paths
 app.include_router(factures_bl_router, dependencies=POLICY_GUARD)
+app.include_router(prix_vente_router, dependencies=POLICY_GUARD)
 app.include_router(creances_ext_router, dependencies=POLICY_GUARD)
 app.include_router(avoirs_router, dependencies=POLICY_GUARD)
 app.include_router(retenues_router, dependencies=POLICY_GUARD)

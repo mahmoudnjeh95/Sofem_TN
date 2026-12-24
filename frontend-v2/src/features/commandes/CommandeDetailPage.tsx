@@ -18,6 +18,7 @@ import { vatRatesLabel, type ProduitCree } from '../devis/devisApi'
 import { AcomptesSection } from './AcomptesSection'
 import { InvoiceOrderPanel } from './InvoiceOrderPanel'
 import { DeliverAndInvoiceButton } from './DeliverAndInvoiceButton'
+import { PriceChange } from '../ventes/PriceChange'
 import { canDeliverAndInvoice, isDeliverable } from './deliverInvoice'
 
 const btn = 'rounded-md border border-line px-4 py-2 font-medium hover:border-accent'
@@ -137,7 +138,7 @@ function CommandeDetail() {
             {c.lignes.map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line"><td className="py-2">{l.designation}{l.produit_id == null
                 ? (l.nouveau_produit && <span className="ms-2 rounded bg-warning-bg px-1.5 py-0.5 text-xs text-warning">{t('orders.tagPending')}</span>)
-                : l.produit_a_completer && canCreateProducts && <Link to={`/stock/products?edit=${l.produit_id}`} className="ms-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent hover:underline">{t('prd.toComplete')}</Link>}</td><td className="num py-2 text-end">{fmtNum(l.quantite)}</td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
+                : l.produit_a_completer && canCreateProducts && <Link to={`/stock/products?edit=${l.produit_id}`} className="ms-2 rounded bg-accent-bg px-1.5 py-0.5 text-xs text-accent hover:underline">{t('prd.toComplete')}</Link>}</td><td className="num py-2 text-end">{fmtNum(l.quantite)}</td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}{!cancelled && <PriceChange source="commande" lineId={l.id} label={l.designation} price={l.prix_unitaire_ht} onDone={(_, text) => { setErr(''); setMsg(text) }} />}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
             ))}
           </tbody>
         </table></div>

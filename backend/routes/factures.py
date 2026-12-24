@@ -148,7 +148,7 @@ def _serialize_list(rows):
 # Every column of factures except efacture_ttn_xml (the signed TTN file, tens of KB a row): only the
 # single-invoice routes (PDF / QR / e-invoice export) read it, no list consumer does.
 _LIST_COLS = (
-    "f.id, f.numero, f.of_id, f.client_id, f.client_nom, f.date_facture, f.date_echeance, f.montant_ht, f.montant_fodec, f.taux_tva, f.montant_tva, f.timbre, f.montant_ttc, f.montant_paye, f.statut, f.notes, f.created_by, f.created_at, f.updated_at, f.source, f.montant_avoir, f.montant_retenue, f.montant_abandon, f.regime_tva, f.mention_fiscale, f.efacture_soumise, f.efacture_soumise_at, f.efacture_soumise_par, f.efacture_reference, f.efacture_genere_at, f.efacture_ttn_statut, f.efacture_ttn_message, f.efacture_ttn_id, f.efacture_ttn_envoye_at, f.efacture_ttn_maj_at, f.commande_id, f.version"
+    "f.id, f.numero, f.of_id, f.client_id, f.client_nom, f.date_facture, f.date_echeance, f.montant_ht, f.montant_fodec, f.taux_tva, f.montant_tva, f.timbre, f.montant_ttc, f.montant_paye, f.statut, f.notes, f.created_by, f.created_at, f.updated_at, f.source, f.montant_avoir, f.montant_retenue, f.montant_abandon, f.regime_tva, f.mention_fiscale, f.efacture_soumise, f.efacture_soumise_at, f.efacture_soumise_par, f.efacture_reference, f.efacture_genere_at, f.efacture_ttn_statut, f.efacture_ttn_message, f.efacture_ttn_id, f.efacture_ttn_envoye_at, f.efacture_ttn_maj_at, f.commande_id, f.version, f.facture_origine_id"
 )
 
 
@@ -269,9 +269,10 @@ def get_facture(facture_id: int, db=Depends(get_db)):
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville, c.pays AS client_pays,
                CASE WHEN f.statut = 'ANNULEE' THEN 0 ELSE f.montant_ttc - f.montant_paye END AS reste_a_payer,
                """ + PENDING_SQL + """ AS en_attente, """ + PENDING_NUMEROS_SQL + """ AS en_attente_numeros,
-               o.numero AS of_numero, cc.numero AS commande_numero
+               o.numero AS of_numero, cc.numero AS commande_numero, fo.numero AS facture_origine_numero
         FROM factures f
         LEFT JOIN clients c ON c.id = f.client_id
+        LEFT JOIN factures fo ON fo.id = f.facture_origine_id
         LEFT JOIN ordres_fabrication o ON o.id = f.of_id
         LEFT JOIN commandes_client cc ON cc.id = COALESCE(f.commande_id, o.commande_id)
         WHERE f.id = %s

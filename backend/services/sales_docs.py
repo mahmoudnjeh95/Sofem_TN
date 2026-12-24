@@ -238,8 +238,12 @@ _OF_AGG_SQL = """
         -- Service lines (never manufactured nor delivered) invoiced with the order:
         -- done once invoiced.
         SELECT COALESCE(SUM(fl.quantite), 0)                                                AS qty_invoiced,
-               COALESCE(SUM(fl.montant_ttc), 0)                                             AS invoiced_ttc,
-               COALESCE(SUM(fl.montant_ttc / NULLIF(f.montant_ttc, 0) * f.montant_paye), 0) AS paid_amount,
+               COALESCE(SUM(fl.montant_ttc), 0)
+                 + (SELECT COALESCE(SUM(x.montant_ttc), 0) FROM factures x WHERE x.commande_id = cc.id
+                     AND x.source = 'COMPLEMENT' AND x.statut <> 'ANNULEE')                 AS invoiced_ttc,
+               COALESCE(SUM(fl.montant_ttc / NULLIF(f.montant_ttc, 0) * f.montant_paye), 0)
+                 + (SELECT COALESCE(SUM(x.montant_paye), 0) FROM factures x WHERE x.commande_id = cc.id
+                     AND x.source = 'COMPLEMENT' AND x.statut <> 'ANNULEE')                 AS paid_amount,
                MAX(f.date_facture)                                                          AS date_facturation
         FROM facture_lignes fl
         JOIN commande_client_lignes cl ON cl.id = fl.commande_ligne_id

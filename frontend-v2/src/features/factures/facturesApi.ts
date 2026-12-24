@@ -8,12 +8,14 @@ export type Facture = {
   montant_ht: number; montant_fodec?: number; montant_tva: number; timbre?: number; montant_ttc: number; montant_paye: number; reste_a_payer: number; en_attente?: number | null; en_attente_numeros?: string | null
   bl_numeros?: string | null; of_numero?: string | null; commande_numero?: string | null
   regime_tva?: string | null; mention_fiscale?: string | null
-  /** BL, OF, ACOMPTE (down-payment invoice on a customer order), OUVERTURE… */
+  /** The invoice a complementary invoice (source COMPLEMENT: price raised after issue) completes. */
+  facture_origine_id?: number | null; facture_origine_numero?: string | null
+  /** BL, OF, ACOMPTE (down-payment invoice on a customer order), COMPLEMENT, OUVERTURE… */
   source?: string | null
   /** Non-cash parts of montant_paye: credit notes, customer withholding, write-offs. */
   montant_avoir?: number; montant_retenue?: number; montant_abandon?: number
 }
-export type FactureLigne = { id?: number; designation: string; quantite: number; prix_unitaire_ht: number; remise_pct?: number; taux_tva?: number; montant_ht?: number; bl_numero?: string | null }
+export type FactureLigne = { id?: number; designation: string; quantite: number; prix_unitaire_ht: number; remise_pct?: number; taux_tva?: number; montant_ht?: number; bl_numero?: string | null; acompte_facture_id?: number | null }
 export type FactureDetail = Facture & {
   lignes: FactureLigne[]; tva_recap: { taux_tva: number; base: number; montant_tva: number }[]; bls: { id: number; numero: string; date_livraison?: string }[]
 }

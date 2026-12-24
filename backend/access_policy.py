@@ -222,6 +222,7 @@ RULES: list[tuple[str, str, object]] = [
     (WR,  "/api/bl/{bl_id}/email", SALES),
     (R,   "/api/bl*", DELIVERY_VIEW),
     (WR,  "/api/bl*", DELIVERY),
+    (WR,  "/api/prix-vente/*", {M}),                       # selling price changed after the quote: ADMIN + MANAGER
     (ANY, "/api/pricing/*", SALES),
     # Flow bars: who reads the documents of the chain reads the chain (no more, no less).
     (R,   "/api/document-chain/achat/{kind}/{doc_id}", {M, W, F}),

@@ -497,6 +497,8 @@ def create_bl_stock(data: BLStockCreate, request: Request, user=Depends(get_curr
             if cmd.get("client_id") and int(cmd["client_id"]) != int(data.client_id):
                 raise HTTPException(400, "Le client du BL n'est pas celui de la commande")
         lignes = _resolve_lignes(cur, data.lignes, data.client_id, cfg)
+        from routes.prix_vente_rules import refuser_autre_prix
+        refuser_autre_prix(cur, user, data.commande_id, lignes)
         bl_id, numero = _new_bl(cur, db, data.client_id, data.commande_id, data.date_livraison,
                                 data.destinataire or client["nom"], data.adresse or adresse,
                                 data.notes, lignes, cfg)
@@ -644,6 +646,8 @@ def update_bl_lignes(bl_id: int, data: BLLignesUpdate, request: Request,
         lignes = _resolve_lignes(cur, data.lignes, bl["client_id"], cfg, allow_service=True)
         if bl.get("commande_id"):
             _check_order_rest(cur, bl, lignes)
+            from routes.prix_vente_rules import refuser_autre_prix
+            refuser_autre_prix(cur, user, bl["commande_id"], lignes, bl_id)
         cur.execute("DELETE FROM bl_lignes WHERE bl_id=%s", (bl_id,))
         _insert_lignes(cur, bl_id, lignes)
         cur.execute("""UPDATE bons_livraison SET date_livraison=COALESCE(%s, date_livraison),
