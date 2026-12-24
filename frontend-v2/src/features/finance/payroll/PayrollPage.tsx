@@ -27,7 +27,7 @@ export function PayrollPage() {
             className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === k ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{t(`pay.tab.${k}`)}</button>
         ))}
       </div>
-      {tab === 'salaires' && <SalairesTab />}
+      {tab === 'salaires' && <SalairesTab onTransfer={() => setTab('virements')} />}
       {tab === 'avances' && <AvancesTab />}
       {tab === 'documents' && <DocumentsTab />}
       {tab === 'virements' && <VirementsTab />}

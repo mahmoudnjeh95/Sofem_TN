@@ -1,3 +1,4 @@
+import { useMonth } from './useMonth'
 import { Flash } from '../../../components/Flash'
 import { useMemo, useState } from 'react'
 import { Ban, Check, FileText, Printer, Wallet } from 'lucide-react'
@@ -24,11 +25,11 @@ type Edit = Partial<Record<Key, number | undefined>>
 type Act = { kind: 'validate' | 'pay' | 'cancel'; ids: number[] }
 const iconBtn = 'rounded p-1.5 text-muted hover:bg-surface-3 hover:text-fg disabled:opacity-40'
 
-export function SalairesTab() {
+export function SalairesTab({ onTransfer }: { onTransfer?: () => void }) {
   const { t, i18n } = useT()
   const qc = useQueryClient()
   const chief = isChief()
-  const [periode, setPeriode] = useState(isoToday().slice(0, 7))
+  const [periode, setPeriode] = useMonth()
   const [edits, setEdits] = useState<Record<number, Edit>>({})
   const [act, setAct] = useState<Act | null>(null)
   const [err, setErr] = useState('')
@@ -205,6 +206,7 @@ export function SalairesTab() {
         <button type="button" onClick={onPrepare} disabled={busy || !periode} className={btnPrimary}>{t('pay.prepare')}</button>
         {chief && drafts.length > 0 && <button type="button" onClick={() => open({ kind: 'validate', ids: drafts.map((s) => s.id) })} disabled={dirty} title={dirty ? t('pay.dirtyHint') : undefined} className={btn}>{t('pay.validateAll')}</button>}
         {valides.length > 0 && <button type="button" onClick={() => open({ kind: 'pay', ids: valides.map((s) => s.id) })} className={btn}>{t('pay.payAll')}</button>}
+        {valides.length > 0 && onTransfer && <button type="button" onClick={onTransfer} className={btn}>{t('pay.toTransfer')}</button>}
         <Field label={t('pay.lang')} htmlFor="pay-lang"><SmartSelect id="pay-lang" options={LANGS.map((l) => ({ value: l, label: t(`pay.lang.${l}`) }))} value={lang} onChange={(v) => setLang(v === null ? 'FR' : String(v))} /></Field>
         {printable.length > 0 && <button type="button" onClick={() => { setPrinting((x) => !x); setAct(null) }} aria-expanded={printing} className={`${btn} inline-flex items-center gap-2`}><Printer size={16} aria-hidden />{t('pay.print.open')}</button>}
         {taux && <p className="ms-auto text-sm text-muted">{t('pay.rates', { s: taux.cnss_salarie + (taux.perte_emploi_salarie ?? 0), p: taux.cnss_patronal + (taux.perte_emploi_patronal ?? 0) })}</p>}

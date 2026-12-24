@@ -239,6 +239,7 @@ def update_bc_statut(bc_id: int, statut: str, db=Depends(get_db), request: Reque
 
 @router.put("/{bc_id}", dependencies=[Depends(require_roles_decorator(PURCHASING_ROLES))])
 @log_with_data(action="UPDATE", entity_type="BC", entity_id_param="bc_id")
+@atomic
 def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = None):
     bc = q(db, "SELECT statut FROM bons_commande WHERE id=%s", (bc_id,), fetch_one=True)
     if not bc:
@@ -267,28 +268,23 @@ def update_bc(bc_id: int, data: dict, db=Depends(get_db), request: Request = Non
         if new_statut not in allowed_manual_statuts:
             raise HTTPException(400, f"Statut '{new_statut}' ne peut pas être défini manuellement. "
                               f"Valeurs autorisées: {', '.join(allowed_manual_statuts)}")
-        
-        # If transitioning to ENVOYE, delegate to dedicated endpoint (which auto-creates BR)
-        current_statut = bc["statut"]
-        if current_statut != new_statut and new_statut == "ENVOYE":
-            # Delegate to the dedicated status endpoint for proper handling
-            return update_bc_statut(bc_id, new_statut, db, request)
-        
-        # Otherwise, allow the update
-        fields.append("statut")
-        params.append(new_statut)
-    
+
     # Add other allowed fields
     for k, v in data.items():
         if k != "statut" and k in allowed:
             fields.append(f"{k}=%s")
             params.append(v)
     
-    if not fields:
+    if not fields and not new_statut:
         raise HTTPException(400, "Aucun champ valide à mettre à jour")
     
-    params.append(bc_id)
-    exe(db, f"UPDATE bons_commande SET {','.join(fields)} WHERE id=%s", params)
+    if fields:
+        params.append(bc_id)
+        exe(db, f"UPDATE bons_commande SET {','.join(fields)} WHERE id=%s", params)
+    # A new status follows the rules of the status button (allowed changes, receipt prepared when sent).
+    # The version was checked above: the update just made must not count as someone else's change.
+    if new_statut and new_statut != bc["statut"]:
+        return update_bc_statut(bc_id, new_statut, db, None)
     return {"message": "BC mis à jour"}
 
 

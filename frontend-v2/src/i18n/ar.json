@@ -5359,5 +5359,9 @@
   "wo.mat.ATTENDU": "في الطلب",
   "wo.mat.MANQUE": "ناقصة",
   "wo.mat.line": "{{nom}}: ينقص {{n}} {{unite}}",
-  "wo.mat.lineComing": "{{nom}}: ينقص {{n}} {{unite}}، تم طلبه"
+  "wo.mat.lineComing": "{{nom}}: ينقص {{n}} {{unite}}، تم طلبه",
+  "receivables.todo": "للقيام به",
+  "receivables.todo.promise": "وعد لم يُوفَ به: اتصل",
+  "receivables.todo.remind": "إرسال تذكير",
+  "pay.toTransfer": "إعداد أمر التحويل"
 }

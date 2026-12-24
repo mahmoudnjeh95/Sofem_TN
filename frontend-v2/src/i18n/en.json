@@ -5359,5 +5359,9 @@
   "wo.mat.ATTENDU": "On order",
   "wo.mat.MANQUE": "Missing",
   "wo.mat.line": "{{nom}}: {{n}} {{unite}} short",
-  "wo.mat.lineComing": "{{nom}}: {{n}} {{unite}} short, already on order"
+  "wo.mat.lineComing": "{{nom}}: {{n}} {{unite}} short, already on order",
+  "receivables.todo": "To do",
+  "receivables.todo.promise": "Broken promise: call",
+  "receivables.todo.remind": "Send a reminder",
+  "pay.toTransfer": "Prepare the transfer order"
 }

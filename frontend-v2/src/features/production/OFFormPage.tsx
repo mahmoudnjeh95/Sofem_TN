@@ -95,7 +95,12 @@ function Form({ id, numero, version: loadedVersion, initial, prods, onDone }: { 
   const chefOptions = useMemo(() => (users.data ?? []).map((u) => ({ value: u.id, label: `${u.prenom} ${u.nom}` })), [users.data])
   const matOptions = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const machineOptions = useMemo(() => machines.map((m) => ({ value: m.id, label: m.nom, hint: m.code, keywords: [m.code] })), [machines])
-  const opOptions = useMemo(() => operators.map((o) => ({ value: o.id, label: `${o.prenom} ${o.nom}` })), [operators])
+  // Who is on a running operation of another order, so that one person is not given two jobs at once.
+  const running = useQuery({ queryKey: ['of', 'busy', id ?? 'new'], queryFn: () => api<{ operateur_id: number; ofs: string[] }[]>('/api/of/operateurs-occupes', { params: { hors_of: edit ? id : undefined } }), retry: false }).data
+  const opOptions = useMemo(() => {
+    const busy = new Map((Array.isArray(running) ? running : []).map((x) => [x.operateur_id, x.ofs.join(', ')]))
+    return operators.map((o) => ({ value: o.id, label: `${o.prenom} ${o.nom}`, ...(busy.has(o.id) ? { hint: t('wo.op.busy', { numero: busy.get(o.id) }) } : {}) }))
+  }, [operators, running, t])
   const typeOptions = useMemo(() => optionsFrom([...types.map((x) => x.nom), ...f.ops.map((o) => o.name)], []), [types, f.ops])
   const workshopOptions = useMemo(() => optionsFrom([...machines.map((m) => m.atelier)], f.atelier ? [f.atelier] : []), [machines, f.atelier])
   const prioOptions = PRIORITIES.map((v) => ({ value: v, label: t(`status.priorite.${v}`) }))

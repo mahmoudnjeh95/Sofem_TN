@@ -5359,5 +5359,9 @@
   "wo.mat.ATTENDU": "En commande",
   "wo.mat.MANQUE": "Manque",
   "wo.mat.line": "{{nom}} : il manque {{n}} {{unite}}",
-  "wo.mat.lineComing": "{{nom}} : il manque {{n}} {{unite}}, déjà commandé"
+  "wo.mat.lineComing": "{{nom}} : il manque {{n}} {{unite}}, déjà commandé",
+  "receivables.todo": "À faire",
+  "receivables.todo.promise": "Promesse non tenue : appeler",
+  "receivables.todo.remind": "Relancer",
+  "pay.toTransfer": "Préparer l'ordre de virement"
 }
