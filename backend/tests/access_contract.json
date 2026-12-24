@@ -1164,6 +1164,11 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/machines/{mid}/operations": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
  "GET /api/maintenance": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1662,6 +1667,11 @@
   "ADMIN"
  ],
  "GET /api/shifts/attendance": [
+  "ADMIN",
+  "MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/shifts/attendance-month": [
   "ADMIN",
   "MANAGER",
   "SUPERVISOR"
@@ -2466,6 +2476,11 @@
   "CHEF_ATELIER",
   "MANAGER"
  ],
+ "POST /api/machines/{mid}/transferer": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER"
+ ],
  "POST /api/maintenance": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2952,6 +2967,11 @@
   "MANAGER"
  ],
  "PUT /api/clients/{cid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/commandes-client/{cmd_id}/reference-client": [
   "ADMIN",
   "FINANCE",
   "MANAGER"

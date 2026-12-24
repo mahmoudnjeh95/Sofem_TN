@@ -156,3 +156,25 @@ test('bulk credit note: a reason typed then abandoned is not kept for the next s
   await u.click(screen.getByRole('button', { name: 'Annuler par avoir (1)' }))
   expect(screen.getByLabelText('Motif commun (obligatoire)')).toHaveValue('')
 })
+test('ticked drafts are issued oldest first and e-mailed; what fails is named', async () => {
+  const u = userEvent.setup()
+  const d = (id: number, date: string, client_id: number) => ({ ...FAC, id, numero: `BRO-${id}`, statut: 'BROUILLON', date_facture: date, client_id, client_name: `Client ${client_id}` })
+  const calls = mockApi({
+    'GET /api/factures': [d(31, '2026-12-05', 1), d(32, '2026-12-01', 2), d(33, '2026-12-03', 1)], 'GET /api/factures/stats': STATS,
+    'GET /api/clients': [{ id: 1, nom: 'Client 1', email: 'a@x.tn' }, { id: 2, nom: 'Client 2', email: null }],
+    'PUT /api/factures/31/statut': () => fail(409, 'période clôturée'), 'PUT /api/factures/32/statut': { numero: 'FAC-2026-050' }, 'PUT /api/factures/33/statut': { ok: true },
+    'POST /api/factures/33/email': { ok: true },
+  })
+  mount()
+  await screen.findByText('BRO-31')
+  await u.click(screen.getByRole('checkbox', { name: 'Tout sélectionner' }))
+  await u.click(screen.getByRole('button', { name: 'Émettre (3 brouillons)' }))
+  await u.click(screen.getByRole('checkbox', { name: /Envoyer aussi chaque facture/ }))
+  await u.click(screen.getByRole('button', { name: 'Oui, émettre' }))
+  const note = await screen.findByText(/2 factures émises/)
+  expect(note).toHaveTextContent(/1 e-mail/)
+  expect(note).toHaveTextContent(/BRO-31 \(Client 1\) : période clôturée/)
+  expect(note).toHaveTextContent(/Non envoyé par e-mail, FAC-2026-050 \(Client 2\) : pas d’adresse/)
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([32, 33, 31].map((i) => `/api/factures/${i}/statut`))
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ to: 'a@x.tn' }])
+})

@@ -17,7 +17,7 @@ import { fmtDate } from '../../lib/format'
 import { hoursLeft, isHoursDue } from './maintenanceDue'
 import { Link } from 'react-router-dom'
 
-type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; compteur_heures?: number | string | null; heures_base?: number | string | null; heures_auto?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null; historique_maintenance?: { id: number; numero?: string; type?: string; statut?: string; created_at?: string; technicien_nom?: string | null }[] }
+type Machine = { id: number; code: string; nom: string; type?: string | null; atelier?: string | null; marque?: string | null; modele?: string | null; numero_serie?: string | null; statut: string; date_acquisition?: string | null; notes?: string | null; compteur_heures?: number | string | null; heures_base?: number | string | null; heures_auto?: number | string | null; intervalle_heures?: number | string | null; dernier_entretien_heures?: number | string | null; historique_maintenance?: { id: number; om_numero?: string | null; titre?: string | null; type_maintenance?: string | null; statut?: string; created_at?: string; date_planifiee?: string | null; technicien_nom?: string | null }[] }
 type F = { code: string; nom: string; type: string; atelier: string; marque: string; modele: string; serie: string; statut: string; date: string; notes: string }
 const STATUSES = ['OPERATIONNELLE', 'EN_MAINTENANCE', 'EN_PANNE', 'ARRETEE']
 const WORKSHOPS = ['Atelier A', 'Atelier B', 'Atelier C']
@@ -98,17 +98,67 @@ export function MachinesPage() {
               <section className="border-t border-line pt-5">
                 <h3 className="mb-2 font-semibold">{t('mch.history')}</h3>
                 {(detail.data?.historique_maintenance ?? []).length === 0 ? <p className="text-muted">{t('mch.historyNone')}</p> : (
-                  <ul>{detail.data!.historique_maintenance!.map((h) => <li key={h.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span className="num font-medium">{h.numero}</span><span>{h.type}</span><span className="text-muted">{h.technicien_nom}</span><span className="num text-muted">{fmtDate(h.created_at)}</span></li>)}</ul>
+                  <ul>{detail.data!.historique_maintenance!.map((h) => <li key={h.id} className="flex justify-between gap-3 border-t border-line py-1.5"><span className="num font-medium">{h.om_numero}</span><span className="min-w-0 flex-1">{h.titre}{h.type_maintenance && <span className="text-sm text-muted"> · {t(`mnt.type.${h.type_maintenance}`, { defaultValue: h.type_maintenance })}</span>}</span><span className="text-muted">{h.technicien_nom}</span>{h.statut && <StatusBadge kind="maintenance" value={h.statut} />}<span className="num text-muted">{fmtDate(h.date_planifiee ?? h.created_at)}</span></li>)}</ul>
                 )}
               </section>
             )}
             {cur && <Link to={`/production/maintenance?machine=${cur.id}`} className="inline-block rounded-md border border-line px-4 py-2 font-medium hover:border-accent">{t('mch.newMaintenance')}</Link>}
+            {cur && <WaitingOps machine={cur} machines={data ?? []} />}
             {cur && <HoursPanel machine={detail.data ?? cur} onDone={refresh} />}
             {cur && <Deactivate machine={cur} onDone={() => { refresh(); setOpen(false) }} />}
           </div>
         )}
       </Drawer>
     </div>
+  )
+}
+
+type WaitingOp = { id: number; operation_nom: string; statut: string; of_id: number; of_numero: string; date_echeance?: string | null; produit_nom?: string | null }
+
+/** Breakdown: what waits for this machine, and one button to give it to another one. */
+function WaitingOps({ machine, machines }: { machine: Machine; machines: Machine[] }) {
+  const { t } = useT()
+  const qc = useQueryClient()
+  const { data } = useQuery({ queryKey: ['machines', machine.id, 'operations'], queryFn: () => api<WaitingOp[]>(`/api/machines/${machine.id}/operations`) })
+  const [off, setOff] = useState<number[]>([])   // unticked
+  const [to, setTo] = useState<number | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const waiting = (data ?? []).filter((o) => o.statut === 'PENDING')
+  const ids = waiting.filter((o) => !off.includes(o.id)).map((o) => o.id)
+  // Same kind of machine first: the likely replacement.
+  const options = machines.filter((m) => m.id !== machine.id && m.statut === 'OPERATIONNELLE')
+    .sort((a, b) => Number(b.type === machine.type) - Number(a.type === machine.type) || a.nom.localeCompare(b.nom))
+    .map((m) => ({ value: m.id, label: m.nom, hint: [m.code, m.type].filter(Boolean).join(' · ') }))
+  const move = useMutation({
+    mutationFn: () => api<{ deplacees: number; creneaux: number }>(`/api/machines/${machine.id}/transferer`, { method: 'POST', body: { vers: to, operation_ids: ids } }),
+    onSuccess: (r) => {
+      setMsg({ ok: true, text: [t('mch.move.done', { n: r.deplacees, name: machines.find((m) => m.id === to)?.nom }), r.creneaux ? t('mch.move.slots', { n: r.creneaux }) : ''].filter(Boolean).join(' ') })
+      setTo(null); setOff([])
+      void qc.invalidateQueries({ queryKey: ['machines', machine.id, 'operations'] }); void qc.invalidateQueries({ queryKey: ['of'] })
+    },
+    onError: (e) => { setMsg({ ok: false, text: (e as Error).message }); void qc.invalidateQueries({ queryKey: ['machines', machine.id, 'operations'] }) },
+  })
+  if (!data?.length && !msg) return null
+  return (
+    <section className="border-t border-line pt-5" aria-label={t('mch.move.title')}>
+      <h3 className="mb-2 font-semibold">{t('mch.move.title')}</h3>
+      <ul>{(data ?? []).map((o) => (
+        <li key={o.id} className="flex flex-wrap items-center gap-3 border-t border-line py-1.5">
+          {o.statut === 'PENDING'
+            ? <input type="checkbox" checked={!off.includes(o.id)} aria-label={`${o.of_numero} ${o.operation_nom}`} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== o.id) : [...off, o.id])} />
+            : <StatusBadge kind="ofop" value={o.statut} />}
+          <Link to={`/production/work-orders/${o.of_id}`} className="num text-accent hover:underline">{o.of_numero}</Link>
+          <span className="min-w-0 flex-1">{o.operation_nom} <span className="text-sm text-muted">{o.produit_nom}</span></span>
+          {o.date_echeance && <span className="num text-sm text-muted">{fmtDate(o.date_echeance)}</span>}
+        </li>))}</ul>
+      {waiting.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <Field label={t('mch.move.to')} htmlFor="mc-move" className="min-w-56 flex-1"><SmartSelect id="mc-move" options={options} value={to} clearable onChange={(v) => setTo(v === null ? null : Number(v))} /></Field>
+          <button type="button" disabled={to === null || !ids.length || move.isPending} onClick={() => { setMsg(null); move.mutate() }} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{t('mch.move.ok', { n: ids.length })}</button>
+        </div>
+      )}
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`mt-3 rounded-md px-3 py-2 ${msg.ok ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}>{msg.text}</p>}
+    </section>
   )
 }
 

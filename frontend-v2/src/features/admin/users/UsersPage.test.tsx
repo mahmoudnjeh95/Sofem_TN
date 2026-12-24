@@ -41,7 +41,7 @@ test('lists users with their role, linked operator and status', async () => {
 
 test('creating a user needs names, role and a strong password; only filled fields are sent', async () => {
   const u = userEvent.setup()
-  const calls = mockApi({ ...base, 'POST /api/auth/users': { id: 4, message: 'Utilisateur créé' } })
+  const calls = mockApi({ ...base, 'POST /api/auth/users': { id: 4, username: 'a.saidi2', message: 'Utilisateur créé' } })
   renderWithProviders(<AuthProvider><UsersPage /></AuthProvider>)
   await screen.findByText('Trabelsi')
   await u.click(screen.getByRole('button', { name: 'Nouvel utilisateur' }))
@@ -65,6 +65,10 @@ test('creating a user needs names, role and a strong password; only filled field
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
   expect(bodyOf(calls, 'POST', '/api/auth/users')).toEqual({ prenom: 'Ahmed', nom: 'Saidi', role: 'SUPERVISOR', password: 'Forge@3026', must_change_password: true })
+  // The access to hand over, with the username the server chose
+  expect(await screen.findByText(/Identifiant de connexion : a\.saidi2/)).toHaveTextContent('Forge@3026')
+  await u.click(screen.getByRole('button', { name: 'Fermer' }))
+  expect(screen.queryByText(/Forge@3026/)).not.toBeInTheDocument()
 })
 
 test('creating with a username, e-mail and linked operator sends them', async () => {

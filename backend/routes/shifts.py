@@ -111,6 +111,26 @@ def get_attendance(
     return serialize(list(rows) + list(absent))
 
 
+@router.get("/attendance-month", dependencies=[Depends(require_manager_or_admin)])
+def get_attendance_month(mois: str, db=Depends(get_db)):
+    """One line per person for a month (YYYY-MM): days present, hours of the closed shifts, days whose end was forgotten.
+    Hours of a shift without an end are not counted: nobody knows when the person left."""
+    if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", mois or ""):
+        raise HTTPException(400, "Mois invalide (AAAA-MM)")
+    first = date.fromisoformat(f"{mois}-01")
+    rows = q(db, """
+        SELECT u.id AS user_id, u.prenom, u.nom, u.role, COUNT(s.id) AS jours,
+               COALESCE(ROUND(SUM(EXTRACT(EPOCH FROM s.end_time - s.start_time) / 3600)::numeric, 2), 0) AS heures,
+               COALESCE(ARRAY_AGG(s.date::text ORDER BY s.date) FILTER (WHERE s.id IS NOT NULL AND s.end_time IS NULL AND s.date < %s), '{}') AS non_clotures
+        FROM users u
+        LEFT JOIN shifts s ON s.user_id = u.id AND s.date >= %s AND s.date < (%s::date + INTERVAL '1 month')
+        GROUP BY u.id, u.prenom, u.nom, u.role, u.actif
+        HAVING COUNT(s.id) > 0 OR (u.actif = TRUE AND u.role = 'OPERATOR')
+        ORDER BY u.nom, u.prenom
+    """, (date.today(), first, first)) or []
+    return serialize(rows)
+
+
 class ShiftEnd(BaseModel):
     time: str   # HH:MM, Tunis time, on the day of the shift
 

@@ -13,7 +13,7 @@ import { SmartSelect } from '../../components/smart-select'
 import { parseNumber } from '../../components/line-grid/gridLogic'
 import { api, ApiError } from '../../lib/api'
 import { useQueryClient } from '@tanstack/react-query'
-import { runBulkRows, useRowSelection } from '../devis/rowSelect'
+import { useRowSelection } from '../devis/rowSelect'
 import { optionsFrom } from '../../lib/options'
 import { useFournisseurs, useMateriaux } from '../../lib/queries'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -71,15 +71,21 @@ export function PurchaseRequestsPage() {
   async function approveAll() {
     if (!(await ask({ title: t('pr.approve'), message: t('pr.bulk.ask', { n: waiting.length }), confirmLabel: t('pr.approve'), tone: 'primary' }))) return
     setBusy(true); setBulkNote(null)
-    // Each request goes to the supplier already set on it; one without a supplier is refused and named.
-    const r = await runBulkRows(waiting.map((d) => d.id), (id) => api(`/api/achats/da/${id}`, { method: 'PUT', body: { statut: 'APPROVED' } }))
+    // One order per supplier; a request without a supplier is refused and named.
+    let res: { id: number; ok: boolean; error?: string; bc_numero?: string }[]
+    try {
+      res = (await api<{ results: typeof res }>('/api/achats/da/bulk-approve', { method: 'POST', body: { ids: waiting.map((d) => d.id), grouper: true } })).results
+    } catch (x) { setBusy(false); setBulkNote({ ok: false, text: (x as Error).message }); return }
+    const r = { ok: res.filter((x) => x.ok).length, errors: res.filter((x) => !x.ok).map((x) => ({ id: x.id, error: x.error ?? '' })) }
+    const orders = [...new Set(res.flatMap((x) => (x.bc_numero ? [x.bc_numero] : [])))].join(', ')
     sel.clear(); setBusy(false)
     void qc.invalidateQueries({ queryKey: ['da'] })
     const numero = (id: number) => { const d = waiting.find((x) => x.id === id); return d?.da_numero ?? d?.numero ?? '' }
-    setBulkNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details: r.errors.map((e) => t('bulk.rowRefused', { numero: numero(e.id), error: e.message })).join(' · ') }) } : { ok: true, text: t('pr.bulk.done', { n: r.ok }) })
+    setBulkNote(r.errors.length ? { ok: false, text: t('bulk.refusals', { ok: r.ok, failed: r.errors.length, details: r.errors.map((e) => t('bulk.rowRefused', { numero: numero(e.id), error: e.error })).join(' · ') }) } : { ok: true, text: orders ? t('pr.bulk.doneOrders', { n: r.ok, orders }) : t('pr.bulk.done', { n: r.ok }) })
   }
 
-  const supplierOf = (d: DA) => materiaux.find((m) => m.id === d.materiau_id)?.fournisseur ?? ''
+  // The supplier the order will go to (chosen on the request, else the material's main one), as the server says.
+  const supplierOf = (d: DA) => d.fournisseur_nom ?? materiaux.find((m) => m.id === d.materiau_id)?.fournisseur ?? ''
   const columns: Col<DA>[] = [
     sel.column,
     { id: 'numero', header: t('pr.number'), accessor: (d) => d.da_numero ?? d.numero, cell: (d) => <span className="num font-medium">{d.da_numero ?? d.numero}</span> },

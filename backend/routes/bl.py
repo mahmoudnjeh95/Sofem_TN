@@ -333,7 +333,9 @@ def _build_bl_pdf(bl: dict, cfg: dict, avec_prix: bool = False) -> bytes:
     qte_label = "Qté: " + f"{float(qty_display):,.3f}".rstrip("0").rstrip(".").replace(",", " ").replace(".", ",") + (" (partielle)" if is_partiel else "")
     from routes.devis import _fr_date
     of_sub = [f"Commande: {bl['commande_numero']}"] if bl.get("commande_numero") else []
-    if bl.get("atelier"):
+    if bl.get("reference_client"):
+        of_sub.append(f"Votre commande: {bl['reference_client']}")
+    elif bl.get("atelier"):   # three lines at most: the customer's number matters more on their copy
         of_sub.append(f"Atelier: {bl['atelier']}")
     of_sub.append(f"Échéance: {_fr_date(bl.get('date_echeance'))}")
     icol("OF", bl.get("of_numero", "—"), "\n".join(of_sub[:3]), 15*mm)
@@ -439,7 +441,7 @@ def _get_bl_for_pdf(bl_id: int, db):
                (cp.prenom||' '||cp.nom) operateur_nom,
                c.nom client_nom, c.email client_email,
                c.adresse client_adresse, c.ville client_ville,
-               cc.numero commande_numero
+               cc.numero commande_numero, cc.reference_client
         FROM bons_livraison bl
         LEFT JOIN ordres_fabrication o ON bl.of_id = o.id
         LEFT JOIN commandes_client cc ON cc.id = o.commande_id

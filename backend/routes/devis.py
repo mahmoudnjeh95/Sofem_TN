@@ -454,8 +454,8 @@ def list_commandes(statut: str = None, client_id: int = None, search: str = None
     if client_id:
         query += " AND cc.client_id=%s"; params.append(client_id)
     if search:
-        query += " AND (cc.numero ILIKE %s OR COALESCE(c.nom,cc.client_nom) ILIKE %s)"
-        params.extend([escape_like(search), escape_like(search)])
+        query += " AND (cc.numero ILIKE %s OR COALESCE(c.nom,cc.client_nom) ILIKE %s OR cc.reference_client ILIKE %s)"
+        params.extend([escape_like(search)] * 3)
     if statut:
         # derived dimensions (not only the stored column) - same semantics as _derive_statuses, evaluated in SQL
         query += (" AND (%s IN (dg.glob, dpf.prod, dpf.fact, dpa.paie) OR cc.statut = %s)")
@@ -535,6 +535,31 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
     return cc
 
 
+def _reference_client(data: dict):
+    """The customer's own purchase order number (free text), or None."""
+    ref = " ".join(str(data.get("reference_client") or "").split())
+    if len(ref) > 80:
+        raise HTTPException(400, "N° de commande du client : 80 caractères au maximum")
+    return ref or None
+
+
+@router_cmd.put("/{cmd_id}/reference-client", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+@atomic
+def set_reference_client(cmd_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """The number often arrives after the order: it can be filled in or corrected at any time."""
+    ref = _reference_client(data)
+    cc = q(db, "SELECT numero, reference_client FROM commandes_client WHERE id=%s FOR UPDATE", (cmd_id,), fetch_one=True)
+    if not cc:
+        raise HTTPException(404, "Commande introuvable")
+    if ref != cc["reference_client"]:
+        exe(db, "UPDATE commandes_client SET reference_client=%s WHERE id=%s", (ref, cmd_id))
+        uid, unom, urole = _user_fields(user)
+        log_activity(db, action="UPDATE", entity_type="COMMANDE_CLIENT", entity_id=cmd_id, entity_numero=cc["numero"],
+                     user_id=uid, user_nom=unom, user_role=urole, ip_address=request.client.host if request.client else None,
+                     changes_summary=f"N° de commande du client : {cc['reference_client'] or '—'} → {ref or '—'}")
+    return {"reference_client": ref}
+
+
 @router_cmd.post("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
 @atomic
 def create_commande(data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
@@ -558,11 +583,12 @@ def create_commande(data: dict, request: Request, user=Depends(get_current_user)
     head = q(db, """
         INSERT INTO commandes_client (numero, devis_id, client_id, client_nom, date_commande,
             date_livraison_prevue, montant_ht, montant_fodec, taux_tva, montant_tva, timbre,
-            montant_ttc, statut, notes, created_by)
-        VALUES (%s,NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s) RETURNING *
+            montant_ttc, statut, notes, created_by, reference_client)
+        VALUES (%s,NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'CONFIRMEE',%s,%s,%s) RETURNING *
     """, (numero, client_id, client_nom, date_commande,
           date_livraison, t["montant_ht"], t["montant_fodec"], t["taux_tva"],
-          t["montant_tva"], t["timbre"], t["montant_ttc"], data.get("notes", ""), user.get("id")),
+          t["montant_tva"], t["timbre"], t["montant_ttc"], data.get("notes", ""), user.get("id"),
+          _reference_client(data)),
         fetch_one=True)
     cmd_id = head["id"]
     for l in lignes:
@@ -1007,7 +1033,10 @@ def get_commande_pdf(cmd_id: int, user=Depends(require_pdf_roles(SALES_ROLES)), 
         ("LIVRAISON PRÉVUE", livraison,                                                    co["DARK"]),
         ("DEVIS REF.",    devis_ref,                                                       co["GRAY"]),
     ]
-    bw = (W - 30*mm) / 3
+    if cc.get("reference_client"):
+        from pdf_facture import fit
+        kpis.append(("VOTRE COMMANDE", fit(cc["reference_client"], "Helvetica-Bold", 9, (W - 30*mm) / 4 - 9*mm), co["DARK"]))
+    bw = (W - 30*mm) / len(kpis)
     for i, (lbl, val, col) in enumerate(kpis):
         bx = 15*mm + i*bw
         c.setFillColor(co["LIGHT"]); c.roundRect(bx, y_kpi, bw - 3*mm, 14*mm, 3, fill=1, stroke=0)

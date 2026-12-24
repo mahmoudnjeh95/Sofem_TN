@@ -2,7 +2,9 @@ import type { AutoRule } from '../../lib/autofill'
 import { addDays } from '../../lib/dates'
 import type { Produit } from '../../lib/queries'
 
-export type Head = { client_id: number | null; client_nom: string; date_devis: string; date_validite: string; notes: string }
+export type Head = { client_id: number | null; client_nom: string; date_devis: string; date_validite: string; notes: string
+  /** Orders only: the customer's own order number. */
+  reference_client?: string }
 /** `nouveau_produit`: the article was typed as a product that is not in the catalogue yet (created once ordered). */
 export type Line = { produit_id: number | null; designation: string; unite?: string; quantite?: number; prix_unitaire_ht?: number; nouveau_produit?: boolean }
 

@@ -210,3 +210,12 @@ test('deleting an order cannot be confirmed twice', async () => {
   await waitFor(() => expect(ok).toBeDisabled())
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
+test('the customer’s own order number can be added later', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/commandes-client/40': CMD_DETAIL, 'PUT /api/commandes-client/40/reference-client': { reference_client: 'PO-9' } })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Modifier le n° de commande du client' }))
+  await u.type(screen.getByLabelText('N° de commande du client'), 'PO-9')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ reference_client: 'PO-9' }))
+})

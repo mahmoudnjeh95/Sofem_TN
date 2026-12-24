@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from database import get_db, q, exe, serialize, log_activity
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import OFCreate, OFUpdate, BOMOverride, CancelRequest
-from datetime import datetime
+from datetime import date, datetime
 from typing import List
 from pydantic import BaseModel, Field
 
@@ -41,6 +41,7 @@ NOTIF_AUDIENCE = {
     "approbation": {"SUPERVISOR", "FINANCE"},        # requests above someone's ceiling
     "departs":     set(),                            # exit date passed, record still open (management closes it)
     "contrats":    {"FINANCE"},                      # fixed-term contracts ending within 30 days
+    "suspension":  {"FINANCE"},                      # customers' VAT suspension certificate ending within 30 days
 }
 
 
@@ -307,6 +308,20 @@ def get_notifications(db=Depends(get_db), user=Depends(get_current_user)):
             })
     except Exception as e:
         logger.error(f"contrats notifs: {e}")
+
+    # VAT suspension: past the end date of the certificate, the customer's invoices are refused (fiscal.py)
+    try:
+        sus = q(db, """SELECT id, nom, attestation_date_fin AS fin FROM clients
+                       WHERE COALESCE(actif, TRUE) AND regime_tva = 'SUSPENSION' AND attestation_date_fin <= CURRENT_DATE + 30
+                       ORDER BY attestation_date_fin, id LIMIT 20""") or []
+        for c in sus:
+            fin = c["fin"].strftime("%d/%m/%Y")
+            notifs.append({"type": "suspension", "level": "danger" if c["fin"] < date.today() else "warning", "icon": "contrats",
+                           "doc_id": c["id"], "doc_type": "CLIENT", "ref": str(c["fin"]),
+                           "title": f"{c['nom']} : attestation de suspension de TVA jusqu'au {fin}", "params": {"name": c["nom"], "date": fin},
+                           "detail": "Demandez la nouvelle attestation"})
+    except Exception as e:
+        logger.error(f"suspension notifs: {e}")
 
     # Shop-floor messages ("Signaler un problème" on the operator screen), last 3 days
     try:

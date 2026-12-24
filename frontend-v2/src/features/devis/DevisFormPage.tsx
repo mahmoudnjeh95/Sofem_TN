@@ -243,7 +243,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   function buildOrderBody(): CommandePayload | null {
     if (h.client_id == null) { setError(t('orders.needClient')); document.getElementById('q-client')?.focus(); return null }
     if (!checkLines()) return null
-    return { client_id: h.client_id, date_commande: h.date_devis || isoToday(), date_livraison_prevue: h.date_validite || null, notes: h.notes, lignes: bodyLines() }
+    return { client_id: h.client_id, date_commande: h.date_devis || isoToday(), date_livraison_prevue: h.date_validite || null, notes: h.notes, ...(h.reference_client?.trim() ? { reference_client: h.reference_client.trim() } : {}), lignes: bodyLines() }
   }
 
   async function save() {
@@ -343,6 +343,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
                 <AutoInput id="q-valid" type="date" value={h.date_validite} auto={head.auto.has('date_validite')} onChange={(e) => setH('date_validite', e.target.value)} />
               </Field>
             )}
+            {isOrder && <Field label={t('orders.customerRef')} htmlFor="q-ref"><input id="q-ref" maxLength={80} value={h.reference_client ?? ''} onChange={(e) => setH('reference_client', e.target.value)} className={inputCls} /></Field>}
           </div>
         </section>
 

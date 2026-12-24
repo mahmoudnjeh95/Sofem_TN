@@ -127,6 +127,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/planning*", {M, S, C}),                   # supervisors read it on the calendar
     (WR,  "/api/planning*", {M, C}),
     (R,   "/api/machines/stats/*", {M, C}),
+    (R,   "/api/machines/{mid}/operations", {M, C}),      # what waits for a broken-down machine
     (R,   "/api/machines*", {M, S, C, W, F}),             # monitor, expenses per machine
     ("DELETE", "/api/machines/{mid}", {M}),
     (WR,  "/api/machines*", {M, C}),

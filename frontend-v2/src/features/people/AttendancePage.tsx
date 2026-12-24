@@ -9,17 +9,53 @@ import { QueryError } from '../../components/QueryState'
 import { Stat, StatGrid } from '../../components/Stat'
 import { api } from '../../lib/api'
 import { isoToday } from '../../lib/dates'
-import { fmtNum, fmtTime } from '../../lib/format'
+import { fmtDate, fmtNum, fmtTime } from '../../lib/format'
 
 type Shift = { id: number | null; user_id: number; prenom: string; nom: string; role: string; start_time: string | null; end_time: string | null; last_ping: string | null; hours_worked: number | string | null }
 type State = 'absent' | 'unclosed' | 'open' | 'done'
 
-/** Who was in on a given day, from the sign-ins of the operator screen; a forgotten end of shift can be fixed here. */
+type MonthRow = { user_id: number; prenom: string; nom: string; jours: number; heures: number | string; non_clotures: string[] }
+
 export function AttendancePage() {
+  const { t } = useT()
+  const [view, setView] = useState<'day' | 'month'>('day')
+  const [day, setDay] = useState(isoToday())
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t('nav.i.attendance')} subtitle={t('att.subtitle')} />
+      <div role="group" aria-label={t('att.view')} className="inline-flex rounded-md border border-line p-0.5">
+        {(['day', 'month'] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`rounded px-3 py-1 text-sm font-medium ${view === v ? 'bg-accent text-on-accent' : 'hover:bg-surface-3'}`}>{t(`att.view.${v}`)}</button>)}
+      </div>
+      {view === 'day' ? <DayView day={day} setDay={setDay} /> : <MonthView start={day.slice(0, 7)} onDay={(d) => { setDay(d); setView('day') }} />}
+    </div>
+  )
+}
+
+/** The month of each person: days present, hours worked, and the days whose end of shift is missing (one click to fix). */
+function MonthView({ start, onDay }: { start: string; onDay: (day: string) => void }) {
+  const { t } = useT()
+  const [month, setMonth] = useState(start)
+  const q = useQuery({ queryKey: ['attendance', 'month', month], queryFn: () => api<MonthRow[]>('/api/shifts/attendance-month', { params: { mois: month } }) })
+  const columns: Col<MonthRow>[] = [
+    { id: 'name', header: t('att.person'), accessor: (r) => `${r.prenom} ${r.nom}`, cell: (r) => <span className="font-medium">{r.prenom} {r.nom}</span> },
+    { id: 'days', header: t('att.days'), numeric: true, accessor: (r) => Number(r.jours) },
+    { id: 'hours', header: t('att.hours'), numeric: true, accessor: (r) => Number(r.heures), cell: (r) => fmtNum(r.heures, 2) },
+    { id: 'open', header: t('att.toFix'), accessor: (r) => r.non_clotures.join(', '), cell: (r) => <span className="flex flex-wrap gap-1.5">{r.non_clotures.map((d) => <button key={d} type="button" onClick={() => onDay(d)} className="num rounded-md bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning hover:underline">{fmtDate(d)}</button>)}</span> },
+  ]
+  return (
+    <>
+      <label className="block w-48 text-sm font-medium">{t('att.month')}<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className={`${inputCls} mt-1`} /></label>
+      <p className="text-sm text-muted">{t('att.monthHint')}</p>
+      {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : <DataTable id="attendance-month" rows={q.data ?? []} columns={columns} getRowId={(r) => r.user_id} loading={q.isLoading} exportName={`presence_${month}`} />}
+    </>
+  )
+}
+
+/** Who was in on a given day, from the sign-ins of the operator screen; a forgotten end of shift can be fixed here. */
+function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) {
   const { t } = useT()
   const qc = useQueryClient()
   const today = isoToday()
-  const [day, setDay] = useState(today)
   const [fix, setFix] = useState<{ id: number; time: string } | null>(null)
   const [err, setErr] = useState('')
   const q = useQuery({ queryKey: ['attendance', day], queryFn: () => api<Shift[]>('/api/shifts/attendance', { params: { target_date: day } }) })
@@ -49,7 +85,6 @@ export function AttendancePage() {
   ]
   return (
     <div className="space-y-4">
-      <PageHeader title={t('nav.i.attendance')} subtitle={t('att.subtitle')} />
       <label className="block w-48 text-sm font-medium">{t('att.day')}<DateInput value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className={`${inputCls} mt-1`} /></label>
       {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger">{err}</p>}
       {q.error ? <QueryError error={q.error} onRetry={() => q.refetch()} /> : (

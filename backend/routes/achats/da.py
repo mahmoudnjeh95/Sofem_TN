@@ -16,7 +16,7 @@ from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE
                                   DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import DACreate, DAUpdate, CancelRequest
 from routes.annulation import cancel_keeping_notes
-from routes.achats.suivi import ANNULES, bcs_actifs, est_en_stock, lock_bc
+from routes.achats.suivi import ANNULES, bcs_actifs, create_pending_br, est_en_stock, lock_bc
 from routes.pagination import limit_param, offset_param, paged_query
 from activity_logger import log_database_operation, log_status_transition, log_delete
 from datetime import datetime
@@ -177,6 +177,26 @@ def auto_approve_small_da(db, da_id, user=None, settings=None):
     return result
 
 
+def _check_seuil(db, user, da_id, settings=None):
+    """Who may approve this request: the role setting, then the amount above which only an administrator may."""
+    from routes.settings import get_all_settings
+    settings = get_all_settings(db) if settings is None else settings
+    check_da_approver(settings, user)
+    try:
+        threshold = float(settings.get("da_approval_threshold", 0) or 0)
+    except (TypeError, ValueError):
+        threshold = 0
+    if threshold <= 0:
+        return
+    montant = _da_amount(db, da_id)
+    if montant > threshold and (user or {}).get("role") not in THRESHOLD_APPROVER_ROLES:
+        raise HTTPException(403, {
+            "ok": False, "code": "THRESHOLD_EXCEEDED",
+            "error": f"Montant ({montant:.0f} TND) dépasse le seuil d'approbation ({threshold:.0f} TND) — validation DIRECTION requise",
+            "montant": montant, "threshold": threshold
+        })
+
+
 # A request may be approved or refused only before it is ordered. APPROVED is kept here for the requests left
 # "approved" without any order by an old cancellation: approving them again orders them.
 DA_OUVERTES = ("DRAFT", "PENDING", "EN_ATTENTE", "APPROVED", None)
@@ -299,25 +319,7 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
 
     if data.statut == "APPROVED":
         _check_da_ouverte(da, "approuvée")
-        # ── Purchase approval threshold check ──────────────
-        try:
-            from routes.settings import get_all_settings
-            settings = get_all_settings(db)
-            check_da_approver(settings, user)
-            threshold = float(settings.get("da_approval_threshold", 0) or 0)
-            if threshold > 0:
-                montant = _da_amount(db, da_id)
-                user_role_val = user.get("role", "")
-                if montant > threshold and user_role_val not in THRESHOLD_APPROVER_ROLES:
-                    raise HTTPException(403, {
-                        "ok": False, "code": "THRESHOLD_EXCEEDED",
-                        "error": f"Montant ({montant:.0f} TND) dépasse le seuil d'approbation ({threshold:.0f} TND) — validation DIRECTION requise",
-                        "montant": montant, "threshold": threshold
-                    })
-        except HTTPException:
-            raise
-        except Exception:
-            swallow()  # Threshold check is advisory; don't block on config errors
+        _check_seuil(db, user, da_id)
 
         if bcs_actifs(db, da_id):
             exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
@@ -553,41 +555,97 @@ def print_ba(da_id: int, user=Depends(require_pdf_roles(PURCHASE_LIST_ROLES)), d
     )
 
 
+def _erreur(e) -> str:
+    d = e.detail if isinstance(e, HTTPException) else str(e)
+    return d.get("error", str(d)) if isinstance(d, dict) else str(d)
+
+
+def _group_order(db, das, fournisseur_id):
+    """One order (and its pending receipt) for several requests to the same supplier; each line keeps its request."""
+    nom = q(db, "SELECT nom FROM fournisseurs WHERE id=%s", (fournisseur_id,), fetch_one=True)["nom"]
+    numeros = ", ".join(d["numero"] for d in das)
+    bc_id = q(db, """INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, statut, notes)
+                     VALUES (%s, %s, %s, 'DRAFT', %s) RETURNING id""",
+              (temp_numero("BC", db), fournisseur_id, nom, f"Généré depuis {numeros}"), fetch_one=True)["id"]
+    bc_num = finalize_number(db, "bons_commande", "numero", bc_id, "BC", datetime.now().year)
+    lignes = []
+    for d in das:
+        m = q(db, "SELECT nom, unite FROM materiaux WHERE id=%s", (d["materiau_id"],), fetch_one=True) if d.get("materiau_id") else None
+        lid = q(db, """INSERT INTO bc_lignes (bc_id, materiau_id, description, quantite, unite, da_id)
+                       VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (bc_id, d.get("materiau_id"), (m or {}).get("nom") or d.get("description") or "—", d["quantite"],
+                 (m or {}).get("unite") or d.get("unite") or "pcs", d["id"]), fetch_one=True)["id"]
+        lignes.append((lid, d["quantite"], None))
+        exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (d["id"],))
+    br_id, br_num = create_pending_br(db, bc_id, f"En attente de réception - {numeros}", lignes)
+    return {"bc_id": bc_id, "bc_numero": bc_num, "br_id": br_id, "br_numero": br_num, "fournisseur": nom}
+
+
 @router.post("/bulk-approve", dependencies=[Depends(require_roles_decorator(DA_APPROVE_ROLES))])
 def bulk_approve_das(data: dict, user=Depends(get_current_user), db=Depends(get_db)):
-    """Approve multiple DAs in one request. body: {ids: [1,2,3]}"""
-    ids = data.get("ids", [])
+    """Approve several requests. body: {ids: [1,2,3], grouper: true} — grouper: one order per supplier, not per request."""
+    try:
+        ids = sorted({int(i) for i in data.get("ids") or []})
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Identifiants invalides")
     if not ids:
         raise HTTPException(400, "Aucun ID fourni")
     from routes.settings import get_all_settings
-    check_da_approver(get_all_settings(db), user)
+    settings = get_all_settings(db)
+    check_da_approver(settings, user)
+    qui = f"{user.get('prenom','')} {user.get('nom','')}".strip()
 
-    results = []
+    # The supplier of each request: the one chosen on it, else the material's main one (as in _make_bc_br).
+    groupes, par_fournisseur = [], {}
     for da_id in ids:
-        # One transaction per DA: a failure undoes that DA's writes only; the others go on.
+        f = q(db, """SELECT COALESCE(da.fournisseur_id, (SELECT mf.fournisseur_id FROM materiau_fournisseurs mf
+                            WHERE mf.materiau_id = da.materiau_id ORDER BY mf.principal DESC NULLS LAST, mf.id LIMIT 1)) AS f
+                     FROM demandes_achat da WHERE da.id=%s""", (da_id,), fetch_one=True)
+        key = (f or {}).get("f") if data.get("grouper") else None
+        if key is None:
+            groupes.append((None, [da_id]))
+        elif key in par_fournisseur:
+            par_fournisseur[key].append(da_id)
+        else:
+            par_fournisseur[key] = [da_id]
+            groupes.append((key, par_fournisseur[key]))
+
+    results = {}
+    for fournisseur_id, membres in groupes:
+        # One transaction per order: a failure undoes that order's writes only; the others go on.
+        faits = {}
         try:
             with transaction(db):
-                da = _lock_da(db, da_id)
-                if not da or da["statut"] not in DA_OUVERTES:
-                    results.append({"id": da_id, "ok": False, "error": "Statut invalide"})
-                    continue
-                if bcs_actifs(db, da_id):
-                    exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
-                    results.append({"id": da_id, "ok": True, "message": "Déjà commandé"})
-                    continue
-                result = _make_bc_br(db, da_id)
-                if result:
-                    log_activity(db, "APPROVED", "DA", da_id, da["numero"],
-                                 user.get("id"), f"{user.get('prenom','')} {user.get('nom','')}".strip(),
-                                 changes_summary=f"DA {da['numero']} approuvée en masse")
-                    results.append({"id": da_id, "ok": True, **result})
-                else:
-                    results.append({"id": da_id, "ok": False, "error": "Échec création BC/BR"})
+                das = []
+                for da_id in membres:
+                    da = _lock_da(db, da_id)
+                    if not da or da["statut"] not in DA_OUVERTES:
+                        faits[da_id] = {"ok": False, "error": "Statut invalide"}
+                        continue
+                    try:
+                        _check_seuil(db, user, da_id, settings)
+                    except HTTPException as e:
+                        faits[da_id] = {"ok": False, "error": _erreur(e)}
+                        continue
+                    if bcs_actifs(db, da_id):
+                        exe(db, "UPDATE demandes_achat SET statut='ORDERED' WHERE id=%s", (da_id,))
+                        faits[da_id] = {"ok": True, "message": "Déjà commandé"}
+                        continue
+                    das.append(da)
+                if das:
+                    result = _group_order(db, das, fournisseur_id) if len(das) > 1 else _make_bc_br(db, das[0]["id"])
+                    if not result:
+                        raise ValueError("Échec création BC/BR")
+                    for da in das:
+                        log_activity(db, "APPROVED", "DA", da["id"], da["numero"], user.get("id"), qui,
+                                     changes_summary=f"DA {da['numero']} approuvée en masse — {result['bc_numero']}")
+                        faits[da["id"]] = {"ok": True, **result}
         except Exception as e:
-            results.append({"id": da_id, "ok": False, "error": str(e)})
+            faits = {i: faits[i] if i in faits and not faits[i]["ok"] else {"ok": False, "error": _erreur(e)} for i in membres}
+        results.update(faits)
 
-    ok_count = sum(1 for r in results if r.get("ok"))
-    return {"message": f"{ok_count}/{len(ids)} DAs approuvées", "results": results}
+    out = [{"id": i, **results[i]} for i in ids]
+    return {"message": f"{sum(r['ok'] for r in out)}/{len(ids)} DAs approuvées", "results": out}
 
 
 @router.put("/{da_id}/cancel", dependencies=[Depends(require_roles_decorator(DA_EDIT_ROLES))])

@@ -45,7 +45,7 @@ export function useCreateDraft() {
     // The ordinary endpoints with their defaults: today's date, the customer's term, the order's down payments deducted.
     mutationFn: (r: ToInvoice) => r.type === 'BL' ? api<{ id: number }>('/api/factures/from-bls', { method: 'POST', body: { bl_ids: r.bl_ids } })
       : api<{ id: number }>(`/api/factures/${r.type === 'OF' ? 'from-of' : 'from-commande'}/${r.id}`, { method: 'POST', body: {} }),
-    onSettled: () => refresh(qc),
+    onSettled: () => refreshFactures(qc),
   })
 }
 /** `acompteIds` null: the down-payments of the BLs' orders are deducted (server default). */
@@ -55,7 +55,7 @@ export const useEstimate = (ids: number[], acompteIds: number[] | null = null) =
     queryFn: () => api<Estimate>('/api/factures/estimate-bls', { method: 'POST', body: { bl_ids: ids, acompte_ids: acompteIds } }),
   })
 
-const refresh = (qc: ReturnType<typeof useQueryClient>) => {
+export const refreshFactures = (qc: ReturnType<typeof useQueryClient>) => {
   // document-chain: the Devis → Commande → BL → Facture band shows the final number once issued
   for (const k of ['factures', 'factures-stats', 'a-facturer', 'commande-a-facturer', 'eligible-ofs', 'bl-a-facturer', 'bl', 'commandes', 'document-chain', 'acomptes', 'venc-open']) qc.invalidateQueries({ queryKey: [k] })
 }
@@ -64,18 +64,18 @@ export function useFactureStatut(id: number) {
   return useMutation({
     mutationFn: (arg: string | { statut: string; date_facture?: string }) =>
       api(`/api/factures/${id}/statut`, { method: 'PUT', body: typeof arg === 'string' ? { statut: arg } : arg, ifMatch: shownVersion(qc, ['factures', id]) }),
-    onSuccess: () => refresh(qc),
+    onSuccess: () => refreshFactures(qc),
     onError: reloadOnConflict(qc, ['factures', id]),
   })
 }
 export function useDeleteFacture(id: number) {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: () => api(`/api/factures/${id}`, { method: 'DELETE' }), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: () => api(`/api/factures/${id}`, { method: 'DELETE' }), onSuccess: () => refreshFactures(qc) })
 }
 export type FromBLsBody = { bl_ids: number[]; date_facture: string; date_echeance: string; notes: string | null; acompte_ids?: number[] | null }
 export function useCreateFromBLs() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (b: FromBLsBody) => api<{ id: number }>('/api/factures/from-bls', { method: 'POST', body: b }), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: (b: FromBLsBody) => api<{ id: number }>('/api/factures/from-bls', { method: 'POST', body: b }), onSuccess: () => refreshFactures(qc) })
 }
 
 export type EligibleOF = { id: number; numero: string; quantite: number; client_id?: number | null; client_nom?: string; produit_nom?: string }
@@ -84,7 +84,7 @@ export const useEligibleOFs = (enabled: boolean) =>
 export type FromOFBody = { date_facture: string; date_echeance: string; notes: string | null; prix_unitaire_ht?: number }
 export function useCreateFromOF() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: ({ ofId, body }: { ofId: number; body: FromOFBody }) => api<{ id: number }>(`/api/factures/from-of/${ofId}`, { method: 'POST', body }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['eligible-ofs'] }) } })
+  return useMutation({ mutationFn: ({ ofId, body }: { ofId: number; body: FromOFBody }) => api<{ id: number }>(`/api/factures/from-of/${ofId}`, { method: 'POST', body }), onSuccess: () => { refreshFactures(qc); qc.invalidateQueries({ queryKey: ['eligible-ofs'] }) } })
 }
 
 export type PrepLigne = { id: number; designation: string; quantite: number; prix_unitaire_ht: number; montant_ht: number; qte_retour_deja: number; qte_retour_max: number; ht_max: number; qte_max?: number; stockable: boolean }
@@ -98,11 +98,11 @@ export const useAvoirPrep = (factureId: number, enabled: boolean) =>
   useQuery({ queryKey: ['avoir-prep', factureId], queryFn: () => api<AvoirPrep>(`/api/avoirs/preparation/${factureId}`), enabled, gcTime: 0 })
 export function useCreateAvoir() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (b: AvoirBody) => api<{ id: number; numero?: string }>('/api/avoirs', { method: 'POST', body: b }), onSuccess: () => { refresh(qc); qc.invalidateQueries({ queryKey: ['creances'] }) } })
+  return useMutation({ mutationFn: (b: AvoirBody) => api<{ id: number; numero?: string }>('/api/avoirs', { method: 'POST', body: b }), onSuccess: () => { refreshFactures(qc); qc.invalidateQueries({ queryKey: ['creances'] }) } })
 }
 
 /** Cancel one draft invoice from the list (the number, if any, is kept; the server refuses anything not cancellable). */
 export function useCancelDraftRow() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (id: number) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut: 'ANNULEE' } }), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: (id: number) => api(`/api/factures/${id}/statut`, { method: 'PUT', body: { statut: 'ANNULEE' } }), onSuccess: () => refreshFactures(qc) })
 }

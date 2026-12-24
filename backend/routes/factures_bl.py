@@ -611,12 +611,23 @@ def facture_lignes_and_recap(db, facture_id: int):
     return lignes, recap, bls
 
 
+# The customers' own order numbers behind an invoice ``f``: its order, its OFs' orders, its delivery notes' orders
+REFERENCES_CLIENT_SQL = """
+    SELECT STRING_AGG(DISTINCT cr.reference_client, ', ') FROM commandes_client cr
+    WHERE cr.reference_client IS NOT NULL AND cr.id IN (
+        SELECT f.commande_id
+        UNION SELECT o.commande_id FROM ordres_fabrication o WHERE o.id = f.of_id
+        UNION SELECT o.commande_id FROM facture_lignes fl JOIN ordres_fabrication o ON o.id = fl.of_id WHERE fl.facture_id = f.id
+        UNION SELECT COALESCE(bl.commande_id, o.commande_id) FROM facture_lignes fl JOIN bons_livraison bl ON bl.id = fl.bl_id
+              LEFT JOIN ordres_fabrication o ON o.id = bl.of_id WHERE fl.facture_id = f.id)"""
+
+
 def facture_detail(db, facture_id: int):
-    f = q(db, """
+    f = q(db, f"""
         SELECT f.*, COALESCE(c.nom, f.client_nom, 'Inconnu') AS client_name,
                c.matricule_fiscal, c.adresse AS client_adresse, c.ville AS client_ville, c.pays AS client_pays,
                c.telephone AS client_tel, (f.montant_ttc - f.montant_paye) AS reste_a_payer,
-               cc.numero AS commande_numero
+               cc.numero AS commande_numero, ({REFERENCES_CLIENT_SQL}) AS reference_client
         FROM factures f LEFT JOIN clients c ON c.id = f.client_id
         LEFT JOIN commandes_client cc ON cc.id = f.commande_id WHERE f.id = %s
     """, (facture_id,), fetch_one=True)
@@ -667,6 +678,8 @@ def _facture_pdf(db, facture_id: int, duplicata: bool):
         f["_titre"] = "FACTURE D'ACOMPTE"
         if f.get("commande_numero"):
             f["_ref"] = f"Commande : {f['commande_numero']}"
+    if f.get("reference_client"):
+        f["_ref"] = "   ·   ".join(x for x in (f.get("_ref"), f"Votre commande : {f['reference_client']}") if x)
     buf = render_facture_pdf(f, cfg, s)
     fname = f'{f["numero"]}-duplicata.pdf' if duplicata else f'{f["numero"]}.pdf'
     return buf, fname
