@@ -5363,5 +5363,15 @@
   "receivables.todo": "À faire",
   "receivables.todo.promise": "Promesse non tenue : appeler",
   "receivables.todo.remind": "Relancer",
-  "pay.toTransfer": "Préparer l'ordre de virement"
+  "pay.toTransfer": "Préparer l'ordre de virement",
+  "acct.cat.CNSS": "CNSS",
+  "home.tax.toPay": "Déposée, à payer",
+  "taxpay.open": "Enregistrer le paiement",
+  "taxpay.paid": "Payé : {{amount}} le {{date}}, depuis {{account}}.",
+  "taxpay.account": "Compte débité",
+  "taxpay.date": "Date du paiement",
+  "taxpay.amount": "Montant payé",
+  "taxpay.amountHint": "Avec les pénalités, s'il y en a",
+  "taxpay.reference": "Référence",
+  "taxpay.save": "Enregistrer"
 }

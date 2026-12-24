@@ -42,7 +42,7 @@ logger = logging.getLogger("sofem-tresorerie-comptes")
 router = APIRouter(prefix="/api/tresorerie", tags=["tresorerie-comptes"])
 FIN = ["ADMIN", "MANAGER", "FINANCE"]
 CHIEF = ["ADMIN", "MANAGER"]
-CATEGORIES = {"FRAIS_BANCAIRES", "AGIOS", "INTERETS", "APPORT", "PRELEVEMENT", "IMPOTS", "SALAIRES",
+CATEGORIES = {"FRAIS_BANCAIRES", "AGIOS", "INTERETS", "APPORT", "PRELEVEMENT", "IMPOTS", "CNSS", "SALAIRES",
               "CHARGES", "AUTRE"}
 
 

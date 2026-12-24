@@ -8,7 +8,7 @@ export const CHIEF_ROLES = ['ADMIN', 'MANAGER'] // create/edit accounts, manual 
 export const ADMIN_ROLES = ['ADMIN'] // close or reopen the period
 
 /** Categories accepted by POST /api/tresorerie/mouvements. */
-export const MANUAL_CATEGORIES = ['FRAIS_BANCAIRES', 'AGIOS', 'INTERETS', 'APPORT', 'PRELEVEMENT', 'IMPOTS', 'SALAIRES', 'CHARGES', 'AUTRE'] as const
+export const MANUAL_CATEGORIES = ['FRAIS_BANCAIRES', 'AGIOS', 'INTERETS', 'APPORT', 'PRELEVEMENT', 'IMPOTS', 'CNSS', 'SALAIRES', 'CHARGES', 'AUTRE'] as const
 /** Every category a ledger line can carry (derived ones included). */
 export const LEDGER_CATEGORIES = ['REGLEMENT_CLIENT', 'REGLEMENT_FOURNISSEUR', 'REMBOURSEMENT_CLIENT', 'VIREMENT', 'ECART_CAISSE', ...MANUAL_CATEGORIES] as const
 /** Denominations of the cash count (TND). */

@@ -5363,5 +5363,15 @@
   "receivables.todo": "To do",
   "receivables.todo.promise": "Broken promise: call",
   "receivables.todo.remind": "Send a reminder",
-  "pay.toTransfer": "Prepare the transfer order"
+  "pay.toTransfer": "Prepare the transfer order",
+  "acct.cat.CNSS": "CNSS (social security)",
+  "home.tax.toPay": "Filed, to pay",
+  "taxpay.open": "Record the payment",
+  "taxpay.paid": "Paid: {{amount}} on {{date}}, from {{account}}.",
+  "taxpay.account": "Account debited",
+  "taxpay.date": "Payment date",
+  "taxpay.amount": "Amount paid",
+  "taxpay.amountHint": "Including penalties, if any",
+  "taxpay.reference": "Reference",
+  "taxpay.save": "Save"
 }

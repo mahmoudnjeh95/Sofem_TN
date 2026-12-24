@@ -28,6 +28,7 @@ import csv
 import io
 import json
 import logging
+import re
 from calendar import monthrange
 from datetime import date
 from decimal import Decimal
@@ -38,7 +39,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from auth import get_current_user, require_roles_decorator
-from database import get_db, log_activity, q, serialize
+from database import atomic, exe, get_db, log_activity, q, serialize
 from safe import swallow_audit
 
 logger = logging.getLogger("sofem-tva")
@@ -346,6 +347,58 @@ def _depot(db, periode):
     return q(db, "SELECT * FROM declarations_mensuelles WHERE periode=%s", (periode,), fetch_one=True)
 
 
+def paiement_fiscal(db, code, periode):
+    """The payment recorded for a return, or None. A movement reversed in Comptes is not a payment any more."""
+    return serialize(q(db, """
+        SELECT m.id, m.date_mvt, m.montant, m.reference, c.nom AS compte
+        FROM paiements_fiscaux p JOIN mouvements_tresorerie m ON m.id = p.mouvement_id
+        LEFT JOIN comptes_tresorerie c ON c.id = m.compte_id
+        WHERE p.code=%s AND p.periode=%s
+          AND NOT EXISTS (SELECT 1 FROM mouvements_tresorerie x WHERE x.contrepasse_de = m.id)
+        ORDER BY p.id DESC LIMIT 1""", (code, periode), fetch_one=True))
+
+
+class PaiementFiscal(BaseModel):
+    code: str                                # DECLARATION | CNSS
+    periode: str                             # 2026-11 | 2026-T4
+    compte_id: int
+    montant: Optional[float] = None          # default: the amount due (a late payment may add penalties)
+    date_paiement: Optional[date] = None
+    reference: Optional[str] = None
+
+
+@router.post("/paiements", status_code=201, dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
+@atomic
+def payer_declaration(data: PaiementFiscal, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Record that a filed monthly return, or a CNSS quarter, was paid: one bank movement, once per period."""
+    from routes.tresorerie_comptes import MouvementIn, check_not_future, create_mouvement
+    code, per = data.code.upper(), data.periode.upper()
+    q(db, "SELECT pg_advisory_xact_lock(hashtext(%s))", (f"paiement_fiscal:{code}:{per}",), fetch_one=True)
+    if code == "DECLARATION" and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", per):
+        d = _depot(db, per)
+        if not d:
+            raise HTTPException(409, "Déposez d'abord la déclaration de ce mois")
+        du, lib, cat, tiers = float(d.get("total_a_payer") or 0), f"Déclaration mensuelle {per[5:]}/{per[:4]}", "IMPOTS", "Recette des finances"
+    elif code == "CNSS" and re.fullmatch(r"\d{4}-T[1-4]", per):
+        from routes.paie import _cnss_declaration
+        du = float(_cnss_declaration(db, int(per[:4]), int(per[-1]))["totaux"]["cotisations"])
+        lib, cat, tiers = f"CNSS trimestre {per[-1]}/{per[:4]}", "CNSS", "CNSS"
+    else:
+        raise HTTPException(400, "Période au format AAAA-MM (déclaration) ou AAAA-T1 à T4 (CNSS)")
+    deja = paiement_fiscal(db, code, per)
+    if deja:
+        raise HTTPException(409, f"Déjà payé le {date.fromisoformat(str(deja['date_mvt'])[:10]):%d/%m/%Y}")
+    montant = round(data.montant if data.montant is not None else du, 3)
+    if montant <= 0:
+        raise HTTPException(400, "Rien à payer pour cette période")
+    jour = data.date_paiement or date.today()
+    check_not_future(jour, "Le paiement")
+    m = create_mouvement(MouvementIn(compte_id=data.compte_id, date_mvt=jour, sens="SORTIE", montant=montant, categorie=cat, libelle=lib,
+                                     tiers=tiers, reference=(data.reference or "").strip() or None), request, user, db)
+    exe(db, "INSERT INTO paiements_fiscaux (code, periode, mouvement_id, created_by) VALUES (%s,%s,%s,%s)", (code, per, m["id"], user.get("id")))
+    return paiement_fiscal(db, code, per)
+
+
 @router.get("/declaration", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
 def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
     """The return of a month: live figures, and the filed figures when it was filed."""
@@ -377,6 +430,7 @@ def tva_declaration(year: int = None, month: int = None, db=Depends(get_db)):
         out["depot"]["ecart_credit"] = round(float(out["credit_reportable"]) - float(d.get("credit_a_reporter") or 0), 3)
     else:
         out["depot"] = None
+    out["paiement"] = paiement_fiscal(db, "DECLARATION", _periode(year, month))
     return out
 
 
@@ -406,7 +460,6 @@ def deposer(periode: str, data: Depot, request: Request, user=Depends(get_curren
                                 "tva_due", "credit_anterieur", "tva_retenue_source_subie", "tva_a_payer", "credit_reportable",
                                 "ventes_par_taux", "fodec", "droit_timbre", "retenues_fournisseurs", "salaires", "tcl", "lignes",
                                 "total_a_payer")}
-    from database import exe
     exe(db, """INSERT INTO declarations_mensuelles (periode, statut, date_depot, reference, total_a_payer, credit_a_reporter,
                                                     donnees, created_by)
                VALUES (%s,'DEPOSEE',%s,%s,%s,%s,%s::jsonb,%s)""",
@@ -441,7 +494,6 @@ def annuler_depot(periode: str, data: Annulation, request: Request, user=Depends
         raise HTTPException(404, "Aucun dépôt pour ce mois")
     if q(db, "SELECT 1 FROM declarations_mensuelles WHERE periode > %s LIMIT 1", (periode,), fetch_one=True):
         raise HTTPException(409, "Un mois suivant est déjà déposé : annulez d'abord le plus récent")
-    from database import exe
     exe(db, "DELETE FROM declarations_mensuelles WHERE periode=%s", (periode,))
     try:
         from routes.paie_documents import drop_livre_archive
@@ -644,7 +696,8 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
                     "libelle": f"Déclaration mensuelle {m:02d}/{y} (TVA, retenues, TFP, FOPROLOS, TCL, timbre)",
                     "lien": "/finance/vat"}
             if f:
-                item.update(statut="FAITE", montant=_f(f.get("total_a_payer")), date_depot=str(f.get("date_depot")))
+                item.update(statut="FAITE", montant=_f(f.get("total_a_payer")), date_depot=str(f.get("date_depot")),
+                            paye=_f(f.get("total_a_payer")) <= 0 or bool(paiement_fiscal(db, "DECLARATION", per)))
             else:
                 item["statut"] = "EN_RETARD" if due < today else "A_VENIR"
                 if month_over or (y, m) == (today.year, today.month):
@@ -666,7 +719,8 @@ def calendrier(jours: int = 75, aujourdhui: Optional[date] = None, db=Depends(ge
             c = _one(db, """SELECT COALESCE(SUM(cnss_salarie + cnss_patronal + COALESCE(accident_travail,0)),0) AS m
                             FROM salaires WHERE periode = ANY(%s) AND statut IN ('VALIDE','PAYE')""", (pers,))
             items.append({"date": str(due), "code": "CNSS", "libelle": f"CNSS — déclaration et paiement du trimestre {months[0]:02d}-{months[-1]:02d}/{qy}",
-                          "montant": _f(c.get("m")), "statut": "A_VENIR" if due >= today else "PASSEE", "lien": "/finance/payroll"})
+                          "montant": _f(c.get("m")), "statut": "FAITE" if paiement_fiscal(db, "CNSS", f"{qy}-T{months[-1] // 3}") else "A_VENIR" if due >= today else "PASSEE",
+                          "lien": "/finance/payroll?tab=cnss"})
         ordinal = ("1er", "2e", "3e", "4e", "5e", "6e")
         fixed = [(ech["employeur"](yr), "DECLARATION_EMPLOYEUR", f"Déclaration annuelle de l'employeur {yr - 1}"),
                  (ech["is"](yr), "IS_ANNUEL", f"Déclaration de l'impôt sur les sociétés {yr - 1}")]

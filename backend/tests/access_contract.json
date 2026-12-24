@@ -2865,6 +2865,10 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/tva/paiements": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/variants/characteristics": [
   "ADMIN",
   "MANAGER"

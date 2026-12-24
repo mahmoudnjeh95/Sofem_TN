@@ -58,7 +58,7 @@ _CAT_ROLE = {
     "REGLEMENT_FOURNISSEUR": "fournisseurs", "CHARGES": "fournisseurs", "CHARGE": "fournisseurs",
     "SALAIRES": "personnel", "VIREMENT": "virements", "FRAIS_BANCAIRES": "frais_bancaires",
     "AGIOS": "agios", "INTERETS": "interets", "APPORT": "associes", "PRELEVEMENT": "associes",
-    "IMPOTS": "impots",
+    "IMPOTS": "impots", "CNSS": "cnss",
 }
 
 

@@ -5363,5 +5363,15 @@
   "receivables.todo": "للقيام به",
   "receivables.todo.promise": "وعد لم يُوفَ به: اتصل",
   "receivables.todo.remind": "إرسال تذكير",
-  "pay.toTransfer": "إعداد أمر التحويل"
+  "pay.toTransfer": "إعداد أمر التحويل",
+  "acct.cat.CNSS": "الصندوق الوطني للضمان الاجتماعي",
+  "home.tax.toPay": "مودعة، في انتظار الدفع",
+  "taxpay.open": "تسجيل الدفع",
+  "taxpay.paid": "تم الدفع: {{amount}} بتاريخ {{date}} من {{account}}.",
+  "taxpay.account": "الحساب المدين",
+  "taxpay.date": "تاريخ الدفع",
+  "taxpay.amount": "المبلغ المدفوع",
+  "taxpay.amountHint": "مع الخطايا إن وجدت",
+  "taxpay.reference": "المرجع",
+  "taxpay.save": "حفظ"
 }

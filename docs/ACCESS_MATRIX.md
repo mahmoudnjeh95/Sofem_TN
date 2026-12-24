@@ -2,14 +2,14 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-602 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+603 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 602 | 296 | 306 |
-| Responsable (`MANAGER`) | 553 | 283 | 270 |
+| Administrateur (`ADMIN`) | 603 | 296 | 307 |
+| Responsable (`MANAGER`) | 554 | 283 | 271 |
 | Superviseur (`SUPERVISOR`) | 130 | 77 | 53 |
 | Chef d'atelier (`CHEF_ATELIER`) | 151 | 84 | 67 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 144 | 80 | 64 |
@@ -74,7 +74,7 @@
 - **settings** : `GET /api/settings/flat`, `GET /api/settings/session`
 - **shifts** : `GET /api/shifts/attendance`, `GET /api/shifts/attendance-month`, `POST /api/shifts/end`, `GET /api/shifts/history`, `GET /api/shifts/kpis`, `POST /api/shifts/ping`, `POST /api/shifts/start`, `GET /api/shifts/today`, `PUT /api/shifts/{shift_id}/end`
 - **tresorerie** : `GET /api/tresorerie/activity`, `GET /api/tresorerie/arretes`, `POST /api/tresorerie/arretes`, `GET /api/tresorerie/banques`, `POST /api/tresorerie/banques`, `GET /api/tresorerie/batches`, `POST /api/tresorerie/batches`, `DELETE /api/tresorerie/batches/{batch_id}`, `PUT /api/tresorerie/batches/{batch_id}`, `PUT /api/tresorerie/batches/{batch_id}/submit`, `GET /api/tresorerie/cheques`, `POST /api/tresorerie/cheques`, `DELETE /api/tresorerie/cheques/{cheque_id}`, `PUT /api/tresorerie/cheques/{cheque_id}`, `GET /api/tresorerie/comptes`, `POST /api/tresorerie/comptes`, `PUT /api/tresorerie/comptes/{cid}`, `GET /api/tresorerie/comptes/{cid}/rapprochement`, `GET /api/tresorerie/comptes/{cid}/releve`, `POST /api/tresorerie/comptes/{cid}/releve-import`, `GET /api/tresorerie/comptes/{cid}/releve.csv`, `GET /api/tresorerie/config`, `PUT /api/tresorerie/config`, `GET /api/tresorerie/dashboard`, `GET /api/tresorerie/echeancier`, `GET /api/tresorerie/especes`, `POST /api/tresorerie/especes`, `DELETE /api/tresorerie/especes/{espece_id}`, `POST /api/tresorerie/extract-scan`, `GET /api/tresorerie/lettres-change`, `POST /api/tresorerie/lettres-change`, `DELETE /api/tresorerie/lettres-change/{lettre_id}`, `PUT /api/tresorerie/lettres-change/{lettre_id}`, `POST /api/tresorerie/mouvements`, `POST /api/tresorerie/mouvements/{mid}/annuler`, `PUT /api/tresorerie/mouvements/{mid}/compte`, `PUT /api/tresorerie/mouvements/{mid}/rapprocher`, `GET /api/tresorerie/notifications`, `PUT /api/tresorerie/notifications/{notif_id}/read`, `GET /api/tresorerie/periode`, `POST /api/tresorerie/rapprochement/match`, `POST /api/tresorerie/releve-lignes/{lid}/creer-mouvement`, `POST /api/tresorerie/releve-lignes/{lid}/encaisser`, `GET /api/tresorerie/releve-lignes/{lid}/pistes`, `POST /api/tresorerie/sync`, `POST /api/tresorerie/test-email`, `GET /api/tresorerie/virements`, `POST /api/tresorerie/virements`, `POST /api/tresorerie/virements/{vid}/annuler`
-- **tva** : `GET /api/tva/calendrier`, `GET /api/tva/declaration`, `POST /api/tva/declaration/{periode}/deposer`, `GET /api/tva/declaration/{periode}/export.csv`, `GET /api/tva/declaration/{periode}/tej`, `GET /api/tva/declaration/{periode}/tej.xml`, `GET /api/tva/declarations`
+- **tva** : `GET /api/tva/calendrier`, `GET /api/tva/declaration`, `POST /api/tva/declaration/{periode}/deposer`, `GET /api/tva/declaration/{periode}/export.csv`, `GET /api/tva/declaration/{periode}/tej`, `GET /api/tva/declaration/{periode}/tej.xml`, `GET /api/tva/declarations`, `POST /api/tva/paiements`
 - **variants** : `GET /api/variants/all`, `POST /api/variants/characteristics`, `DELETE /api/variants/characteristics/{cid}`, `POST /api/variants/configure`, `GET /api/variants/product/{produit_id}/config`, `POST /api/variants/values`, `DELETE /api/variants/values/{vid}`
 - **warehouses** : `GET /api/warehouses`, `POST /api/warehouses`, `GET /api/warehouses/lots/trace`, `POST /api/warehouses/quants/transfer`, `GET /api/warehouses/stock/by-material/{materiau_id}`, `GET /api/warehouses/stock/overview`, `GET /api/warehouses/{wid}/bins`, `POST /api/warehouses/{wid}/bins`
 
@@ -840,6 +840,7 @@
 | `GET /api/tva/declaration/{periode}/tej` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/tva/declaration/{periode}/tej.xml` | ● | ● | · | · | · | · | ● | · |
 | `GET /api/tva/declarations` | ● | ● | · | · | · | · | ● | · |
+| `POST /api/tva/paiements` | ● | ● | · | · | · | · | · | · |
 | `GET /api/variants/all` | ● | ● | · | · | ● | · | · | · |
 | `POST /api/variants/characteristics` | ● | ● | · | · | · | · | · | · |
 | `DELETE /api/variants/characteristics/{cid}` | ● | ● | · | · | · | · | · | · |
