@@ -4299,7 +4299,7 @@
   "nav.i.effects": "الصكوك والكمبيالات",
   "nav.i.invoiceTemplates": "نماذج الفاتورة",
   "nav.i.dataImport": "استيراد البيانات",
-  "imp.subtitle": "استرجع حرفاءك ومزوّديك ومواد المخزون (مع المخزون الابتدائي) والمنتجات من Excel أو CSV.",
+  "imp.subtitle": "استرجع حرفاءك ومزوّديك ومواد المخزون (مع المخزون الابتدائي) والمنتجات والفواتير غير المدفوعة من Excel أو CSV.",
   "imp.what": "ماذا تريد أن تستورد؟",
   "imp.none": "لا يوجد استيراد متاح لدورك.",
   "imp.entity.clients": "الحرفاء",
@@ -5330,5 +5330,7 @@
   "orders.customerRef": "رقم طلبية الحريف",
   "orders.customerRefAdd": "إضافة",
   "orders.customerRefEdit": "تعديل رقم طلبية الحريف",
-  "common.edit": "تعديل"
+  "common.edit": "تعديل",
+  "imp.entity.soldes_clients": "فواتير الحرفاء غير المدفوعة",
+  "imp.rejects": "تنزيل الأسطر المطلوب تصحيحها ({{n}})"
 }

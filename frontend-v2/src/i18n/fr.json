@@ -4299,7 +4299,7 @@
   "nav.i.effects": "Chèques et traites",
   "nav.i.invoiceTemplates": "Modèles de facture",
   "nav.i.dataImport": "Import de données",
-  "imp.subtitle": "Reprenez vos clients, fournisseurs, articles de stock (avec le stock initial) et produits depuis Excel ou CSV.",
+  "imp.subtitle": "Reprenez vos clients, fournisseurs, articles de stock (avec le stock initial), produits et factures non payées depuis Excel ou CSV.",
   "imp.what": "Que voulez-vous importer ?",
   "imp.none": "Aucun import n'est ouvert à votre rôle.",
   "imp.entity.clients": "Clients",
@@ -5330,5 +5330,7 @@
   "orders.customerRef": "N° de commande du client",
   "orders.customerRefAdd": "Ajouter",
   "orders.customerRefEdit": "Modifier le n° de commande du client",
-  "common.edit": "Modifier"
+  "common.edit": "Modifier",
+  "imp.entity.soldes_clients": "Factures clients non payées",
+  "imp.rejects": "Télécharger les lignes à corriger ({{n}})"
 }

@@ -309,8 +309,9 @@ const fileNameOf = (res: Response) => {
 /** Download a file from an authenticated endpoint (POST with `body`, else GET), always as inert bytes. */
 export async function downloadFile(url: string, body?: unknown): Promise<void> {
   const headers: Record<string, string> = authHeaders(body !== undefined ? 'POST' : 'GET')
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(url, { method: body !== undefined ? 'POST' : 'GET', headers, body: body !== undefined ? JSON.stringify(body) : undefined })
+  const form = body instanceof FormData
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json'
+  const res = await fetch(url, { method: body !== undefined ? 'POST' : 'GET', headers, body: form ? body : body !== undefined ? JSON.stringify(body) : undefined })
   if (!res.ok) throw await toError(res)
   const blob = await res.blob()
   const href = URL.createObjectURL(new Blob([blob], { type: 'application/octet-stream' }))

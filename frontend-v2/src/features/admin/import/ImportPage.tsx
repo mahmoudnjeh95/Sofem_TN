@@ -5,6 +5,7 @@ import { useT } from '../../../i18n'
 import { PageHeader } from '../../../components/PageHeader'
 import { QueryError } from '../../../components/QueryState'
 import { api, apiForm, downloadFile } from '../../../lib/api'
+import { fmtDate, money } from '../../../lib/format'
 
 type Colonne = { cle: string; libelle: string; obligatoire: boolean; aide: string; exemple: string }
 export type Entite = { cle: string; libelle: string; autorise: boolean; colonnes: Colonne[] }
@@ -19,7 +20,7 @@ const tone: Record<Statut, string> = { CREER: 'text-success', EXISTE: 'text-mute
 
 /** Paramètres › Import: a new company's customers, suppliers, stock (opening quantities) and catalogue from Excel or CSV. */
 export function ImportPage() {
-  const { t } = useT()
+  const { t, i18n } = useT()
   const qc = useQueryClient()
   const { data: entites, isLoading, error, refetch } = useQuery({ queryKey: ['import-entites'], queryFn: () => api<Entite[]>('/api/import/entites') })
   const [cle, setCle] = useState<string | null>(null)
@@ -44,6 +45,11 @@ export function ImportPage() {
     setResultat(r); setAnalyse(null)
     void qc.invalidateQueries()
   })
+  const doRejects = (bad: { ligne: number; message: string | null }[]) => run(async () => {
+    const f = form(); f.append('motifs', JSON.stringify(bad.map((x) => ({ ligne: x.ligne, message: x.message }))))
+    await downloadFile(`/api/import/${cur.cle}/rejets`, f)
+  })
+  const rejects = (analyse?.lignes ?? []).filter((l) => l.statut === 'ERREUR')
   const lines = (analyse?.lignes ?? []).filter((l) => !onlyProblems || l.statut !== 'CREER')
 
   return (
@@ -100,7 +106,7 @@ export function ImportPage() {
                 {lines.map((l) => (
                   <tr key={l.ligne} className="border-t border-line align-top">
                     <td className="num py-1.5 pe-3">{l.ligne}</td>
-                    <td className="py-1.5 pe-3">{String(l.valeurs.nom ?? '—')}</td>
+                    <td className="py-1.5 pe-3">{String(l.valeurs.nom ?? '—')}{l.valeurs.montant != null && <span className="block text-muted">{/* read back as understood: 1.234 or 1,234 */}<span className="num">{money(Number(l.valeurs.montant), 'TND', i18n.language)}</span>{[l.valeurs.reference, l.valeurs.date_facture && fmtDate(String(l.valeurs.date_facture))].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>}</td>
                     <td className={`py-1.5 ${tone[l.statut]}`}>{t(`imp.st.${l.statut}`)}{l.message ? ` — ${l.message}` : ''}</td>
                   </tr>
                 ))}
@@ -109,6 +115,7 @@ export function ImportPage() {
           </div>
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" className={primary} disabled={busy || analyse.resume.CREER === 0} onClick={doImport}>{t('imp.confirm', { n: analyse.resume.CREER })}</button>
+            {rejects.length > 0 && <button type="button" className={btn} disabled={busy} onClick={() => doRejects(rejects)}><Download size={16} aria-hidden />{t('imp.rejects', { n: rejects.length })}</button>}
             <button type="button" className={btn} onClick={reset}>{t('common.cancel')}</button>
           </div>
         </section>
@@ -123,6 +130,7 @@ export function ImportPage() {
               {resultat.erreurs.map((x) => <li key={x.ligne}>{t('imp.line')} {x.ligne} — {x.message}</li>)}
             </ul>
           )}
+          {resultat.erreurs.length > 0 && file && <button type="button" className={`${btn} mt-3`} disabled={busy} onClick={() => doRejects(resultat.erreurs)}><Download size={16} aria-hidden />{t('imp.rejects', { n: resultat.erreurs.length })}</button>}
         </section>
       )}
     </div>

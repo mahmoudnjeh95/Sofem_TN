@@ -4299,7 +4299,7 @@
   "nav.i.effects": "Cheques and bills",
   "nav.i.invoiceTemplates": "Invoice templates",
   "nav.i.dataImport": "Data import",
-  "imp.subtitle": "Bring in your customers, suppliers, stock articles (with opening stock) and products from Excel or CSV.",
+  "imp.subtitle": "Bring in your customers, suppliers, stock articles (with opening stock), products and unpaid invoices from Excel or CSV.",
   "imp.what": "What do you want to import?",
   "imp.none": "No import is open to your role.",
   "imp.entity.clients": "Customers",
@@ -5330,5 +5330,7 @@
   "orders.customerRef": "Customer’s order number",
   "orders.customerRefAdd": "Add",
   "orders.customerRefEdit": "Edit the customer’s order number",
-  "common.edit": "Edit"
+  "common.edit": "Edit",
+  "imp.entity.soldes_clients": "Unpaid customer invoices",
+  "imp.rejects": "Download the rows to correct ({{n}})"
 }

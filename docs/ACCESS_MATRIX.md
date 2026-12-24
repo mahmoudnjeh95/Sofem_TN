@@ -2,19 +2,19 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-597 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+598 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 597 | 294 | 303 |
-| Responsable (`MANAGER`) | 548 | 281 | 267 |
+| Administrateur (`ADMIN`) | 598 | 294 | 304 |
+| Responsable (`MANAGER`) | 549 | 281 | 268 |
 | Superviseur (`SUPERVISOR`) | 129 | 76 | 53 |
 | Chef d'atelier (`CHEF_ATELIER`) | 150 | 83 | 67 |
-| Chef magasin (`WAREHOUSE_MANAGER`) | 143 | 80 | 63 |
+| Chef magasin (`WAREHOUSE_MANAGER`) | 144 | 80 | 64 |
 | Chef qualité (`QUALITY_MANAGER`) | 73 | 52 | 21 |
-| Finance (`FINANCE`) | 364 | 225 | 139 |
+| Finance (`FINANCE`) | 365 | 225 | 140 |
 | Opérateur (`OPERATOR`) | 36 | 19 | 17 |
 
 ### Responsable (`MANAGER`)
@@ -51,7 +51,7 @@
 - **fournisseurs** : `GET /api/fournisseurs`, `POST /api/fournisseurs`, `DELETE /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}`, `PUT /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}/files`, `POST /api/fournisseurs/{fid}/files`, `DELETE /api/fournisseurs/{fid}/files/{file_id}`, `GET /api/fournisseurs/{fid}/files/{file_id}`, `GET /api/fournisseurs/{fid}/releve`, `GET /api/fournisseurs/{fid}/situation`
 - **health** : `GET /api/health`
 - **immobilisations** : `GET /api/immobilisations`, `POST /api/immobilisations`, `GET /api/immobilisations/categories`, `GET /api/immobilisations/tableau`, `GET /api/immobilisations/{iid}`, `PUT /api/immobilisations/{iid}`, `POST /api/immobilisations/{iid}/sortie`
-- **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`
+- **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`, `POST /api/import/{entite}/rejets`
 - **inventory** : `GET /api/inventory/dashboard`, `GET /api/inventory/lots`, `GET /api/inventory/low-stock-count`, `GET /api/inventory/procurement`, `POST /api/inventory/purchase-orders`, `POST /api/inventory/receipts/{br_id}/post`, `GET /api/inventory/reorder-suggestions`, `POST /api/inventory/requisitions`
 - **machines** : `GET /api/machines`, `POST /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/stats/overview`, `DELETE /api/machines/{mid}`, `GET /api/machines/{mid}`, `PUT /api/machines/{mid}`, `PUT /api/machines/{mid}/heures`, `GET /api/machines/{mid}/operations`, `POST /api/machines/{mid}/transferer`
 - **maintenance** : `GET /api/maintenance`, `POST /api/maintenance`, `GET /api/maintenance/stats/overview`, `DELETE /api/maintenance/{oid}`, `GET /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}`, `PUT /api/maintenance/{oid}/cancel`
@@ -152,7 +152,7 @@
 - **documents** : `POST /api/documents/pdf-bulk`
 - **fournisseurs** : `GET /api/fournisseurs`, `POST /api/fournisseurs`, `DELETE /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}`, `PUT /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}/files`, `POST /api/fournisseurs/{fid}/files`, `DELETE /api/fournisseurs/{fid}/files/{file_id}`, `GET /api/fournisseurs/{fid}/files/{file_id}`
 - **health** : `GET /api/health`
-- **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`
+- **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`, `POST /api/import/{entite}/rejets`
 - **inventory** : `GET /api/inventory/dashboard`, `GET /api/inventory/lots`, `GET /api/inventory/low-stock-count`, `GET /api/inventory/procurement`, `GET /api/inventory/reorder-suggestions`, `POST /api/inventory/requisitions`
 - **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **materiaux** : `GET /api/materiaux`, `POST /api/materiaux`, `POST /api/materiaux/mouvement`, `GET /api/materiaux/mouvements`, `PUT /api/materiaux/{mat_id}`, `PUT /api/materiaux/{mat_id}/prix`, `GET /api/materiaux/{mat_id}/prix-historique`
@@ -217,7 +217,7 @@
 - **fournisseurs** : `GET /api/fournisseurs`, `GET /api/fournisseurs/{fid}`, `GET /api/fournisseurs/{fid}/files`, `GET /api/fournisseurs/{fid}/files/{file_id}`, `GET /api/fournisseurs/{fid}/releve`, `GET /api/fournisseurs/{fid}/situation`
 - **health** : `GET /api/health`
 - **immobilisations** : `GET /api/immobilisations`, `GET /api/immobilisations/categories`, `GET /api/immobilisations/tableau`, `GET /api/immobilisations/{iid}`
-- **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`
+- **import** : `GET /api/import/entites`, `POST /api/import/{entite}/analyser`, `POST /api/import/{entite}/importer`, `GET /api/import/{entite}/modele`, `POST /api/import/{entite}/rejets`
 - **inventory** : `GET /api/inventory/procurement`
 - **machines** : `GET /api/machines`, `GET /api/machines/heures-echues`, `GET /api/machines/{mid}`
 - **materiaux** : `GET /api/materiaux`, `GET /api/materiaux/{mat_id}/prix-historique`
@@ -577,6 +577,7 @@
 | `POST /api/import/{entite}/analyser` | ● | ● | · | · | ● | · | ● | · |
 | `POST /api/import/{entite}/importer` | ● | ● | · | · | ● | · | ● | · |
 | `GET /api/import/{entite}/modele` | ● | ● | · | · | ● | · | ● | · |
+| `POST /api/import/{entite}/rejets` | ● | ● | · | · | ● | · | ● | · |
 | `GET /api/inventory/dashboard` | ● | ● | ● | ● | ● | · | · | · |
 | `GET /api/inventory/lots` | ● | ● | · | ● | ● | · | · | · |
 | `GET /api/inventory/low-stock-count` | ● | ● | ● | ● | ● | · | · | · |

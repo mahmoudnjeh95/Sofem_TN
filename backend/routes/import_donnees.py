@@ -8,6 +8,7 @@ stock) from a spreadsheet instead of typing them again:
   GET  /api/import/{entite}/modele         an Excel template (headers, one example, a notice)
   POST /api/import/{entite}/analyser       file → every row checked, nothing saved
   POST /api/import/{entite}/importer       file → the valid new rows created
+  POST /api/import/{entite}/rejets         file + reasons → the refused rows, to correct and send again
 
 Each row is created by the same code as the forms (codes, tax id, duplicate rules, audit log).
 A row whose record already exists (same name, or same tax id for a customer) is skipped, never
@@ -15,11 +16,13 @@ overwritten; a row with an error is skipped and reported with its line number.
 """
 import csv
 import io
+import json
 import re
 import unicodedata
+from datetime import date, datetime
 from typing import Callable, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
@@ -75,6 +78,23 @@ def _int(v):
     if not float(n).is_integer():
         raise ValueError(f"« {v} » doit être un nombre entier")
     return int(n)
+
+
+def _date(v):
+    """An Excel date cell, 31/12/2026, 31-12-2026, 31.12.2026 or 2026-12-31. The day always comes before the month."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = str(v).strip()
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"« {v} » n'est pas une date (JJ/MM/AAAA)")
 
 
 def _bool(v):
@@ -333,7 +353,72 @@ PRODUITS = Entity("produits", "Produits (catalogue)", [
 ], _prod_check, _prod_create)
 
 
-ENTITIES: Dict[str, Entity] = {e.key: e for e in (CLIENTS, FOURNISSEURS, MATERIAUX, PRODUITS)}
+# ── what customers already owed before SOFEM ────────────────────────
+def _solde_client(db, texte):
+    """The customer given by code, tax id or name; a name carried by several customers is refused."""
+    from routes.clients import _norm_name
+    t = str(texte).strip()
+    rows = q(db, "SELECT id, code, nom, matricule_fiscal FROM clients WHERE COALESCE(actif, TRUE)") or []
+    found = [r for r in rows if t.upper() in ((r["code"] or "").upper(), (r["matricule_fiscal"] or "").upper())] \
+        or [r for r in rows if _norm_name(r["nom"]) == _norm_name(t)]
+    if not found:
+        raise ValueError(f"Client « {t} » introuvable : importez d'abord les clients")
+    if len(found) > 1:
+        raise ValueError(f"Plusieurs clients s'appellent « {t} » : donnez le code ({', '.join(r['code'] or '?' for r in found)})")
+    return found[0]
+
+
+def _solde_note(ref):
+    return f"Solde d'ouverture{(' — ' + ref) if ref else ''}"   # as create_ouverture writes it
+
+
+def _solde_check(db, v, seen):
+    from routes.tresorerie_comptes import check_not_future, check_periode
+    c = _solde_client(db, v["nom"])
+    montant = round(v["montant"], 3)
+    if montant <= 0:
+        return ("error", "Le montant doit être supérieur à 0 (un avoir ou une avance du client se saisit à part)")
+    jour = v.get("date_facture") or date.today()
+    check_not_future(jour, "Le solde d'ouverture")
+    check_periode(db, jour, "Le solde d'ouverture")
+    if v.get("date_echeance") and v["date_echeance"] < jour:
+        return ("error", "L'échéance est avant la date de la facture")
+    ref = v.get("reference")
+    k = ("solde", c["id"], ref) if ref else ("solde", c["id"], montant, jour)
+    if k in seen:
+        return ("error", f"Doublon dans le fichier (ligne {seen[k]})" + ("" if ref else " : ajoutez la référence de chaque facture"))
+    seen[k] = "précédente"
+    same = q(db, """SELECT numero FROM factures WHERE source='OUVERTURE' AND statut<>'ANNULEE' AND client_id=%s AND notes=%s
+                    AND (%s OR (montant_ttc=%s AND date_facture=%s)) LIMIT 1""",
+             (c["id"], _solde_note(ref), bool(ref), montant, jour), fetch_one=True)
+    return ("exists", f"Déjà repris : {same['numero']}") if same else None
+
+
+def _solde_create(db, v, user, request):
+    from routes.creances_ext import OuvertureIn, create_ouverture
+    c = _solde_client(db, v["nom"])
+    r = create_ouverture(data=OuvertureIn(client_id=c["id"], montant=v["montant"], date_facture=v.get("date_facture"),
+                                          date_echeance=v.get("date_echeance"), reference=v.get("reference")),
+                         request=request, user=user, db=db)
+    return {"id": r["id"], "code": r["numero"]}
+
+
+SOLDES = Entity("soldes_clients", "Factures clients non payées", [
+    Col("nom", "Client", required=True, aliases=("nom client", "raison sociale", "code client", "nom", "customer"),
+        example="Société Exemple SARL", help="Nom, code ou matricule fiscal d'un client déjà présent dans SOFEM"),
+    Col("montant", "Reste à payer TTC", parse=_num, required=True,
+        aliases=("montant", "solde", "reste", "reste a payer", "reste du", "montant ttc", "balance"), example="1428,500",
+        help="Ce que le client doit encore, supérieur à 0"),
+    Col("reference", "N° de facture", aliases=("reference", "ref", "numero", "facture", "n facture", "no facture"),
+        example="F-2025-118", help="Numéro dans vos anciens livres (conseillé : il évite les doublons)"),
+    Col("date_facture", "Date de facture", parse=_date, aliases=("date", "date piece"), example="15/11/2025",
+        help="JJ/MM/AAAA ; vide = aujourd'hui"),
+    Col("date_echeance", "Échéance", parse=_date, aliases=("date echeance", "due date"), example="15/12/2025",
+        help="JJ/MM/AAAA ; vide = date de la facture"),
+], _solde_check, _solde_create)
+
+
+ENTITIES: Dict[str, Entity] = {e.key: e for e in (CLIENTS, FOURNISSEURS, MATERIAUX, PRODUITS, SOLDES)}
 
 
 def _entity(key: str, user: dict) -> Entity:
@@ -515,6 +600,44 @@ async def analyser(entite: str, fichier: UploadFile = File(...), user=Depends(ge
     result, counts = _analyse(db, e, rows)
     db.rollback()   # checks only: nothing kept
     return {"lignes": result, "resume": counts, "colonnes_ignorees": unknown}
+
+
+@router.post("/{entite}/rejets", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])
+async def rejets(entite: str, fichier: UploadFile = File(...), motifs: str = Form(...), user=Depends(get_current_user)):
+    """The refused rows of the file, exactly as sent, with the reason beside: to correct and send again.
+    ``motifs``: JSON [{"ligne": 4, "message": "…"}], as the check or the import returned them."""
+    import openpyxl
+    from openpyxl.styles import Font
+    e = _entity(entite, user)
+    content = await fichier.read()
+    if len(content) > MAX_BYTES:
+        raise HTTPException(413, "Fichier trop volumineux (5 Mo au plus)")
+    try:
+        why = {int(m["ligne"]): str(m.get("message") or "") for m in json.loads(motifs)}
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(400, "Liste des lignes refusées illisible")
+    raw = _read_rows(content, fichier.filename)
+    start = next((i for i, r in enumerate(raw) if not _blank(r)), None)
+    if start is None:
+        raise HTTPException(400, "Fichier vide")
+    width = len(raw[start])
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "A corriger"
+    lines = [["À corriger", *raw[start]]] + [[msg, *raw[n - 1][:width]] for n, msg in sorted(why.items()) if start + 1 < n <= len(raw)]
+    for i, line in enumerate(lines, start=1):
+        for j, v in enumerate(line, start=1):
+            cell = ws.cell(row=i, column=j, value=v)
+            if isinstance(v, str) and v[:1] == "=":
+                cell.data_type = "s"          # text of the user's file, never a formula
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    ws.column_dimensions["A"].width = 60
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="a-corriger-{e.key}.xlsx"'})
 
 
 @router.post("/{entite}/importer", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE", "WAREHOUSE_MANAGER"]))])

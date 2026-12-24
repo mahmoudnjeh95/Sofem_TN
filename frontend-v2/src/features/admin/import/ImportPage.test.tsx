@@ -66,3 +66,23 @@ test('a file the server refuses shows its reason', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Colonne(s) obligatoire(s) absente(s) : Désignation')
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Vérification ligne par ligne' })).toBeNull())
 })
+
+test('unpaid invoices show the amount as understood, and the rejected rows can be downloaded', async () => {
+  const u = userEvent.setup()
+  URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn()
+  const calls = mockApi({
+    'GET /api/import/entites': [{ cle: 'soldes_clients', libelle: 'x', autorise: true, colonnes: [col('nom', 'Client', true)] }],
+    'POST /api/import/soldes_clients/analyser': { lignes: [
+      { ligne: 2, statut: 'CREER', message: null, valeurs: { nom: 'Alpha', montant: 1428.5, reference: 'F-1', date_facture: '2025-11-15' } },
+      { ligne: 3, statut: 'ERREUR', message: 'Client introuvable', valeurs: { nom: 'Beta' } }], resume: { CREER: 1, EXISTE: 0, ERREUR: 1 }, colonnes_ignorees: [] },
+    'POST /api/import/soldes_clients/rejets': 'PK',
+  })
+  renderWithProviders(<ImportPage />)
+  await screen.findByRole('tab', { name: 'Factures clients non payées' })
+  await u.upload(screen.getByLabelText('Fichier à importer'), xlsx())
+  await u.click(screen.getByRole('button', { name: 'Vérifier le fichier' }))
+  expect((await screen.findByText(/F-1 · 15\/11\/2025/)).textContent).toMatch(/1\D?428,500/)
+  await u.click(screen.getByRole('button', { name: 'Télécharger les lignes à corriger (1)' }))
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/rejets'))).toBe(true))
+  expect((calls.at(-1)!.body as { motifs: string }).motifs).toBe('[{"ligne":3,"message":"Client introuvable"}]')
+})

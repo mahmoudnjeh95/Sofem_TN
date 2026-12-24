@@ -2457,6 +2457,12 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "POST /api/import/{entite}/rejets": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "POST /api/inventory/purchase-orders": [
   "ADMIN",
   "MANAGER"
