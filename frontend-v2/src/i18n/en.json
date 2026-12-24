@@ -5353,5 +5353,11 @@
   "acct.rc.pay.tooMuch": "The amounts allocated exceed the amount received by {{amount}}.",
   "acct.rc.pay.pending": "A cheque or bill of the same amount is already waiting ({{numero}}, {{client}}). If this is it, confirm it in Cheques and bills instead of recording a new payment.",
   "acct.rc.pay.save": "Record the payment and match",
-  "acct.rc.pay.done": "Payment {{numero}} recorded and matched."
+  "acct.rc.pay.done": "Payment {{numero}} recorded and matched.",
+  "wo.mat.header": "Materials",
+  "wo.mat.PRET": "Materials ready",
+  "wo.mat.ATTENDU": "On order",
+  "wo.mat.MANQUE": "Missing",
+  "wo.mat.line": "{{nom}}: {{n}} {{unite}} short",
+  "wo.mat.lineComing": "{{nom}}: {{n}} {{unite}} short, already on order"
 }

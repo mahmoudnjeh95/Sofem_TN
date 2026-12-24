@@ -19,6 +19,8 @@ import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
+import { MaterialBadge } from './MaterialBadge'
+import { useMaterials } from './materials'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 import { useConfirm } from '../../components/confirmContext'
@@ -64,6 +66,7 @@ export function OFDetailPage() {
   const canWrite = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER'].includes((getSession()?.role ?? '').toUpperCase())
   const refresh = () => { qc.invalidateQueries({ queryKey: ['of'] }); qc.invalidateQueries({ queryKey: ['materiaux'] }) }  // stock column follows OF stock moves
   const [err, setErr] = useState('')
+  const materials = useMaterials()
   const [short, setShort] = useState<{ items: Short[]; das: number } | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
@@ -131,6 +134,7 @@ export function OFDetailPage() {
           {row(t('wo.product'), of.produit_nom)}{row(t('wo.qty'), of.quantite)}{row(t('wo.client'), of.client_nom)}{row(t('wo.order'), of.commande_numero)}{row(t('wo.bl'), of.bl_id ? <Link to={`/sales/delivery/${of.bl_id}`} className="text-accent hover:underline">{of.bl_numero}</Link> : null)}
           {row(t('wo.priority'), <StatusBadge kind="priorite" value={of.priorite} />)}
           {row(t('wo.due'), <span className={isLate(of) ? 'text-danger' : ''}>{fmtDate(of.date_echeance)}{isLate(of) ? ` — ${t('wo.late')}` : ''}</span>)}
+          {materials.has(of.id) && row(t('wo.mat.header'), <MaterialBadge m={materials.get(of.id)} detail />)}
           {row(t('wo.workshop'), of.atelier)}{row(t('wo.manager'), of.chef_projet_nom)}
           {of.sous_traitant ? row(t('wo.subcontractor'), of.sous_traitant) : null}
         </dl>

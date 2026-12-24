@@ -5353,5 +5353,11 @@
   "acct.rc.pay.tooMuch": "Le total réparti dépasse le montant reçu de {{amount}}.",
   "acct.rc.pay.pending": "Un effet du même montant attend déjà ({{numero}}, {{client}}). Si c'est lui, confirmez-le dans Chèques et traites au lieu d'enregistrer un nouveau paiement.",
   "acct.rc.pay.save": "Enregistrer le paiement et rapprocher",
-  "acct.rc.pay.done": "Paiement {{numero}} enregistré et rapproché."
+  "acct.rc.pay.done": "Paiement {{numero}} enregistré et rapproché.",
+  "wo.mat.header": "Matière",
+  "wo.mat.PRET": "Matière prête",
+  "wo.mat.ATTENDU": "En commande",
+  "wo.mat.MANQUE": "Manque",
+  "wo.mat.line": "{{nom}} : il manque {{n}} {{unite}}",
+  "wo.mat.lineComing": "{{nom}} : il manque {{n}} {{unite}}, déjà commandé"
 }

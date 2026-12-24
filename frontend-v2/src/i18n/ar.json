@@ -5353,5 +5353,11 @@
   "acct.rc.pay.tooMuch": "المجموع الموزع يتجاوز المبلغ الوارد بـ {{amount}}.",
   "acct.rc.pay.pending": "يوجد شيك أو كمبيالة بنفس المبلغ في الانتظار ({{numero}}، {{client}}). إذا كان هو نفسه، قم بتأكيده في الشيكات والكمبيالات بدل تسجيل دفعة جديدة.",
   "acct.rc.pay.save": "تسجيل الدفعة ومطابقتها",
-  "acct.rc.pay.done": "تم تسجيل الدفعة {{numero}} ومطابقتها."
+  "acct.rc.pay.done": "تم تسجيل الدفعة {{numero}} ومطابقتها.",
+  "wo.mat.header": "المواد",
+  "wo.mat.PRET": "المواد جاهزة",
+  "wo.mat.ATTENDU": "في الطلب",
+  "wo.mat.MANQUE": "ناقصة",
+  "wo.mat.line": "{{nom}}: ينقص {{n}} {{unite}}",
+  "wo.mat.lineComing": "{{nom}}: ينقص {{n}} {{unite}}، تم طلبه"
 }

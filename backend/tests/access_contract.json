@@ -1288,6 +1288,13 @@
   "QUALITY_MANAGER",
   "SUPERVISOR"
  ],
+ "GET /api/of/matieres-pretes": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
  "GET /api/of/operateurs-occupes": [
   "ADMIN",
   "CHEF_ATELIER",
