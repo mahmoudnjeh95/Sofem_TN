@@ -662,10 +662,33 @@ def facture_email(facture_id: int, data: EmailRequest, db=Depends(get_db)):
     return send_document(db, data, "Facture", f["numero"], buf.getvalue(), get_all_settings(db).get("societe_nom"))
 
 
-def _facture_pdf(db, facture_id: int, duplicata: bool):
+@router.get("/{facture_id}/versions", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+def list_versions(facture_id: int, db=Depends(get_db)):
+    """The versions of an issued invoice replaced by a price change, newest first."""
+    return serialize(_rows(q(db, """SELECT id, created_at, motif, par_nom, (contenu->>'montant_ttc')::numeric AS montant_ttc
+                                    FROM facture_versions WHERE facture_id=%s ORDER BY id DESC""", (facture_id,))))
+
+
+@router.get("/{facture_id}/versions/{version_id}/pdf")
+def version_pdf(facture_id: int, version_id: int, user=Depends(require_pdf_roles(FINANCE_ROLES)), db=Depends(get_db)):
+    """A replaced version, as it was issued, marked as replaced."""
+    v = q(db, "SELECT contenu, created_at FROM facture_versions WHERE id=%s AND facture_id=%s", (version_id, facture_id), fetch_one=True)
+    if not v:
+        raise HTTPException(404, "Version introuvable")
+    f = dict(v["contenu"], _mention_doc=f"VERSION REMPLACÉE le {v['created_at'].strftime('%d/%m/%Y')} : ne plus utiliser.")
+    buf, _ = _facture_pdf(db, facture_id, False, f)
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'inline; filename="{f["numero"]}-version-{version_id}.pdf"'})
+
+
+def _facture_pdf(db, facture_id: int, duplicata: bool, version: dict = None):
     from routes.devis import _load_cfg
     from pdf_branding import apply_template
-    f = facture_detail(db, facture_id)
+    f = version or facture_detail(db, facture_id)
+    if not version:
+        v = q(db, "SELECT MAX(created_at) AS le FROM facture_versions WHERE facture_id=%s", (facture_id,), fetch_one=True)
+        if v and v["le"]:
+            f["_mention_doc"] = f"Facture modifiée le {v['le'].strftime('%d/%m/%Y')} : annule et remplace la version précédente du même numéro."
     if duplicata:
         if f.get("statut") in ("BROUILLON", "ANNULE", "ANNULEE"):
             raise HTTPException(400, "Un duplicata n'existe que pour une facture émise.")

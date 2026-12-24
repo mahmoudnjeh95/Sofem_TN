@@ -560,6 +560,19 @@ def set_reference_client(cmd_id: int, data: dict, request: Request, user=Depends
     return {"reference_client": ref}
 
 
+@router_cmd.put("/{cmd_id}/lignes/{ligne_id}/prix", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+@atomic
+def set_prix_ligne(cmd_id: int, ligne_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """New price of an order line, carried to its work orders, delivery notes and draft invoice (routes/prix_vente.py)."""
+    from routes.prix_vente import demande_prix
+    check_version(db, "commandes_client", cmd_id, request)
+    l = q(db, "SELECT produit_id, variant_price_delta FROM commande_client_lignes WHERE id=%s AND commande_id=%s",
+          (ligne_id, cmd_id), fetch_one=True)
+    if not l:
+        raise HTTPException(404, "Ligne de commande introuvable")
+    return demande_prix(db, "commande", ligne_id, data, user, request, l["produit_id"], l["variant_price_delta"] or 0)
+
+
 @router_cmd.post("", dependencies=[Depends(require_roles_decorator(SALES_ROLES))], status_code=201)
 @atomic
 def create_commande(data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):

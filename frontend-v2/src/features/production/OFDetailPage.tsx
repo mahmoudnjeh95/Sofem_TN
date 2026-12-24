@@ -1,3 +1,5 @@
+import { PriceEdit } from '../../components/PriceEdit'
+import { mayPrice } from '../../lib/priceRoles'
 import { Flash } from '../../components/Flash'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -147,7 +149,8 @@ export function OFDetailPage() {
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {row(t('wo.cost.materials'), fmt(of.cout_matieres))}{row(t('wo.cost.labour'), fmt(of.cout_main_oeuvre))}{row(t('wo.cost.subcontract'), fmt(of.cout_sous_traitance))}
           <div><dt className="text-sm text-muted">{t('wo.cost.total')}</dt><dd data-testid="cost-total" className="num font-semibold">{fmt(of.cout_revient)}</dd></div>
-          <div><dt className="text-sm text-muted">{t('wo.cost.price')}</dt><dd data-testid="cost-price" className="num font-semibold">{fmt(of.produit_prix_snapshot)}</dd></div>
+          <div><dt className="text-sm text-muted">{t('wo.cost.price')}</dt><dd data-testid="cost-price" className="num font-semibold">{fmt(of.produit_prix_snapshot)}{mayPrice() && of.statut !== 'CANCELLED' && (of.statut !== 'COMPLETED' || Number(of.produit_prix_snapshot) > 0)
+            && <PriceEdit url={`/api/of/${of.id}/prix`} price={of.produit_prix_snapshot} label={`${of.numero} · ${of.produit_nom}`} catalogue />}</dd></div>
         </dl>
         {of.statut !== 'CANCELLED' && Number(of.produit_prix_snapshot ?? 0) <= 0 && <PriceFix of={of} onChanged={refresh} />}
       </section>

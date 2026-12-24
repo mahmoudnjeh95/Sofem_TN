@@ -8,7 +8,7 @@ const listeners = new Set<Listener>()
 const changes = new Set<() => void>()
 
 // Writes that change nothing the person asked to do: sign-in, previews, calculations, background calls.
-const NOT_AN_ACTION = /^\/api\/auth\/(?!users)|^\/api\/shifts\/|^\/api\/notifications\/lues|^\/api\/pricing\/quote|preview|apercu|estimate|\/analyser$|\/tester$/
+const NOT_AN_ACTION = /^\/api\/auth\/(?!users)|^\/api\/shifts\/|^\/api\/notifications\/lues|^\/api\/pricing\/quote|preview|apercu|estimate|\/analyser$|\/tester$|\/prix$/
 const isAction = (method: string, path: string) => method !== 'GET' && !NOT_AN_ACTION.test(path)
 
 export function onNotice(fn: Listener): () => void {

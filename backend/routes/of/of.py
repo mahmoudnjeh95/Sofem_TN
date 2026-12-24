@@ -1413,6 +1413,19 @@ def _carry_subcontract_cost(db, of_id, cout):
         (cout, total, vente - total, marge_pct(vente - total, vente), of_id))
 
 
+@router.put("/{of_id}/prix", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+@atomic
+def set_of_prix(of_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """New selling price of an OF, at any stage until it is invoiced, carried to its order and draft invoice
+    (routes/prix_vente.py)."""
+    from routes.prix_vente import demande_prix
+    check_version(db, "ordres_fabrication", of_id, request)
+    of = q(db, "SELECT produit_id, variant_price_delta FROM ordres_fabrication WHERE id=%s", (of_id,), fetch_one=True)
+    if not of:
+        raise HTTPException(404, "OF non trouvé")
+    return demande_prix(db, "of", of_id, data, user, request, of["produit_id"], of["variant_price_delta"] or 0)
+
+
 @router.put("/{of_id}/prix-snapshot", dependencies=[Depends(require_manager_or_admin)])
 @atomic
 def set_of_prix_snapshot(of_id: int, prix: float, user=Depends(get_current_user), db=Depends(get_db)):

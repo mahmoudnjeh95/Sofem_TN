@@ -160,3 +160,19 @@ test('403 explains the missing access', async () => {
   renderWithProviders(<ProduitsPage />)
   expect(await screen.findByText('Vous n’avez pas accès à cette page.')).toBeInTheDocument()
 })
+test('a new price is carried to the open documents left ticked: those at the catalogue price, not the agreed ones', async () => {
+  const u = userEvent.setup()
+  const doc = { type: 'COMMANDE', client: 'Delta', quantite: 2 }
+  const calls = mockApi({ ...base, 'PUT /api/produits/1': {}, 'PUT /api/produits/1/prix': {}, 'POST /api/produits/1/prix/appliquer': { documents: [] },
+    'GET /api/produits/1/prix/documents': [{ ...doc, ligne_id: 7, id: 1, numero: 'CMD-1', prix_unitaire_ht: 125, au_catalogue: true }, { ...doc, ligne_id: 8, id: 2, numero: 'CMD-2', prix_unitaire_ht: 90, au_catalogue: false },
+      { ...doc, type: 'DEVIS', ligne_id: 9, id: 3, numero: 'DEV-3', prix_unitaire_ht: 125, au_catalogue: true }] })
+  renderWithProviders(<ProduitsPage />)
+  await u.click(await screen.findByText('Axe transmission'))
+  expect(screen.queryByRole('group', { name: 'Appliquer aussi le nouveau prix à' })).toBeNull()
+  await u.clear(dlg().getByLabelText(/Prix/)); await u.type(dlg().getByLabelText(/^Prix/), '130')
+  expect(await dlg().findByRole('checkbox', { name: /CMD-1/ })).toBeChecked()
+  expect(dlg().getByRole('checkbox', { name: /CMD-2/ })).not.toBeChecked()
+  await u.click(dlg().getByRole('checkbox', { name: /DEV-3/ }))
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(calls.find((c) => c.path.endsWith('/appliquer'))?.body).toEqual([{ type: 'COMMANDE', ligne_id: 7 }]))
+})

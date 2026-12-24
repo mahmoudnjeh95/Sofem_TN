@@ -234,3 +234,19 @@ test('an issue date changed then abandoned is not used the next time', async () 
   await u.click(screen.getByRole('button', { name: 'Émettre la facture' }))
   expect(screen.getByLabelText('Date de la facture')).toHaveValue(before)
 })
+test('the price of an issued invoice is changed by a manager only, that of a draft also by finance', async () => {
+  const pencil = { name: /Changer le prix/ }
+  const see = async (role: string, statut: string) => {
+    localStorage.setItem('token', 'x'); localStorage.setItem('role', role)
+    mockApi({ 'GET /api/factures/21': { ...FAC_DETAIL, statut } })
+    const r = mount()
+    await screen.findByRole('heading', { name: /FAC-0021/ })
+    const n = screen.queryAllByRole('button', pencil).length
+    r.unmount()
+    return n
+  }
+  expect(await see('FINANCE', 'ENVOYEE')).toBe(0)
+  expect(await see('FINANCE', 'BROUILLON')).toBeGreaterThan(0)
+  expect(await see('MANAGER', 'PAYEE')).toBeGreaterThan(0)
+  expect(await see('ADMIN', 'ANNULEE')).toBe(0)
+})

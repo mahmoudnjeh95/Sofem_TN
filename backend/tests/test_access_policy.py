@@ -376,7 +376,7 @@ def _writes(reach, prefix):
 def test_only_production_changes_work_orders(role, reach):
     allowed = {"PUT /api/of/{of_id}/operations/{op_id}"} if role == "OPERATOR" else set()
     if role == "FINANCE":
-        allowed |= {"POST /api/of/{of_id}/documents", "PUT /api/of/{of_id}/prix-snapshot"}
+        allowed |= {"POST /api/of/{of_id}/documents", "PUT /api/of/{of_id}/prix-snapshot", "PUT /api/of/{of_id}/prix"}
     leaks = [k for k in _writes(reach, "/api/of") if role in reach[k] and k not in allowed]
     assert not leaks, leaks
 

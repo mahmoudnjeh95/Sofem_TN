@@ -13,7 +13,7 @@ export type Facture = {
   /** Non-cash parts of montant_paye: credit notes, customer withholding, write-offs. */
   montant_avoir?: number; montant_retenue?: number; montant_abandon?: number
 }
-export type FactureLigne = { id?: number; designation: string; quantite: number; prix_unitaire_ht: number; remise_pct?: number; taux_tva?: number; montant_ht?: number; bl_numero?: string | null }
+export type FactureLigne = { id?: number; produit_id?: number | null; acompte_facture_id?: number | null; designation: string; quantite: number; prix_unitaire_ht: number; remise_pct?: number; taux_tva?: number; montant_ht?: number; bl_numero?: string | null }
 export type FactureDetail = Facture & {
   lignes: FactureLigne[]; tva_recap: { taux_tva: number; base: number; montant_tva: number }[]; bls: { id: number; numero: string; date_livraison?: string }[]
 }
@@ -33,6 +33,10 @@ export const useFacturesStats = () => useQuery({ queryKey: ['factures-stats'], q
 export type FactureEvent = { type: 'CREATION' | 'ENCAISSEMENT' | 'CHEQUE' | 'ESPECES' | 'AVOIR' | 'RETENUE' | 'ABANDON'; date?: string | null; numero?: string | null; montant?: number | null; statut?: string | null; detail?: string | null }
 export const useFactureHistorique = (id: number) =>
   useQuery({ queryKey: ['factures', id, 'historique'], queryFn: () => api<FactureEvent[]>(`/api/factures/${id}/historique`), enabled: Number.isFinite(id), retry: false })
+/** Versions of an issued invoice replaced by a price change, newest first. */
+export type FactureVersion = { id: number; created_at: string; motif: string; par_nom?: string | null; montant_ttc: number }
+export const useFactureVersions = (id: number) =>
+  useQuery({ queryKey: ['factures', id, 'versions'], queryFn: () => api<FactureVersion[]>(`/api/factures/${id}/versions`), enabled: Number.isFinite(id), retry: false })
 export const useFacture = (id: number) => useQuery({ queryKey: ['factures', id], queryFn: () => api<FactureDetail>(`/api/factures/${id}`), enabled: Number.isFinite(id) })
 export const useBLsAFacturer = (clientId?: number | null) =>
   useQuery({ queryKey: ['bl-a-facturer', clientId ?? null], queryFn: () => api<{ bls: BLAFacturer[]; clients: ClientAFacturer[] }>('/api/factures/bl-a-facturer', { params: { client_id: clientId ?? undefined } }) })

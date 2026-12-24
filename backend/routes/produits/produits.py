@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
+from typing import List, Literal
+
+from pydantic import BaseModel
 from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change, atomic, in_transaction
+from validation import num
 from auth import require_any_role, require_manager_or_admin, get_current_user
 from models import ProduitCreate, ProduitUpdate, DeactivateRequest
 
@@ -207,6 +211,26 @@ def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None
     return {"message": f"Produit {prod.get('code')} supprimé"}
 
 
+class LigneOuverte(BaseModel):
+    type: Literal["DEVIS", "COMMANDE", "BL"]
+    ligne_id: int
+
+
+@router.get("/{pid}/prix/documents", dependencies=[Depends(require_manager_or_admin)])
+def documents_prix(pid: int, db=Depends(get_db)):
+    """Open sales lines that a new catalogue price can be carried to."""
+    from routes.prix_vente import documents_ouverts
+    return serialize(documents_ouverts(db, pid))
+
+
+@router.post("/{pid}/prix/appliquer", dependencies=[Depends(require_manager_or_admin)])
+@atomic
+def appliquer_prix(pid: int, lignes: List[LigneOuverte], request: Request = None, user=Depends(get_current_user), db=Depends(get_db)):
+    """Give the chosen open lines the current catalogue price, all or none."""
+    from routes.prix_vente import appliquer_prix_catalogue
+    return appliquer_prix_catalogue(db, pid, [l.dict() for l in lignes], user, request.client.host if request and request.client else None)
+
+
 @router.put("/{pid}/prix", dependencies=[Depends(require_manager_or_admin)])
 @atomic
 def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
@@ -226,8 +250,9 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
     if not prod:
         raise HTTPException(404, "Produit non trouvé")
     
-    old_price = float(prod.get("prix_vente_ht", 0))
-    new_price = float(new_price)
+    old_price = float(prod.get("prix_vente_ht") or 0)
+    new_price = num(new_price, "Prix de vente", min_value=0)
+    variation = f" ({(new_price - old_price) / old_price * 100:+.1f}%)" if old_price > 0 else ""
     
     if old_price == new_price:
         return {"message": "Prix identique — aucune mise à jour"}
@@ -270,7 +295,7 @@ def update_produit_price(pid: int, new_price: float = 0, reason: str = "",
         ip_address=ip_address,
         old_value={"prix_vente_ht": old_price},
         new_value={"prix_vente_ht": new_price},
-        changes_summary=f"Prix change: {old_price} → {new_price} TND ({((new_price-old_price)/old_price*100):+.1f}%)",
+        changes_summary=f"Prix change: {old_price} → {new_price} TND{variation}",
         reason=reason or "Changement tarifaire",
         application_module='PRODUITS.PRIX'
     )
