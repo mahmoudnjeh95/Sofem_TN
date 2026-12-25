@@ -8,7 +8,7 @@ import { QueryError } from '../../components/QueryState'
 import { fmtDate, money } from '../../lib/format'
 import { ClientCreancesDrawer } from './ClientCreancesDrawer'
 import { useCreancesSummary, type CreanceRow } from './creancesApi'
-import { promiseState } from './receivablesLogic'
+import { nextAction, promiseState } from './receivablesLogic'
 import { useRowSelection } from '../devis/rowSelect'
 import { BatchReminders } from './BatchReminders'
 import { FINANCE, hasRole } from '../ventes/adjustments/roles'
@@ -40,6 +40,7 @@ export function ReceivablesPage() {
         const st = promiseState(r.promesse_date, isoToday())
         return st === 'none' ? '—' : <span title={r.promesse_note ?? undefined} className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${st === 'broken' ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>{fmtDate(r.promesse_date)}{st === 'broken' ? ` · ${t('receivables.promiseBroken')}` : ''}</span>
       } },
+    { id: 'todo', header: t('receivables.todo'), accessor: (r) => { const a = nextAction(r, isoToday()); return a ? t(`receivables.todo.${a}`) : null }, cell: (r) => { const a = nextAction(r, isoToday()); return a ? <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${a === 'promise' ? 'bg-danger-bg text-danger' : 'bg-warning-bg text-warning'}`}>{t(`receivables.todo.${a}`)}</span> : '—' } },
     { id: 'ne', header: t('receivables.notDue'), numeric: true, accessor: num('non_echu'), cell: (r) => fmt(r.non_echu) },
     { id: 'd30', header: t('receivables.d30'), numeric: true, accessor: num('j_1_30'), cell: (r) => fmt(r.j_1_30) },
     { id: 'd60', header: t('receivables.d60'), numeric: true, accessor: num('j_31_60'), cell: (r) => fmt(r.j_31_60) },
@@ -65,7 +66,7 @@ export function ReceivablesPage() {
       ) : (
         <DataTable id="creances" rows={data?.clients ?? []} columns={columns} getRowId={(r) => r.client_id} loading={isLoading} onRowClick={setRow} exportName="creances"
           initialFacets={params.has('late') ? { late: t('receivables.lateOnes') } : undefined}
-          facets={[{ id: 'late', label: t('receivables.filterLate'), accessor: (r) => t(r.niveau_relance > 0 ? 'receivables.lateOnes' : 'receivables.onTime') }]} />
+          facets={[{ id: 'todo', label: t('receivables.todo'), accessor: (r) => nextAction(r, isoToday()), format: (v) => t(`receivables.todo.${v}`) }, { id: 'late', label: t('receivables.filterLate'), accessor: (r) => t(r.niveau_relance > 0 ? 'receivables.lateOnes' : 'receivables.onTime') }]} />
       )}
       <ClientCreancesDrawer row={open} onClose={close} />
     </div>

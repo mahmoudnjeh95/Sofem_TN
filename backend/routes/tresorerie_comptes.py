@@ -42,7 +42,7 @@ logger = logging.getLogger("sofem-tresorerie-comptes")
 router = APIRouter(prefix="/api/tresorerie", tags=["tresorerie-comptes"])
 FIN = ["ADMIN", "MANAGER", "FINANCE"]
 CHIEF = ["ADMIN", "MANAGER"]
-CATEGORIES = {"FRAIS_BANCAIRES", "AGIOS", "INTERETS", "APPORT", "PRELEVEMENT", "IMPOTS", "SALAIRES",
+CATEGORIES = {"FRAIS_BANCAIRES", "AGIOS", "INTERETS", "APPORT", "PRELEVEMENT", "IMPOTS", "CNSS", "SALAIRES",
               "CHARGES", "AUTRE"}
 
 
@@ -866,6 +866,85 @@ def creer_depuis_ligne(lid: int, data: CreerDepuisLigne, request: Request, user=
                          request, user, db)
     match_manuel(Match(ligne_id=lid, mouvement_id=r["id"]), db)
     return r
+
+
+# Words of a company name that say nothing about who paid.
+_MOTS_VIDES = {"ste", "societe", "sarl", "suarl", "sa", "ets", "groupe", "tunisie", "company", "international", "the", "les", "des", "generale"}
+
+
+@router.get("/releve-lignes/{lid}/pistes", dependencies=[Depends(require_roles_decorator(FIN))])
+def pistes_ligne(lid: int, db=Depends(get_db)):
+    """Who may have sent this credit: the customers whose invoice number or name is in the bank's label, or who owe
+    exactly this amount. Only a proposal, best first. ``en_attente``: a cheque or bill of the same amount already
+    recorded and waiting; the credit is then probably that one, to confirm and not to record again."""
+    from routes.clients import _norm_name
+    l = q(db, "SELECT * FROM releve_bancaire_lignes WHERE id=%s", (lid,), fetch_one=True)
+    if not l:
+        raise HTTPException(404, "Ligne introuvable")
+    montant = D(l["montant"])
+    if montant <= 0:
+        return {"clients": [], "en_attente": []}
+    words = set(_norm_name(l["libelle"]).split())
+    # letters and digits only, with a border kept at the end so that FAC-2026-12 is not found in FAC-2026-123
+    label = " " + re.sub(r"[^A-Z0-9]+", " ", (l["libelle"] or "").upper()) + " "
+    par_client = {}
+    for f in _rows(q(db, """SELECT f.id, f.numero, f.client_id, c.nom, f.montant_ttc - f.montant_paye AS reste
+                            FROM factures f JOIN clients c ON c.id = f.client_id
+                            WHERE f.statut NOT IN ('ANNULEE','BROUILLON') AND f.montant_ttc - f.montant_paye > 0.0005""")):
+        c = par_client.setdefault(f["client_id"], {"client_id": f["client_id"], "nom": f["nom"], "du": Decimal(0), "factures": [], "exactes": []})
+        c["du"] += D(f["reste"])
+        parts = [x for x in re.split(r"[^A-Z0-9]+", (f["numero"] or "").upper()) if x]
+        if len(parts) > 1 and re.search(r"(?<![A-Z0-9])" + r" ?".join(map(re.escape, parts)) + r"(?![A-Z0-9])", label):
+            c["factures"].append(f["id"])
+        if abs(D(f["reste"]) - montant) <= EPS:
+            c["exactes"].append(f["id"])
+    out = []
+    for c in par_client.values():
+        name = [w for w in _norm_name(c["nom"]).split() if len(w) > 2 and w not in _MOTS_VIDES]
+        hit = sum(1 for w in name if w in words)
+        nom = bool(name) and hit == len(name)
+        partiel = not nom and any(w in words and len(w) > 4 for w in name)
+        total = abs(c["du"] - montant) <= EPS
+        score = (8 if c["factures"] else 0) + (5 if nom else 2 if partiel else 0) + (3 if c["exactes"] else 2 if total else 0)
+        if score:
+            out.append({"client_id": c["client_id"], "nom": c["nom"], "score": score, "factures": c["factures"] or c["exactes"][:1],
+                        "motif": "NUMERO" if c["factures"] else "NOM" if nom or partiel else "MONTANT"})
+    out.sort(key=lambda x: (-x["score"], x["nom"] or ""))
+    attente = _rows(q(db, """SELECT e.numero, e.methode, e.reference, c.nom AS client FROM encaissements e LEFT JOIN clients c ON c.id = e.client_id
+                             WHERE e.statut='EN_ATTENTE' AND NOT COALESCE(e.rapproche, FALSE) AND ABS(e.montant - %s) < 0.0005
+                             ORDER BY e.id LIMIT 5""", (montant,)))
+    return {"clients": out[:5], "en_attente": serialize(attente)}
+
+
+class EncaisserLigne(BaseModel):
+    client_id: int
+    affectations: List[dict] = []        # as POST /api/encaissements; what is left is an advance
+    reference: Optional[str] = None
+
+
+@router.post("/releve-lignes/{lid}/encaisser", status_code=201, dependencies=[Depends(require_roles_decorator(FIN))])
+@atomic
+def encaisser_ligne(lid: int, data: EncaisserLigne, user=Depends(get_current_user), db=Depends(get_db)):
+    """A credit on the statement that is a customer's transfer: record the payment (same rules as Encaissements),
+    on this account and at the bank's date, and match it with the line."""
+    from routes.encaissements import create_encaissement
+    l = q(db, "SELECT * FROM releve_bancaire_lignes WHERE id=%s FOR UPDATE", (lid,), fetch_one=True)
+    if not l or l["mouvement_id"]:
+        raise HTTPException(409, "Ligne introuvable ou déjà rapprochée")
+    if D(l["montant"]) <= 0:
+        raise HTTPException(400, "Un paiement client est une entrée d'argent : cette ligne est un débit")
+    if not q(db, "SELECT 1 FROM clients WHERE id=%s", (data.client_id,), fetch_one=True):
+        raise HTTPException(404, "Client introuvable")
+    r = create_encaissement({"methode": "VIREMENT", "montant": float(l["montant"]), "client_id": data.client_id,
+                             "date_paiement": str(l["date_operation"])[:10], "compte_id": l["compte_id"],
+                             "reference": (data.reference or "").strip() or None, "affectations": data.affectations,
+                             "notes": f"Relevé bancaire : {l['libelle'] or ''}".strip()}, user, db)
+    sync_ledger(db)
+    m = q(db, "SELECT id FROM mouvements_tresorerie WHERE source_type='ENC' AND source_id=%s AND nature='ORIG'", (r["id"],), fetch_one=True)
+    if not m:
+        raise HTTPException(500, "Mouvement du paiement introuvable")
+    match_manuel(Match(ligne_id=lid, mouvement_id=m["id"]), db)
+    return {"id": r["id"], "numero": r["numero"], "montant_affecte": r["montant_affecte"], "montant_avance": r["montant_avance"]}
 
 
 # ════════════════════════════════════════════════════════════════

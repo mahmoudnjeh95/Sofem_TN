@@ -132,3 +132,27 @@ test('a pasted statement is imported and the result is reported', async () => {
   expect(await screen.findByText('1 ligne importée, 1 rapprochée, 0 déjà importée.')).toBeInTheDocument()
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ csv: '2026-11-05;VIR RECU ALPHA;2000' })
 })
+
+test('a credit with no movement is recorded as the payment of the customer proposed', async () => {
+  const u = userEvent.setup()
+  const line = { id: 78, compte_id: 1, date_operation: '2026-11-06', libelle: 'VIR ZITOUNET F-12', montant: 1500, mouvement_id: null }
+  const inv = (id: number, reste: number) => ({ id, numero: `F-${id}`, montant_ttc: reste, montant_paye: 0, reste })
+  const calls = mockApi({
+    ...base,
+    'GET /api/clients': [{ id: 5, nom: 'Zitounet' }, { id: 6, nom: 'Autre' }],
+    'GET /api/tresorerie/comptes/1/rapprochement': { lignes_non_rapprochees: [line], mouvements_non_rapproches: [], dernier_releve: '2026-11-06' },
+    'GET /api/tresorerie/releve-lignes/78/pistes': { clients: [{ client_id: 5, nom: 'Zitounet', motif: 'NUMERO', score: 8, factures: [12] }], en_attente: [{ numero: 'ENC-1', methode: 'CHEQUE', reference: 'CH9', client: 'Zitounet' }] },
+    'GET /api/encaissements/open-invoices': [inv(11, 900), inv(12, 1000)],
+    'POST /api/tresorerie/releve-lignes/78/encaisser': { id: 1, numero: 'ENC-2026-009' },
+  })
+  drawer(BANK)
+  await tab(u, 'Rapprochement bancaire')
+  await u.click(await screen.findByText('VIR ZITOUNET F-12'))
+  expect(await screen.findByText(/le numéro de sa facture est dans le libellé/)).toBeInTheDocument()
+  expect(screen.getByText(/CH9/)).toBeInTheDocument()
+  await screen.findByText('F-12')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le paiement et rapprocher' }))
+  expect(await screen.findByText('Paiement ENC-2026-009 enregistré et rapproché.')).toBeInTheDocument()
+  // the invoice named on the statement is paid first, the rest goes to the oldest
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ client_id: 5, affectations: [{ facture_id: 11, montant_affecte: 500 }, { facture_id: 12, montant_affecte: 1000 }] })
+})

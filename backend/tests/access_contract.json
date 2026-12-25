@@ -5,6 +5,11 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "DELETE /api/achats/fa/{fa_id}/files/{file_id}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "DELETE /api/auth/users/{uid}": [
   "ADMIN"
  ],
@@ -326,6 +331,9 @@
   "MANAGER"
  ],
  "GET /api/admin/backups/download": [
+  "ADMIN"
+ ],
+ "GET /api/admin/backups/status": [
   "ADMIN"
  ],
  "GET /api/admin/data-health": [
@@ -1026,6 +1034,16 @@
   "FINANCE",
   "MANAGER"
  ],
+ "GET /api/factures/{facture_id}/versions": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/factures/{facture_id}/versions/{version_id}/pdf": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "GET /api/fournisseurs": [
   "ADMIN",
   "FINANCE",
@@ -1277,6 +1295,13 @@
   "SUPERVISOR"
  ],
  "GET /api/of/late-count": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "MANAGER",
+  "QUALITY_MANAGER",
+  "SUPERVISOR"
+ ],
+ "GET /api/of/matieres-pretes": [
   "ADMIN",
   "CHEF_ATELIER",
   "MANAGER",
@@ -1564,6 +1589,10 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "GET /api/produits/{pid}/prix/documents": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "GET /api/qualite/controles": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -1775,6 +1804,11 @@
   "MANAGER"
  ],
  "GET /api/tresorerie/periode": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "GET /api/tresorerie/releve-lignes/{lid}/pistes": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -2457,6 +2491,12 @@
   "MANAGER",
   "WAREHOUSE_MANAGER"
  ],
+ "POST /api/import/{entite}/rejets": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER",
+  "WAREHOUSE_MANAGER"
+ ],
  "POST /api/inventory/purchase-orders": [
   "ADMIN",
   "MANAGER"
@@ -2685,6 +2725,10 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/produits/{pid}/prix/appliquer": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/qualite/controles": [
   "ADMIN",
   "MANAGER",
@@ -2812,6 +2856,11 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/tresorerie/releve-lignes/{lid}/encaisser": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "POST /api/tresorerie/sync": [
   "ADMIN",
   "FINANCE",
@@ -2834,6 +2883,10 @@
   "ADMIN"
  ],
  "POST /api/tva/declaration/{periode}/deposer": [
+  "ADMIN",
+  "MANAGER"
+ ],
+ "POST /api/tva/paiements": [
   "ADMIN",
   "MANAGER"
  ],
@@ -2928,6 +2981,16 @@
   "FINANCE",
   "MANAGER"
  ],
+ "PUT /api/auth/langue": [
+  "ADMIN",
+  "CHEF_ATELIER",
+  "FINANCE",
+  "MANAGER",
+  "OPERATOR",
+  "QUALITY_MANAGER",
+  "SUPERVISOR",
+  "WAREHOUSE_MANAGER"
+ ],
  "PUT /api/auth/users/{uid}": [
   "ADMIN"
  ],
@@ -2956,6 +3019,11 @@
   "SUPERVISOR",
   "WAREHOUSE_MANAGER"
  ],
+ "PUT /api/bl/{bl_id}/lignes/{ligne_id}/prix": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "PUT /api/bl/{bl_id}/livrer": [
   "ADMIN",
   "CHEF_ATELIER",
@@ -2967,6 +3035,11 @@
   "MANAGER"
  ],
  "PUT /api/clients/{cid}": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/commandes-client/{cmd_id}/lignes/{ligne_id}/prix": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -3021,6 +3094,11 @@
   "MANAGER"
  ],
  "PUT /api/encaissements/{enc_id}/statut": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
+ "PUT /api/factures/{facture_id}/lignes/{ligne_id}/prix": [
   "ADMIN",
   "FINANCE",
   "MANAGER"
@@ -3113,6 +3191,11 @@
   "CHEF_ATELIER",
   "MANAGER",
   "SUPERVISOR"
+ ],
+ "PUT /api/of/{of_id}/prix": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
  ],
  "PUT /api/of/{of_id}/prix-snapshot": [
   "ADMIN",

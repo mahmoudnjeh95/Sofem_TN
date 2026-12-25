@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { Paperclip, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useT } from '../../i18n'
 import { DataTable, type Col } from '../../components/data-table'
@@ -15,7 +15,7 @@ export function FAListPage() {
   const fmt = (n: number | null | undefined) => money(Number(n) || 0, 'TND', i18n.language)
   const label = (v: string | number) => (i18n.exists(`status.fa.${v}`) ? t(`status.fa.${v}`) : String(v))
   const columns: Col<FA>[] = [
-    { id: 'numero', header: t('pinv.number'), accessor: (f) => f.fa_numero ?? f.numero, cell: (f) => <span className="num font-medium">{f.fa_numero ?? f.numero}</span> },
+    { id: 'numero', header: t('pinv.number'), accessor: (f) => f.fa_numero ?? f.numero, cell: (f) => <span className="num font-medium">{f.fa_numero ?? f.numero}{Number(f.nb_fichiers) > 0 && <Paperclip size={14} role="img" aria-label={t('pinv.files')} className="ms-1.5 inline text-muted" />}</span> },
     { id: 'nf', header: t('pinv.supplierNumber'), accessor: (f) => f.numero_fournisseur },
     { id: 'fournisseur', header: t('pinv.supplier'), accessor: (f) => f.fournisseur },
     { id: 'date', header: t('pinv.date'), accessor: (f) => f.date_facture },

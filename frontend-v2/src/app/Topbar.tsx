@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { LogoutConfirm } from '../components/ConfirmLogout'
 import { InstallApp } from '../components/InstallApp'
 import { NotificationBell } from './NotificationBell'
-import { useT, setLang, LANGS, LANG_LABEL } from '../i18n'
+import { chooseLang } from '../lib/lang'
+import { useT, LANGS, LANG_LABEL } from '../i18n'
 import { useTheme } from '../lib/themeContext'
 
 /** Initials for the avatar: "Sami Ben Ali" → "SB"; nothing → "". */
@@ -69,7 +70,7 @@ function UserMenu({ userName, role, onLogout, onChangePassword, onOpenMfa }: { u
             <span className="text-sm text-muted">{t('common.language')}</span>
             <div role="group" aria-label={t('common.language')} className="flex overflow-hidden rounded-md border border-line">
               {LANGS.map((l) => (
-                <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
+                <button key={l} type="button" aria-pressed={lang === l} onClick={() => chooseLang(l)}
                   className={`px-2.5 py-1 text-xs font-semibold ${lang === l ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}>
                   <span lang={l}>{LANG_LABEL[l]}</span>
                 </button>

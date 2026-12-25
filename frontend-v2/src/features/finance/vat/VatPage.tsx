@@ -12,6 +12,7 @@ import { SmartSelect } from '../../../components/smart-select'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { api, getSession, openDocument } from '../../../lib/api'
 import { money, fmtDate } from '../../../lib/format'
+import { TaxPayment, type TaxPaid } from './TaxPayment'
 import { DateInput } from '../../../components/DateInput'
 
 type Line = { numero?: string | null; date_facture?: string | null; tiers?: string | null; montant_ht: number; montant_tva: number; montant_ttc: number; source?: string }
@@ -34,6 +35,7 @@ export type Decl = {
   receptions_non_facturees?: { nb: number; base_ht: number }
   detail_ventes: Line[]; detail_achats: Line[]
   depot?: Depot | null
+  paiement?: TaxPaid | null
 }
 type Row = Line & { _id: number; nature: string }
 
@@ -125,6 +127,7 @@ export function VatPage() {
         </div>
       </div>
       <Flash text={msg} />
+      {d?.depot && <div className="mb-5"><TaxPayment key={periode} code="DECLARATION" periode={periode} due={Number(d.depot.total_a_payer)} paid={d.paiement} /></div>}
       {err && <p role="alert" className="mb-4 rounded-md bg-danger-bg px-4 py-3 text-danger">{err}</p>}
 
       {filing && d && (

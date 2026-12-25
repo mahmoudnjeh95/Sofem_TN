@@ -1,3 +1,4 @@
+import { TaxPayment, type TaxPaid } from '../vat/TaxPayment'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, FileText } from 'lucide-react'
@@ -10,6 +11,7 @@ import { dateLocale, fmtDate, money } from '../../../lib/format'
 
 type LigneCnss = { matricule: string; nom: string; cnss: string | null; cin: string | null; brut_mois: number[]; brut_trimestre: number; cnss_salarie: number; cnss_patronal: number; accident_travail: number; cotisations: number }
 export type DeclarationCnss = {
+  paiement?: TaxPaid | null
   annee: number; trimestre: number; mois_libelles: string[]
   employeur: { nom: string; matricule_fiscal: string; numero_cnss: string }
   lignes: LigneCnss[]
@@ -65,6 +67,7 @@ export function CnssTab() {
             <p className="text-sm text-muted">{t('cnss.due', { date: fmtDate(data.echeance) })}</p>
           </div>
           {data.alertes.map((a) => <p key={a} role="status" className="mb-2 rounded-md bg-warning-bg px-3 py-2 text-sm text-warning">{a}</p>)}
+          <div className="mb-3"><TaxPayment key={qs} code="CNSS" periode={`${data.annee}-T${data.trimestre}`} due={data.totaux.cotisations} paid={data.paiement} /></div>
           {data.lignes.length === 0 ? <p className="text-muted">{t('cnss.empty')}</p> : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

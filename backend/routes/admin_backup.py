@@ -14,7 +14,7 @@ from starlette.background import BackgroundTask
 
 from auth import require_admin
 from backup_utils import build_backup_filename, create_backup
-from database import get_db
+from database import get_db, q, serialize
 from routes.settings import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,14 @@ def _remove_file(path: str) -> None:
         Path(path).unlink(missing_ok=True)
     except OSError:
         pass
+
+
+@router.get("/status", dependencies=[Depends(require_admin)])
+def backup_status(db=Depends(get_db)):
+    """The last nightly backup proven to restore. ``en_retard``: more than two days ago. None: never reported yet."""
+    r = q(db, """SELECT faite_le, nom, faite_le < CURRENT_TIMESTAMP - INTERVAL '50 hours' AS en_retard
+                 FROM sauvegardes ORDER BY faite_le DESC LIMIT 1""", fetch_one=True)
+    return serialize(r) if r else {"faite_le": None, "nom": None, "en_retard": False}
 
 
 @router.get("/download", dependencies=[Depends(require_admin)])

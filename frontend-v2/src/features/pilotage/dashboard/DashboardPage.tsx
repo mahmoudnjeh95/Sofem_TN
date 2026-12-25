@@ -1,4 +1,5 @@
 import { SetupCard } from './SetupCard'
+import { BackupLine } from './BackupLine'
 import { axisX, axisY, moneyAxis } from '../../../lib/chartScale'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -24,7 +25,7 @@ type Dash = { ordres_actifs: number; urgents: number; taux_completion: number; a
 type Watch = { id: number; numero: string; produit_nom?: string | null; client_nom?: string | null; date_echeance?: string | null; retard: boolean; urgent: boolean }
 type Mat = { id: number; nom: string; unite?: string; stock_actuel: number | string; stock_minimum: number | string; alerte?: boolean }
 type Q = { isLoading: boolean; error: unknown; refetch: () => unknown }
-type Echeance = { date: string; code: string; libelle: string; statut: 'A_VENIR' | 'EN_RETARD' | 'FAITE' | 'PASSEE'; montant?: number; estime?: boolean; lien?: string; periode?: string }
+type Echeance = { date: string; code: string; libelle: string; statut: 'A_VENIR' | 'EN_RETARD' | 'FAITE' | 'PASSEE'; montant?: number; estime?: boolean; lien?: string; periode?: string; paye?: boolean }
 type Fin = { ca_mois: number; ca_mois_prec: number; ca_annee: number; avoirs_mois?: number; nb_avoirs_mois?: number; encaisse_mois: number; tresorerie: number | null }
 
 const FINANCE = ['ADMIN', 'MANAGER', 'FINANCE']
@@ -188,6 +189,7 @@ export function DashboardPage() {
       <Greeting name={session?.prenom || session?.nom || ''} updatedAt={dash.dataUpdatedAt} refreshing={dash.isFetching}
         onRefresh={() => { void dash.refetch(); if (canFinance) { void fin.refetch(); void cre.refetch(); void cal.refetch() } if (canStock) void mats.refetch() }} />
 
+      {role === 'ADMIN' && <BackupLine onlyLate />}
       {role === 'ADMIN' && <SetupCard />}
 
       <div className="grid items-start gap-6 xl:grid-cols-3">
@@ -277,7 +279,7 @@ export function DashboardPage() {
                       <span className="num w-24 shrink-0 text-sm">{fmtDate(e.date)}</span>
                       {e.lien ? <Link to={e.lien} className="min-w-0 flex-1 hover:text-accent">{e.libelle}</Link> : <span className="min-w-0 flex-1">{e.libelle}</span>}
                       {e.montant != null && e.montant > 0 && <span className="num shrink-0 text-sm">{tnd(e.montant)}{e.estime ? '*' : ''}</span>}
-                      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${pill[e.statut]}`}>{t(`home.tax.${e.statut}`)}</span>
+                      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${e.paye === false ? 'bg-warning-bg text-warning' : pill[e.statut]}`}>{t(e.paye === false ? 'home.tax.toPay' : `home.tax.${e.statut}`)}</span>
                     </li>
                   ))}
                 </ul>

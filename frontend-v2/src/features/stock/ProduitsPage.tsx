@@ -25,6 +25,8 @@ type Hist = { id: number; price_ancien: number; price_nouveau: number; date_chan
 type F = { code: string; nom: string; famille: string; unite: string; prix: string; description: string; materiau: number | null; tva: string; fodec: boolean; service: boolean }
 const UNITS = ['pièce', 'pcs', 'kg', 'm', 'm²', 'm³', 'L', 'lot']
 const FORM = 'prd-form'
+type OpenDoc = { type: 'DEVIS' | 'COMMANDE' | 'BL'; ligne_id: number; id: number; numero: string; client?: string | null; quantite: number; prix_unitaire_ht: number; au_catalogue: boolean }
+const docKey = (d: OpenDoc) => `${d.type}-${d.ligne_id}`
 const empty = (): F => ({ code: '', nom: '', famille: '', unite: '', prix: '', description: '', materiau: null, tva: '', fodec: true, service: false })
 const fromProd = (p: Prod): F => ({ code: p.code, nom: p.nom, famille: p.famille ?? '', unite: p.unite ?? '', prix: p.prix_vente_ht == null ? '' : String(p.prix_vente_ht), description: p.description ?? '', materiau: p.materiau_id ?? null, tva: p.taux_tva == null ? '' : String(p.taux_tva), fodec: p.soumis_fodec !== false, service: !!p.est_service })
 type BomRow = { materiau_id: number | null; qty: string }
@@ -44,6 +46,7 @@ export function ProduitsPage() {
   const [nameErr, setNameErr] = useState('')
   const [reason, setReason] = useState('')
   const [rows, setRows] = useState<BomRow[]>([])
+  const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }))
   const refresh = () => { qc.invalidateQueries({ queryKey: ['produits'] }) }
   // ?edit=<id>: opened from an order whose new article was just added to the catalogue — open its sheet.
@@ -53,7 +56,7 @@ export function ProduitsPage() {
   const [linkOpened, setLinkOpened] = useState<number | null>(null)
   const linked = editParam && editParam !== linkOpened ? data?.find((x) => x.id === editParam) : undefined
   if (linked) {
-    setLinkOpened(linked.id); setCur(linked); setF(fromProd(linked)); setRows(bomRows(linked)); setErr(''); setNameErr(''); setReason(''); setOpen(true)
+    setLinkOpened(linked.id); setCur(linked); setF(fromProd(linked)); setRows(bomRows(linked)); setErr(''); setNameErr(''); setReason(''); setTicks({}); setOpen(true)
   }
 
   const units = useMemo(() => optionsFrom((data ?? []).map((p) => p.unite), [...UNITS, ...(f.unite ? [f.unite] : [])]), [data, f.unite])
@@ -61,6 +64,12 @@ export function ProduitsPage() {
   const matOptions = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const price = parseNumber(f.prix)
   const priceChanged = !!cur && price !== undefined && price !== Number(cur.prix_vente_ht ?? 0)
+
+  // Open sales lines the new price can be carried to; those still at the old catalogue price are ticked to begin with.
+  const newPrice = priceChanged && price > 0
+  const openDocs = useQuery({ queryKey: ['produits', cur?.id, 'documents'], queryFn: () => api<OpenDoc[]>(`/api/produits/${cur!.id}/prix/documents`), enabled: open && newPrice, retry: false, staleTime: 0 })
+  const docs = newPrice && Array.isArray(openDocs.data) ? openDocs.data : []
+  const ticked = docs.filter((d) => ticks[docKey(d)] ?? d.au_catalogue)
 
   // Complete component lines; a half-filled line is refused rather than dropped.
   const bom = rows.flatMap((r) => { const q = parseNumber(r.qty); return r.materiau_id !== null && q !== undefined && q > 0 ? [{ materiau_id: r.materiau_id, quantite_par_unite: q }] : [] })
@@ -89,12 +98,13 @@ export function ProduitsPage() {
       }
       await api(`/api/produits/${cur.id}`, { method: 'PUT', body: { nom: f.nom.trim(), description: f.description, unite: f.unite || null, famille: f.famille || null, materiau_id: f.service ? null : f.materiau, taux_tva: tva ?? null, soumis_fodec: f.fodec, est_service: f.service } })
       if (priceChanged) await api(`/api/produits/${cur.id}/prix?new_price=${price}&reason=${encodeURIComponent(reason.trim())}`, { method: 'PUT' })
+      if (ticked.length) await api(`/api/produits/${cur.id}/prix/appliquer`, { method: 'POST', body: ticked.map((d) => ({ type: d.type, ligne_id: d.ligne_id })) })
       await saveBom(cur.id)
     },
-    onSuccess: refresh,
+    onSuccess: () => qc.invalidateQueries(),   // the sales documents may have changed too
   })
-  const openNew = () => { setCur(null); setF(empty()); setRows([]); setErr(''); setNameErr(''); setReason(''); setOpen(true) }
-  const openRow = (p: Prod) => { setCur(p); setF(fromProd(p)); setRows(bomRows(p)); setErr(''); setNameErr(''); setReason(''); setOpen(true) }
+  const openNew = () => { setCur(null); setF(empty()); setRows([]); setErr(''); setNameErr(''); setReason(''); setTicks({}); setOpen(true) }
+  const openRow = (p: Prod) => { setCur(p); setF(fromProd(p)); setRows(bomRows(p)); setErr(''); setNameErr(''); setReason(''); setTicks({}); setOpen(true) }
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr('')
     if (!f.nom.trim()) return setNameErr(t('prd.nameRequired'))
@@ -123,7 +133,7 @@ export function ProduitsPage() {
             { id: 'a_completer', label: t('prd.filterToComplete'), accessor: (p) => (p.a_completer ? t('prd.toComplete') : t('prd.complete')) }]} />
       )}
       <Drawer open={open} onOpenChange={setOpen} dirty={bomChanged} title={cur ? cur.nom : t('prd.new')} width="max-w-2xl"
-        footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
+        footer={<><button type="button" onClick={() => setOpen(false)} className="rounded-md border border-line px-4 py-2 hover:bg-surface-3">{t('common.cancel')}</button><button type="submit" form={FORM} disabled={save.isPending || (newPrice && openDocs.isFetching)} className="rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover disabled:opacity-60">{save.isPending ? t('common.saving') : t('common.save')}</button></>}>
         {open && (
           <div className="space-y-8">
             {cur?.a_completer && <p role="status" className="rounded-md bg-accent-bg px-3 py-2 text-sm text-accent">{t('prd.toCompleteHint')}</p>}
@@ -138,6 +148,21 @@ export function ProduitsPage() {
               <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.fodec} onChange={(e) => set('fodec', e.target.checked)} />{t('prd.fodec')}</label>
               <label className="flex items-center gap-2 self-end pb-2 sm:col-span-2"><input type="checkbox" checked={f.service} onChange={(e) => setF((s) => ({ ...s, service: e.target.checked, ...(e.target.checked ? { materiau: null, fodec: false } : {}) }))} /><span>{t('prd.service')}<span className="block text-xs text-muted">{t('prd.serviceHint')}</span></span></label>
               {priceChanged && <Field label={t('prd.priceReason')} htmlFor="p-reason" className="sm:col-span-2"><input id="p-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} /></Field>}
+              {docs.length > 0 && (
+                <fieldset className="rounded-md border border-line p-3 sm:col-span-2">
+                  <legend className="px-1 font-medium">{t('prd.applyTitle')}</legend>
+                  <p className="mb-2 text-sm text-muted">{t('prd.applyHint')}</p>
+                  <div className="max-h-56 space-y-1 overflow-y-auto">
+                    {docs.map((d) => (
+                      <label key={docKey(d)} className="flex items-center gap-2">
+                        <input type="checkbox" checked={ticks[docKey(d)] ?? d.au_catalogue} onChange={(e) => { const on = e.target.checked; setTicks((s) => ({ ...s, [docKey(d)]: on })) }} />
+                        <span className="min-w-0 flex-1 truncate"><span className="num">{d.numero}</span> · {d.client ?? '—'}</span>
+                        <span className="num text-sm text-muted">{Number(d.quantite)} × {fmt(d.prix_unitaire_ht)}{!d.au_catalogue && ` · ${t('prd.applyAgreed')}`}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               <Field label={t('prd.description')} htmlFor="p-desc" className="sm:col-span-2"><textarea id="p-desc" rows={2} value={f.description} onChange={(e) => set('description', e.target.value)} className={inputCls} /></Field>
               {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             </form>

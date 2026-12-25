@@ -57,3 +57,16 @@ export function batchSkip(row: { niveau_relance: number; derniere_relance_date?:
   if (String(row.derniere_relance_date ?? '').slice(0, 10) === today) return 'today'
   return promiseState(row.promesse_date, today) === 'upcoming' ? 'promise' : null
 }
+
+export const REMIND_AFTER_DAYS = 10
+/** What to do about a late customer today: a promise not kept comes first, then a reminder never sent, one level behind, or older than ten days. */
+export function nextAction(row: { niveau_relance: number; derniere_relance_niveau?: number | null; derniere_relance_date?: string | null; promesse_date?: string | null }, today: string): 'promise' | 'remind' | null {
+  if (row.niveau_relance < 1) return null
+  const promise = promiseState(row.promesse_date, today)
+  if (promise === 'upcoming') return null
+  const last = String(row.derniere_relance_date ?? '').slice(0, 10)
+  if (promise === 'broken' && last <= String(row.promesse_date).slice(0, 10)) return 'promise'
+  const age = last ? (Date.parse(today) - Date.parse(last)) / 86_400_000 : Infinity
+  if (age >= REMIND_AFTER_DAYS) return 'remind'
+  return age >= 1 && Number(row.derniere_relance_niveau ?? 0) < row.niveau_relance ? 'remind' : null
+}

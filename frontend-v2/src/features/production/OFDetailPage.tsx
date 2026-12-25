@@ -1,3 +1,5 @@
+import { PriceEdit } from '../../components/PriceEdit'
+import { mayPrice } from '../../lib/priceRoles'
 import { Flash } from '../../components/Flash'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -19,6 +21,8 @@ import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, businessTimeMs, fmtTime } from '../../lib/format'
 import { useMateriaux } from '../../lib/queries'
 import { NewArticleDialog } from '../../components/NewArticleDialog'
+import { MaterialBadge } from './MaterialBadge'
+import { useMaterials } from './materials'
 import { isLate } from './ofRow'
 import { DateInput } from '../../components/DateInput'
 import { useConfirm } from '../../components/confirmContext'
@@ -64,6 +68,7 @@ export function OFDetailPage() {
   const canWrite = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'CHEF_ATELIER'].includes((getSession()?.role ?? '').toUpperCase())
   const refresh = () => { qc.invalidateQueries({ queryKey: ['of'] }); qc.invalidateQueries({ queryKey: ['materiaux'] }) }  // stock column follows OF stock moves
   const [err, setErr] = useState('')
+  const materials = useMaterials()
   const [short, setShort] = useState<{ items: Short[]; das: number } | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
@@ -131,6 +136,7 @@ export function OFDetailPage() {
           {row(t('wo.product'), of.produit_nom)}{row(t('wo.qty'), of.quantite)}{row(t('wo.client'), of.client_nom)}{row(t('wo.order'), of.commande_numero)}{row(t('wo.bl'), of.bl_id ? <Link to={`/sales/delivery/${of.bl_id}`} className="text-accent hover:underline">{of.bl_numero}</Link> : null)}
           {row(t('wo.priority'), <StatusBadge kind="priorite" value={of.priorite} />)}
           {row(t('wo.due'), <span className={isLate(of) ? 'text-danger' : ''}>{fmtDate(of.date_echeance)}{isLate(of) ? ` — ${t('wo.late')}` : ''}</span>)}
+          {materials.has(of.id) && row(t('wo.mat.header'), <MaterialBadge m={materials.get(of.id)} detail />)}
           {row(t('wo.workshop'), of.atelier)}{row(t('wo.manager'), of.chef_projet_nom)}
           {of.sous_traitant ? row(t('wo.subcontractor'), of.sous_traitant) : null}
         </dl>
@@ -143,7 +149,8 @@ export function OFDetailPage() {
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {row(t('wo.cost.materials'), fmt(of.cout_matieres))}{row(t('wo.cost.labour'), fmt(of.cout_main_oeuvre))}{row(t('wo.cost.subcontract'), fmt(of.cout_sous_traitance))}
           <div><dt className="text-sm text-muted">{t('wo.cost.total')}</dt><dd data-testid="cost-total" className="num font-semibold">{fmt(of.cout_revient)}</dd></div>
-          <div><dt className="text-sm text-muted">{t('wo.cost.price')}</dt><dd data-testid="cost-price" className="num font-semibold">{fmt(of.produit_prix_snapshot)}</dd></div>
+          <div><dt className="text-sm text-muted">{t('wo.cost.price')}</dt><dd data-testid="cost-price" className="num font-semibold">{fmt(of.produit_prix_snapshot)}{mayPrice() && of.statut !== 'CANCELLED' && (of.statut !== 'COMPLETED' || Number(of.produit_prix_snapshot) > 0)
+            && <PriceEdit url={`/api/of/${of.id}/prix`} price={of.produit_prix_snapshot} label={`${of.numero} · ${of.produit_nom}`} catalogue />}</dd></div>
         </dl>
         {of.statut !== 'CANCELLED' && Number(of.produit_prix_snapshot ?? 0) <= 0 && <PriceFix of={of} onChanged={refresh} />}
       </section>

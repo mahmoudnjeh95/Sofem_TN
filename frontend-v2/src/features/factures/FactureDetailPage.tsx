@@ -1,3 +1,5 @@
+import { PriceEdit } from '../../components/PriceEdit'
+import { isManager, mayPrice } from '../../lib/priceRoles'
 import { Flash } from '../../components/Flash'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -15,7 +17,7 @@ import { FactureHistory } from './FactureHistory'
 import { useQueryClient } from '@tanstack/react-query'
 import { Drawer } from '../../components/Drawer'
 import { PaymentForm } from '../creances/ClientCreancesDrawer'
-import { useDeleteFacture, useFacture, useFactureStatut } from './facturesApi'
+import { useDeleteFacture, useFacture, useFactureStatut, type FactureLigne } from './facturesApi'
 import { usePhone } from '../../lib/useMediaQuery'
 import { DateInput } from '../../components/DateInput'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -69,6 +71,10 @@ function FactureDetail() {
   const nonCash: [string, number][] = [[t('invoices.paidCredit'), Number(f.montant_avoir) || 0], [t('invoices.paidWithholding'), Number(f.montant_retenue) || 0], [t('invoices.paidWriteoff'), Number(f.montant_abandon) || 0]]
   const cash = (Number(f.montant_paye) || 0) - nonCash.reduce((a, [, v]) => a + v, 0)
   const settled: [string, number][] = nonCash.some(([, v]) => v > 0.0005) ? [[t('invoices.paidCash'), cash], ...nonCash.filter(([, v]) => v > 0.0005)] : []
+
+  // A draft's price is changed by whoever bills; an issued invoice's by a manager only. A down payment has no unit price.
+  const priceEdit = (l: FactureLigne) => l.id != null && !l.acompte_facture_id && f.source !== 'ACOMPTE' && (draft ? mayPrice() : f.statut !== 'ANNULEE' && isManager())
+    && <PriceEdit url={`/api/factures/${id}/lignes/${l.id}/prix`} price={l.prix_unitaire_ht} label={l.designation} versionKey={['factures', id]} catalogue={l.produit_id != null} issued={draft ? undefined : f.numero} />
 
   return (
     <div className="max-w-6xl">
@@ -127,7 +133,7 @@ function FactureDetail() {
                   <span className="num shrink-0 font-semibold">{fmt(l.montant_ht)}</span>
                 </div>
                 <p className="mt-1 font-mono text-sm text-muted tabular-nums">
-                  {fmtNum(l.quantite)} × {fmt(l.prix_unitaire_ht)}
+                  {fmtNum(l.quantite)} × {fmt(l.prix_unitaire_ht)}{priceEdit(l)}
                   {Number(l.remise_pct) > 0 && <> · {t('invoices.discount')} : {l.remise_pct}</>}
                   {l.taux_tva != null && <> · {t('invoices.vatPct')} : {l.taux_tva}</>}
                   {l.bl_numero && <> · <span className="whitespace-nowrap">{l.bl_numero}</span></>}
@@ -141,7 +147,7 @@ function FactureDetail() {
             {f.lignes.map((l, i) => (
               <tr key={l.id ?? i} className="border-t border-line">
                 <td className="py-2">{l.designation}{l.bl_numero && <span className="num ms-2 text-xs text-muted">{l.bl_numero}</span>}</td>
-                <td className="num py-2 text-end">{fmtNum(l.quantite)}</td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td>
+                <td className="num py-2 text-end">{fmtNum(l.quantite)}</td><td className="num py-2 text-end whitespace-nowrap">{fmt(l.prix_unitaire_ht)}{priceEdit(l)}</td>
                 <td className="num py-2 text-end">{l.remise_pct ?? 0}</td><td className="num py-2 text-end">{l.taux_tva ?? ''}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td>
               </tr>
             ))}

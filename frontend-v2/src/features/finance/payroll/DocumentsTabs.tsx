@@ -1,3 +1,4 @@
+import { useMonth } from './useMonth'
 import { Flash } from '../../../components/Flash'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -23,7 +24,7 @@ const linkBtn = 'rounded px-2 py-1 text-sm text-accent hover:bg-accent-bg disabl
 /** Livre de paie (P1.5) and état mensuel de paie (P1.8): one period or one year, PDF / Excel / CSV. */
 export function DocumentsTab() {
   const { t } = useT()
-  const [periode, setPeriode] = useState(isoToday().slice(0, 7))
+  const [periode, setPeriode] = useMonth()
   const [annee, setAnnee] = useState(isoToday().slice(0, 4))
   const [err, setErr] = useState('')
   const fail = (x: unknown) => setErr((x as Error).message)
@@ -61,7 +62,7 @@ export function DocumentsTab() {
 export function VirementsTab() {
   const { t, i18n } = useT()
   const qc = useQueryClient()
-  const [periode, setPeriode] = useState(isoToday().slice(0, 7))
+  const [periode, setPeriode] = useMonth()
   const [compte, setCompte] = useState<number | null>(null)
   const [dateExec, setDateExec] = useState(isoToday())
   const [err, setErr] = useState('')

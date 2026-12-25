@@ -1408,7 +1408,8 @@ def _cnss_declaration(db, annee: int, trimestre: int) -> dict:
 
 @router.get("/cnss", dependencies=[Depends(require_roles_decorator(ROLES))])
 def cnss_declaration(annee: int, trimestre: int, db=Depends(get_db)):
-    return _cnss_declaration(db, annee, trimestre)
+    from routes.tva import paiement_fiscal
+    return {**_cnss_declaration(db, annee, trimestre), "paiement": paiement_fiscal(db, "CNSS", f"{annee}-T{trimestre}")}
 
 
 @router.get("/cnss/xlsx", dependencies=[Depends(require_roles_decorator(ROLES))])

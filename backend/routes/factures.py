@@ -321,6 +321,8 @@ def get_facture_historique(facture_id: int, db=Depends(get_db)):
     add("RETENUE", """SELECT COALESCE(date_certificat::text, created_at::text) AS date, numero_certificat AS numero, montant, statut,
                              (taux::text || ' %%') AS detail FROM retenues_clients WHERE facture_id=%s""")
     add("ABANDON", "SELECT created_at::text AS date, numero, montant, statut, motif AS detail FROM abandons_creances WHERE facture_id=%s")
+    add("MODIFICATION", """SELECT created_at::text AS date, NULL AS numero, NULL AS montant, NULL AS statut,
+                                  CONCAT_WS(' · ', motif, par_nom) AS detail FROM facture_versions WHERE facture_id=%s""")
     # Newest first; on the same day the creation stays last (it came before everything else).
     events.sort(key=lambda e: (str(e.get("date") or "")[:10], e["type"] != "CREATION"), reverse=True)
     return events
@@ -432,6 +434,25 @@ def create_facture_from_of(of_id: int, request: Request, data: dict = None,
     from routes.creances_ext import auto_retenue
     auto_retenue(db, row["id"], user)
     return serialize(row)
+
+
+# ── PRICE OF A DRAFT'S LINE ────────────────────────────────────
+
+@router.put("/{facture_id}/lignes/{ligne_id}/prix", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
+def set_prix_ligne(facture_id: int, ligne_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """New price of a line of a draft (managers: ``emises`` for an issued one), carried back to the order, work order and delivery note behind it (routes/prix_vente.py)."""
+    from routes.prix_vente import demande_prix
+    check_version(db, "factures", facture_id, request)
+    l = q(db, """SELECT fl.produit_id, COALESCE(o.variant_price_delta, cl.variant_price_delta, 0) AS delta
+                 FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
+                 LEFT JOIN ordres_fabrication o ON o.id = COALESCE(fl.of_id, f.of_id)
+                 LEFT JOIN bl_lignes bll ON bll.id = fl.bl_ligne_id
+                 LEFT JOIN commande_client_lignes cl ON cl.id = COALESCE(fl.commande_ligne_id, bll.commande_ligne_id)
+                 WHERE fl.id=%s AND fl.facture_id=%s""", (ligne_id, facture_id), fetch_one=True)
+    if not l:
+        raise HTTPException(404, "Ligne de facture introuvable")
+    return demande_prix(db, "facture", ligne_id, data, user, request, l["produit_id"], l["delta"])
 
 
 # ── UPDATE STATUS ──────────────────────────────────────────────

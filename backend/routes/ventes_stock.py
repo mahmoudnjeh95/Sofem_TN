@@ -631,6 +631,18 @@ def _check_order_rest(cur, bl, lignes):
                                      f"il reste {max(left, Decimal(0)).normalize():f} à livrer sur la commande")
 
 
+@router.put("/{bl_id}/lignes/{ligne_id}/prix", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
+def set_prix_ligne(bl_id: int, ligne_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """New price of a line, delivered or not, until it is invoiced; carried to the order and the draft invoice
+    (routes/prix_vente.py)."""
+    from routes.prix_vente import demande_prix
+    with transaction(db):
+        l = q(db, "SELECT produit_id FROM bl_lignes WHERE id=%s AND bl_id=%s", (ligne_id, bl_id), fetch_one=True)
+        if not l:
+            raise HTTPException(404, "Ligne de BL introuvable")
+        return demande_prix(db, "bl", ligne_id, data, user, request, l["produit_id"])
+
+
 @router.put("/{bl_id}/lignes", dependencies=[Depends(require_roles_decorator(BL_WRITE_ROLES))])
 def update_bl_lignes(bl_id: int, data: BLLignesUpdate, request: Request,
                      user=Depends(get_current_user), db=Depends(get_db)):
@@ -651,6 +663,13 @@ def update_bl_lignes(bl_id: int, data: BLLignesUpdate, request: Request,
                            notes=COALESCE(%s, notes) WHERE id=%s""",
                     (data.date_livraison, data.destinataire, data.adresse, data.notes, bl_id))
         _recompute_bl_totals(cur, bl_id, cfg, delivered=False)
+        if bl.get("commande_id") and user.get("role") in ("ADMIN", "MANAGER", "FINANCE"):
+            # A price changed here is the new price of the sale: the order follows (unless part of it is invoiced)
+            from routes.prix_vente import changer_prix
+            cur.execute("""SELECT bll.id, bll.prix_unitaire_ht FROM bl_lignes bll JOIN commande_client_lignes cl ON cl.id = bll.commande_ligne_id
+                           WHERE bll.bl_id=%s AND bll.prix_unitaire_ht <> cl.prix_unitaire_ht AND bll.prix_unitaire_ht > 0""", (bl_id,))
+            for l in cur.fetchall():
+                changer_prix(db, "bl", l["id"], l["prix_unitaire_ht"], user, request.client.host if request.client else None)
     _log(db, user, request, "UPDATE", bl_id, bl["numero"], f"Lignes du BL {bl['numero']} modifiées")
     return {"ok": True, "message": "BL mis à jour"}
 

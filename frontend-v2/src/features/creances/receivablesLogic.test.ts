@@ -1,4 +1,4 @@
-import { batchSkip, reminderLetter } from './receivablesLogic'
+import { batchSkip, reminderLetter, nextAction } from './receivablesLogic'
 import { allocate } from './receivablesLogic'
 
 const rows = [
@@ -63,4 +63,16 @@ test('the letter claims only overdue amounts not already covered by a cheque', (
   expect(r.due).toBe(60)
   expect(r.text).toContain('- A : 60')
   expect(r.text).not.toMatch(/- [BC] /)
+})
+
+test('what to do today about a late customer', () => {
+  const row = (x: object) => nextAction({ niveau_relance: 2, ...x }, '2026-12-24')
+  expect(nextAction({ niveau_relance: 0 }, '2026-12-24')).toBeNull()
+  expect(row({})).toBe('remind')
+  expect(row({ promesse_date: '2026-12-28' })).toBeNull()                                                       // wait for the promise
+  expect(row({ promesse_date: '2026-12-20', derniere_relance_date: '2026-12-10', derniere_relance_niveau: 2 })).toBe('promise')
+  expect(row({ promesse_date: '2026-12-20', derniere_relance_date: '2026-12-22', derniere_relance_niveau: 2 })).toBeNull()  // already chased
+  expect(row({ derniere_relance_date: '2026-12-20', derniere_relance_niveau: 2 })).toBeNull()
+  expect(row({ derniere_relance_date: '2026-12-20', derniere_relance_niveau: 1 })).toBe('remind')
+  expect(row({ derniere_relance_date: '2026-12-14', derniere_relance_niveau: 2 })).toBe('remind')
 })

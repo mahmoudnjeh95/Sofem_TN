@@ -1,3 +1,5 @@
+import { PriceEdit } from '../../components/PriceEdit'
+import { mayPrice } from '../../lib/priceRoles'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Flash } from '../../components/Flash'
 import { useEffect, useRef, useState } from 'react'
@@ -129,7 +131,7 @@ function BLDetail() {
               <thead><tr className="text-sm text-muted"><th className={th}>{t('delivery.designation')}</th><th className={`${th} text-end`}>{t('delivery.qty')}</th><th className={`${th} text-end`}>{t('delivery.unitPrice')}</th><th className={`${th} text-end`}>{t('delivery.lineTotal')}</th></tr></thead>
               <tbody>
                 {b.lignes.map((l) => (
-                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-end"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-end">{fmt(l.prix_unitaire_ht)}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
+                  <tr key={l.id} className="border-t border-line"><td className="py-2">{l.designation}</td><td className="num py-2 text-end"><DeliveredQty planned={l.quantite} delivered={delivered ? l.quantite_livree : null} /></td><td className="num py-2 text-end whitespace-nowrap">{fmt(l.prix_unitaire_ht)}{b.statut !== 'ANNULE' && mayPrice() && <PriceEdit url={`/api/bl/${b.id}/lignes/${l.id}/prix`} price={l.prix_unitaire_ht} label={l.designation} catalogue={l.produit_id != null} />}</td><td className="num py-2 text-end font-medium">{fmt(l.montant_ht)}</td></tr>
                 ))}
               </tbody>
             </table></div>

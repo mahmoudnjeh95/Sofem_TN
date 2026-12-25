@@ -1,4 +1,4 @@
-import { Banknote, BadgePercent, Eraser, FileMinus, FilePlus2, Landmark, PackageCheck, Wallet, type LucideIcon } from 'lucide-react'
+import { Banknote, BadgePercent, Eraser, FileMinus, FilePlus2, Landmark, PackageCheck, Pencil, Wallet, type LucideIcon } from 'lucide-react'
 import { useT } from '../i18n'
 import { fmtDate } from '../lib/format'
 
@@ -7,12 +7,12 @@ export type HistoryEvent = { type: string; date?: string | null; numero?: string
 
 const ICON: Record<string, LucideIcon> = {
   CREATION: FilePlus2, ENCAISSEMENT: Wallet, PAIEMENT: Wallet, CHEQUE: Landmark, ESPECES: Banknote, AVOIR: FileMinus,
-  RETENUE: BadgePercent, ABANDON: Eraser, RECEPTION: PackageCheck,
+  RETENUE: BadgePercent, ABANDON: Eraser, RECEPTION: PackageCheck, MODIFICATION: Pencil,
 }
 const TONE: Record<string, string> = {
   CREATION: 'bg-surface-3 text-muted', RECEPTION: 'bg-surface-3 text-muted',
   ENCAISSEMENT: 'bg-success-bg text-success', PAIEMENT: 'bg-success-bg text-success', CHEQUE: 'bg-success-bg text-success', ESPECES: 'bg-success-bg text-success',
-  AVOIR: 'bg-warning-bg text-warning', RETENUE: 'bg-info-bg text-info', ABANDON: 'bg-danger-bg text-danger',
+  AVOIR: 'bg-warning-bg text-warning', RETENUE: 'bg-info-bg text-info', ABANDON: 'bg-danger-bg text-danger', MODIFICATION: 'bg-warning-bg text-warning',
 }
 const VOID = new Set(['ANNULE', 'ANNULEE', 'REFUSE', 'REJETE'])
 /** Events that only mark a step: no number repeated, no amount taken off the balance. */

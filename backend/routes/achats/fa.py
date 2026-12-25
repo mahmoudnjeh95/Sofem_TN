@@ -177,7 +177,8 @@ def list_fa(db=Depends(get_db)):
     try:
         fas = serialize(q(db, """
             SELECT fa.*, fa.numero AS fa_numero, bc.numero AS bc_numero,
-                   COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur
+                   COALESCE(fa.fournisseur, bc.fournisseur) AS fournisseur,
+                   (SELECT COUNT(*) FROM fa_files ff WHERE ff.fa_id = fa.id) AS nb_fichiers
             FROM factures_achat fa
             LEFT JOIN bons_commande bc ON fa.bc_id = bc.id
             ORDER BY fa.created_at DESC
@@ -607,3 +608,18 @@ def download_fa_file(fa_id: int, file_id: int, user=Depends(require_pdf_roles(PU
     except Exception:
         raise HTTPException(500, "Fichier corrompu")
     return safe_file_response(raw, row["content_type"], row["filename"])
+
+
+@router.delete("/{fa_id}/files/{file_id}", dependencies=[Depends(require_roles_decorator(SUPPLIER_INVOICE_ROLES))])
+@atomic
+def delete_fa_file(fa_id: int, file_id: int, request: Request = None, user=Depends(get_current_user), db=Depends(get_db)):
+    """Remove a scan attached by mistake (kept in the activity log)."""
+    row = q(db, "SELECT ff.filename, fa.numero FROM fa_files ff JOIN factures_achat fa ON fa.id=ff.fa_id WHERE ff.id=%s AND ff.fa_id=%s",
+            (file_id, fa_id), fetch_one=True)
+    if not row:
+        raise HTTPException(404, "Fichier introuvable")
+    exe(db, "DELETE FROM fa_files WHERE id=%s", (file_id,))
+    log_activity(db, action="DELETE", entity_type="FA_FICHIER", entity_id=fa_id, entity_numero=row["numero"], user_id=user.get("id"),
+                 user_nom=f"{user.get('prenom','')} {user.get('nom','')}".strip(), user_role=user.get("role"),
+                 changes_summary=f"Fichier retiré : {row['filename']}")
+    return {"ok": True}

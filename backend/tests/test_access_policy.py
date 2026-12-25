@@ -125,7 +125,7 @@ def test_public_routes_are_only_login_sso_health_and_csp_reports(route_keys):
 
 def test_authenticated_only_routes_are_self_service(route_keys):
     auth_only = {k for k in route_keys if ap.AUTHENTICATED in ap.allowed_roles(*k.split(" ", 1))}
-    assert auth_only == {"GET /api/auth/me", "POST /api/auth/password/change",
+    assert auth_only == {"GET /api/auth/me", "PUT /api/auth/langue", "POST /api/auth/password/change",
                          # the user's own two-factor settings (mfa_routes.py: every handler works on the caller's own account)
                          "GET /api/auth/mfa/status", "POST /api/auth/mfa/enroll", "POST /api/auth/mfa/confirm",
                          "POST /api/auth/mfa/disable", "POST /api/auth/mfa/backup-codes",
@@ -207,7 +207,7 @@ def test_admin_reaches_everything(reach):
 
 OPERATOR_ALLOWED = {
     # sign-in and self-service
-    "POST /api/auth/login", "POST /api/auth/password/setup", "POST /api/auth/password/change",
+    "POST /api/auth/login", "POST /api/auth/password/setup", "PUT /api/auth/langue", "POST /api/auth/password/change",
     "GET /api/auth/me", "GET /api/auth/roles", "GET /api/health", "POST /api/csp-report", "POST /api/auth/logout",
     # a user's own two-factor settings, and the enrolment a sign-in can lead into
     "GET /api/auth/mfa/status", "POST /api/auth/mfa/enroll", "POST /api/auth/mfa/confirm", "POST /api/auth/mfa/disable",
@@ -376,7 +376,7 @@ def _writes(reach, prefix):
 def test_only_production_changes_work_orders(role, reach):
     allowed = {"PUT /api/of/{of_id}/operations/{op_id}"} if role == "OPERATOR" else set()
     if role == "FINANCE":
-        allowed |= {"POST /api/of/{of_id}/documents", "PUT /api/of/{of_id}/prix-snapshot"}
+        allowed |= {"POST /api/of/{of_id}/documents", "PUT /api/of/{of_id}/prix-snapshot", "PUT /api/of/{of_id}/prix"}
     leaks = [k for k in _writes(reach, "/api/of") if role in reach[k] and k not in allowed]
     assert not leaks, leaks
 

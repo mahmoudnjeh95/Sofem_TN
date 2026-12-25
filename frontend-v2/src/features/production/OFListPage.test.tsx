@@ -66,3 +66,12 @@ test('ticked draft orders are approved together', async () => {
   await u.click(screen.getByRole('button', { name: /Approuver la sélection \(1\)/ }))
   expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: `/api/of/${draft.id}`, body: { statut: 'APPROVED' } })
 })
+
+test('each order not started shows whether its materials are there, and what is short', async () => {
+  const id = OF_LIST.find((o) => o.numero === 'OF-2026-0007')!.id
+  mockApi({ 'GET /api/of': OF_LIST, 'GET /api/of/matieres-pretes': [{ of_id: id, etat: 'MANQUE', manques: [{ materiau_nom: 'Tôle 2 mm', manque: 12.5, unite: 'kg', attendu: false }] }] })
+  page()
+  await screen.findByText('OF-2026-0007')
+  const badge = await within(screen.getByText('OF-2026-0007').closest('tr')!).findByText('Manque')
+  expect(badge).toHaveAttribute('title', 'Tôle 2 mm : il manque 12,5 kg')
+})

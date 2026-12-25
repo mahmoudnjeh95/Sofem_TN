@@ -81,6 +81,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/auth/roles", PUBLIC),
     (WR,  "/api/auth/mfa/setup/*", PUBLIC),            # signing in, role must enrol: a signed setup token instead of a session
     (R,   "/api/auth/me", AUTHENTICATED),
+    (WR,  "/api/auth/langue", AUTHENTICATED),           # one's own language
     (ANY, "/api/auth/mfa/*", AUTHENTICATED),           # the user's own status / enrol / confirm / disable / backup codes
     (WR,  "/api/auth/password/change", AUTHENTICATED),
     (ANY, "/api/auth/*", ADMIN_ONLY),                     # users, MFA, audit log, PIN checks
@@ -112,6 +113,7 @@ RULES: list[tuple[str, str, object]] = [
 
     # ── Production ────────────────────────────────────────────────────
     (R,   "/api/of/late-count", PRODUCTION_VIEW),
+    (R,   "/api/of/matieres-pretes", PRODUCTION_VIEW),
     (R,   "/api/of/operateurs-occupes", PRODUCTION),      # who is on a running operation: OF numbers only
     (R,   "/api/of", EVERYONE | {F}),                     # scoped per role; prices hidden from operators
     (R,   "/api/of/{of_id}", PRODUCTION_VIEW | {O, F}),
@@ -122,6 +124,7 @@ RULES: list[tuple[str, str, object]] = [
     ("PUT", "/api/of/{of_id}/documents/{doc_id}", {M, C}),     # which files the workshop sees
     (WR,  "/api/of/{of_id}/documents*", {M, C, F}),
     (WR,  "/api/of/{of_id}/prix-snapshot", {M, F}),
+    (WR,  "/api/of/{of_id}/prix", {M, F}),
     (R,   "/api/of/*", PRODUCTION_VIEW),
     (WR,  "/api/of*", PRODUCTION),
     (R,   "/api/planning*", {M, S, C}),                   # supervisors read it on the calendar
@@ -164,6 +167,7 @@ RULES: list[tuple[str, str, object]] = [
     (R,   "/api/mrp/run", {M, C, W}),
     (WR,  "/api/mrp/*", {M, C, W}),
     (R,   "/api/produits/{pid}/prix-historique", {M, W, F}),
+    (R,   "/api/produits/{pid}/prix/documents", {M}),        # customers and agreed prices
     (R,   "/api/produits/a-completer/count", {M}),           # menu badge: products to complete
     (R,   "/api/produits*", LOOKUPS),
     (WR,  "/api/produits*", {M}),
@@ -220,6 +224,7 @@ RULES: list[tuple[str, str, object]] = [
     (WR,  "/api/documents/pdf-bulk", OFFICE),            # merged PDF; the route re-checks the roles of each kind
     (R,   "/api/bl/stock/disponible", DELIVERY),
     (WR,  "/api/bl/{bl_id}/annuler-stock", SALES),
+    (WR,  "/api/bl/{bl_id}/lignes/{ligne_id}/prix", SALES),
     (WR,  "/api/bl/{bl_id}/email", SALES),
     (R,   "/api/bl*", DELIVERY_VIEW),
     (WR,  "/api/bl*", DELIVERY),
