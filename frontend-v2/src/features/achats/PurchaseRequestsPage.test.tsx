@@ -246,3 +246,13 @@ test('a double click on the cancellation sends it once', async () => {
   await u.click(ok)
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
 })
+test('the workshop chief corrects a request but is not offered to decide on it', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'CHEF_ATELIER')
+  const u = userEvent.setup()
+  mockApi(base)
+  renderWithProviders(<PurchaseRequestsPage />)
+  await u.click(await screen.findByText('DA-2026-001'))
+  expect(dlg().getByRole('button', { name: 'Enregistrer les modifications' })).toBeInTheDocument()
+  expect(dlg().queryByRole('button', { name: 'Approuver' })).toBeNull()
+  expect(dlg().queryByRole('button', { name: 'Rejeter la demande' })).toBeNull()
+})

@@ -692,6 +692,9 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
     from routes.of.of import create_of_record
 
     created, skipped = [], []
+    # What already left, or is on a draft delivery note, from stock is not made again
+    from routes.ventes_stock import commande_restes
+    restes = {r["id"]: r for r in commande_restes(db, cmd_id)}
     pids = sorted({l["produit_id"] for l in lignes if l.get("produit_id")})
     prods = {r["id"]: r for r in (q(db, "SELECT id, materiau_id, est_service FROM produits WHERE id = ANY(%s)",
                                     (pids,)) or [])} if pids else {}
@@ -710,7 +713,7 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
             skipped.append(l.get("designation") or f"produit #{pid}")
             continue
         try:
-            qte_raw = float(l.get("quantite") or 0)
+            qte_raw = float(restes[l["id"]]["reste"])
         except (TypeError, ValueError):
             qte_raw = 0
         if qte_raw <= 0:
@@ -732,10 +735,10 @@ def create_ofs_from_commande(cmd_id: int, request: Request,
         pu = float(l.get("prix_unitaire_ht") or 0)
         res = create_of_record(of_in, user, db, request, prix_unitaire_vente=pu)
         if abs(qte - qte_raw) > 1e-9 and isinstance(res, dict) and res.get("id"):
-            exe(db, "UPDATE ordres_fabrication SET quantite_facturee=%s WHERE id=%s", (l.get("quantite"), res["id"]))
+            exe(db, "UPDATE ordres_fabrication SET quantite_facturee=%s WHERE id=%s", (qte_raw, res["id"]))
             # its delivery note (created with the OF) delivers what was ordered
             exe(db, "UPDATE bons_livraison SET quantite=%s WHERE of_id=%s AND quantite_livree IS NULL",
-                (l.get("quantite"), res["id"]))
+                (qte_raw, res["id"]))
         created.append(res.get("numero") if isinstance(res, dict) else None)
     if not created:
         raise HTTPException(400, "Rien à fabriquer : les lignes de cette commande sont livrées depuis le stock "
@@ -829,9 +832,15 @@ def update_commande_statut(cmd_id: int, data: dict, request: Request,
 @router_cmd.delete("/{cmd_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 @atomic
 def delete_commande(cmd_id: int, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
-    cc = q(db, "SELECT numero, devis_id FROM commandes_client WHERE id=%s", (cmd_id,), fetch_one=True)
+    cc = q(db, "SELECT numero, devis_id FROM commandes_client WHERE id=%s FOR UPDATE", (cmd_id,), fetch_one=True)
     if not cc:
         raise HTTPException(404, "Commande introuvable")
+    # Its quote would be converted and invoiced a second time, and a down payment would lose its order
+    fac = q(db, """SELECT DISTINCT f.id, f.numero FROM factures f WHERE f.statut <> 'ANNULEE' AND (f.commande_id=%s
+                   OR EXISTS (SELECT 1 FROM facture_lignes fl JOIN commande_client_lignes cl ON cl.id = fl.commande_ligne_id
+                              WHERE fl.facture_id = f.id AND cl.commande_id=%s)) ORDER BY f.id""", (cmd_id, cmd_id)) or []
+    if fac:
+        raise HTTPException(409, f"Commande déjà facturée ({', '.join(f['numero'] for f in fac)}) : elle ne peut plus être supprimée")
     busy = q(db, """SELECT (SELECT COUNT(*) FROM ordres_fabrication WHERE commande_id=%s AND statut<>'CANCELLED')
                          + (SELECT COUNT(*) FROM bons_livraison WHERE commande_id=%s) AS n""",
              (cmd_id, cmd_id), fetch_one=True)

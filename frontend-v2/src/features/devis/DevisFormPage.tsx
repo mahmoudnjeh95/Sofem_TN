@@ -97,15 +97,14 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   if (sourceId && d && !loaded) {
     setLoaded(true)
     if (editId) setLoadedVersion(d.version)
-    const typed = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
     // A copy is a new document: dated today, validity recomputed by the form's rules.
     setHead(fromId
       ? { values: { client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: isoToday(), date_validite: addDays(isoToday(), 30), notes: d.notes ?? '' },
           touched: new Set<keyof Head>(['client_id', 'client_nom', 'notes']), auto: new Set<keyof Head>(['date_devis', 'date_validite']) }
-      : typed<Head>({ client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: d.date_devis ?? '', date_validite: d.date_validite ?? '', notes: d.notes ?? '' }))
+      : asTyped<Head>({ client_id: d.client_id ?? null, client_nom: d.client_id ? '' : (d.client_nom ?? ''), date_devis: d.date_devis ?? '', date_validite: d.date_validite ?? '', notes: d.notes ?? '' }))
     if (fromId) setInfo(t('quotes.duplicatedFrom', { numero: d.numero }))
     setLines((d.lignes ?? []).length > 0
-      ? (d.lignes ?? []).map((l) => typed<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht), nouveau_produit: !!l.nouveau_produit && l.produit_id == null }))
+      ? (d.lignes ?? []).map((l) => asTyped<Line>({ produit_id: l.produit_id, designation: l.designation, quantite: Number(l.quantite), prix_unitaire_ht: Number(l.prix_unitaire_ht), nouveau_produit: !!l.nouveau_produit && l.produit_id == null }))
       : [newLine()])
   }
 

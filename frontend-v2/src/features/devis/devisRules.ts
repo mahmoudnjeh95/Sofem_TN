@@ -10,7 +10,7 @@ export type Line = { produit_id: number | null; designation: string; unite?: str
 
 /** Quote validity defaults to 30 days after the quote date (same default as the server). */
 export const headRules: AutoRule<Head>[] = [
-  { source: 'date_devis', clears: ['date_validite'], fills: (d) => ({ date_validite: addDays(String(d), 30) }) },
+  { source: 'date_devis', clears: ['date_validite'], keepsSaved: true, fills: (d) => ({ date_validite: addDays(String(d), 30) }) },
 ]
 
 /** Picking a catalogue item fills description, unit and unit price (all editable). */

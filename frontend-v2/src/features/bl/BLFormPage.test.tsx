@@ -213,3 +213,18 @@ test('a product not in the catalogue is created from the sale with its stock and
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nom: 'Carter', unite: 'pièce', prix_vente_ht: 80, famille: null, materiau_id: null, stock_initial: 6 })
   expect(await screen.findByText('6 disponibles')).toBeInTheDocument()
 })
+test('another article on a saved line takes its own price and is no longer the order\'s line', async () => {
+  const u = userEvent.setup()
+  const saved = { ...BL_STOCK, lignes: [{ ...BL_STOCK.lignes[0], commande_ligne_id: 41 }] }
+  const calls = mockApi({ ...base, 'GET /api/produits': [...PRODUITS, { id: 2, code: 'BG-1', nom: 'Bague', unite: 'pièce', prix_vente_ht: 900 }], 'GET /api/bl/10/detail': saved, 'PUT /api/bl/10/lignes': { ok: true } })
+  mountEdit()
+  await screen.findByLabelText('Désignation')
+  await u.click(within(row()).getByLabelText('Article'))
+  await u.keyboard('bague')
+  await u.click(await screen.findByRole('option', { name: /Bague/ }))
+  expect(within(row()).getByLabelText('Prix unitaire HT')).toHaveValue('900')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  // the server prices the new article itself (customer conditions)
+  expect((calls.find((c) => c.method === 'PUT')!.body as { lignes: unknown[] }).lignes).toEqual([{ produit_id: 2, designation: 'Bague', quantite: 2, remise_pct: 0 }])
+})

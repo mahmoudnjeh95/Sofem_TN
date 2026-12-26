@@ -102,7 +102,9 @@ export function SupplierPaymentsPage() {
     e.preventDefault(); setError2('')
     if (supplier == null) return setError2(t('spay.needSupplier'))
     const valid = lines.filter((l) => (l.montant ?? 0) > 0)
-    const withheld = invoices.filter(rsOn)
+    // Withheld when the invoice is paid here, or when the box was ticked by hand: a box ticked by default on an invoice
+    // that receives nothing withholds nothing.
+    const withheld = invoices.filter((f) => rsOn(f) && ((alloc.amounts[f.id] ?? 0) > 0 || rs[f.id] === true))
     if (valid.length === 0 && withheld.length === 0) return setError2(t('spay.needAmount'))
     const noRef = valid.find((l) => EFFETS.includes(l.methode) && !l.reference.trim())
     if (noRef) return setError2(t('spay.needRef', { method: methodLabel(noRef.methode).toLowerCase() }))

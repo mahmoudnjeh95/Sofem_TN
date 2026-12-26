@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from database import get_db, q, exe, serialize, temp_numero, finalize_number, log_activity, atomic, transaction
 from auth import require_any_role, require_roles_decorator, get_current_user, get_pdf_user, require_manager_or_admin, require_pdf_roles
 from routes.achats.roles import (PURCHASING_ROLES, PURCHASE_LIST_ROLES, PURCHASE_DOC_ROLES, DA_CREATE_ROLES,
-                                  DA_EDIT_ROLES, DA_APPROVE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
+                                  DA_EDIT_ROLES, DA_APPROVE_ROLES, DA_DECIDE_ROLES, SUPPLIER_INVOICE_ROLES, SUPPLIER_INVOICE_FILE_ROLES)
 from models import DACreate, DAUpdate, CancelRequest
 from routes.annulation import cancel_keeping_notes
 from routes.achats.suivi import ANNULES, bcs_actifs, create_pending_br, est_en_stock, lock_bc
@@ -177,7 +177,7 @@ def auto_approve_small_da(db, da_id, user=None, settings=None):
     return result
 
 
-def _check_seuil(db, user, da_id, settings=None):
+def _check_seuil(db, user, da_id, settings=None, montant_commande=0):
     """Who may approve this request: the role setting, then the amount above which only an administrator may."""
     from routes.settings import get_all_settings
     settings = get_all_settings(db) if settings is None else settings
@@ -188,7 +188,7 @@ def _check_seuil(db, user, da_id, settings=None):
         threshold = 0
     if threshold <= 0:
         return
-    montant = _da_amount(db, da_id)
+    montant = max(_da_amount(db, da_id), float(montant_commande or 0))
     if montant > threshold and (user or {}).get("role") not in THRESHOLD_APPROVER_ROLES:
         raise HTTPException(403, {
             "ok": False, "code": "THRESHOLD_EXCEEDED",
@@ -211,6 +211,22 @@ def _check_da_ouverte(da, action):
         etat = {"ORDERED": "déjà commandée", "RECEIVED": "déjà reçue", "REJECTED": "refusée",
                 "CANCELLED": "annulée", "ANNULE": "annulée"}.get(da["statut"], da["statut"])
         raise HTTPException(409, f"DA {da['numero']} {etat} : elle ne peut plus être {action}")
+
+
+
+def check_da_commandable(db, user, da_id, lignes):
+    """An order typed for a request approves it: same rules (role, amount), and one live order per request."""
+    da = _lock_da(db, da_id)
+    if not da:
+        raise HTTPException(404, "Demande d'achat introuvable")
+    bcs = bcs_actifs(db, da_id)
+    if bcs:
+        raise HTTPException(409, f"DA {da['numero']} déjà commandée ({bcs[0]['bc_numero']})")
+    _check_da_ouverte(da, "commandée")
+    prix = {r["id"]: float(r["p"] or 0) for r in q(db, "SELECT id, prix_unitaire AS p FROM materiaux WHERE id = ANY(%s)",
+                                                   ([l.materiau_id for l in lignes if l.materiau_id],)) or []}
+    _check_seuil(db, user, da_id, montant_commande=sum(prix.get(l.materiau_id, 0) * float(l.quantite or 0) for l in lignes))
+
 
 # ── LIST ──────────────────────────────────────────────────
 
@@ -317,6 +333,8 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
     if not da:
         raise HTTPException(404, "DA introuvable")
 
+    if data.statut in ("APPROVED", "REJECTED") and data.statut != da["statut"] and user.get("role") not in DA_DECIDE_ROLES:
+        raise HTTPException(403, "Approuver ou refuser une demande d'achat est réservé aux responsables")
     if data.statut == "APPROVED":
         _check_da_ouverte(da, "approuvée")
         _check_seuil(db, user, da_id)
@@ -368,6 +386,12 @@ def update_da(da_id: int, data: DAUpdate, user=Depends(get_current_user), db=Dep
             params.append(v)
         params.append(da_id)
         exe(db, f"UPDATE demandes_achat SET {','.join(fields)} WHERE id=%s", params)
+
+        if new_quant is not None and new_quant > old_quant and da["statut"] not in DA_OUVERTES:
+            # Already approved: a larger quantity needs the same approval as a new request
+            if user.get("role") not in DA_DECIDE_ROLES:
+                raise HTTPException(403, "Cette demande est déjà approuvée : seul un responsable peut augmenter sa quantité")
+            _check_seuil(db, user, da_id)
 
         # If quantite changed, update related BC lines (only for editable BCs) and BR ligne commandée
         if new_quant is not None and new_quant != old_quant:

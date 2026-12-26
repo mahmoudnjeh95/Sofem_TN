@@ -100,6 +100,9 @@ def list_bc(response: Response = None, limit: Optional[int] = limit_param(), off
 @atomic
 def create_bc(data: BCCreate, db=Depends(get_db), user: dict = Depends(get_current_user), request: Request = None):
     year = datetime.now().year
+    if data.da_id:
+        from routes.achats.da import check_da_commandable
+        check_da_commandable(db, user, data.da_id, data.lignes)
     
     # ── Look up fournisseur ID from supplier name ──
     fournisseur = q(db, "SELECT id FROM fournisseurs WHERE nom=%s", (data.fournisseur,), fetch_one=True)

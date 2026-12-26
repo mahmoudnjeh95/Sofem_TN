@@ -296,6 +296,13 @@ def run_checks():
         import routes.produits.produits as prodmod
         import routes.fournisseurs as fourmod
         prod_of = db_one("select produit_id from ordres_fabrication where id=%s", (of_id,))
+        r = c.delete(f"/api/produits/{prod_of}?force=true", headers=H)
+        check("a product on a live sales order is not deleted, even forced", r.status_code == 409, f"{r.status_code} {r.text[:100]}")
+        wc = psycopg2.connect(uri)
+        with wc, wc.cursor() as wcur:   # its orders cancelled: only work orders are left on the product
+            wcur.execute("""UPDATE commandes_client SET statut='ANNULEE' WHERE id IN
+                            (SELECT commande_id FROM commande_client_lignes WHERE produit_id=%s)""", (prod_of,))
+        wc.close()
         real_pl = prodmod.log_activity
         prodmod.log_activity = boom
         r = c.delete(f"/api/produits/{prod_of}?force=true", headers=H)

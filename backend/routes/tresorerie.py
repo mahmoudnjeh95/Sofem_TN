@@ -48,63 +48,64 @@ def _recompute_facture_paid(db, facture_id):
     """
     if not facture_id:
         return
-    try:
-        row = q(db, """
-            SELECT
-              -- chèques directly linked: count only once received / deposited / cashed
-              COALESCE((SELECT SUM(montant) FROM cheques
-                        WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
-            + COALESCE((SELECT SUM(montant) FROM lettres_change
-                        WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
-              -- espèces are immediate cash
-            + COALESCE((SELECT SUM(montant) FROM encaissements_especes
-                        WHERE facture_id=%s), 0)
-              -- unified payment allocations: count when confirmed (not EN_ATTENTE) or rapproché
-            + COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
-                        JOIN encaissements e ON e.id = a.encaissement_id
-                        WHERE a.facture_id=%s
-                          AND e.statut NOT IN ('REFUSE','ANNULE')
-                          AND (e.statut <> 'EN_ATTENTE' OR e.rapproche = TRUE)), 0) AS paid
-        """, (facture_id, facture_id, facture_id, facture_id), fetch_one=True)
-        cash = float((row or {}).get('paid') or 0)
-        # Non-cash settlements: credit notes allocated, withholding made by the
-        # customer (expected or certificate received), write-offs. montant_paye is
-        # the total settled, so every "reste = TTC - payé" reader stays right.
-        other = q(db, """
-            SELECT
-              COALESCE((SELECT SUM(aa.montant) FROM avoir_affectations aa
-                        JOIN avoirs av ON av.id = aa.avoir_id
-                        WHERE aa.facture_id=%s AND av.statut = 'VALIDE'), 0) AS avoir,
-              COALESCE((SELECT SUM(montant) FROM retenues_clients
-                        WHERE facture_id=%s AND statut <> 'ANNULE'), 0) AS retenue,
-              COALESCE((SELECT SUM(montant) FROM abandons_creances
-                        WHERE facture_id=%s AND statut = 'VALIDE'), 0) AS abandon
-        """, (facture_id, facture_id, facture_id), fetch_one=True) or {}
-        avoir = float(other.get('avoir') or 0)
-        retenue = float(other.get('retenue') or 0)
-        abandon = float(other.get('abandon') or 0)
-        paid = round(cash + avoir + retenue + abandon, 3)
-        fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
-        if not fac:
-            return
-        ttc = float(fac.get('montant_ttc') or 0)
-        statut = fac.get('statut')
-        if statut == 'BROUILLON' and cash <= 0.001:
-            pass  # a draft is not issued yet: an expected withholding doesn't settle it
-        elif statut != 'ANNULEE':
-            if ttc > 0 and paid >= ttc - 0.001:
-                statut = 'PAYEE'
-            elif cash + avoir + abandon > 0.001:
-                statut = 'PARTIELLE'
-            elif statut in ('PAYEE', 'PARTIELLE'):
-                # payment removed, or only the customer's withholding (a promise of a
-                # certificate, no money): the invoice is issued, not partly paid
-                statut = 'ENVOYEE'
-        exe(db, """UPDATE factures SET montant_paye=%s, statut=%s, montant_avoir=%s, montant_retenue=%s,
-                          montant_abandon=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
-            (paid, statut, avoir, retenue, abandon, facture_id))
-    except Exception as e:
-        logger.warning(f"_recompute_facture_paid({facture_id}) failed: {e}")
+    # Locked first: two cheques confirmed at the same moment each count the other one.
+    # An error goes up: a payment is never saved with the invoice's balance left as it was.
+    if not q(db, "SELECT id FROM factures WHERE id=%s FOR UPDATE", (facture_id,), fetch_one=True):
+        return
+    row = q(db, """
+        SELECT
+          -- chèques directly linked: count only once received / deposited / cashed
+          COALESCE((SELECT SUM(montant) FROM cheques
+                    WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
+        + COALESCE((SELECT SUM(montant) FROM lettres_change
+                    WHERE facture_id=%s AND statut IN ('RECU','SOUMIS','ENCAISSE')), 0)
+          -- espèces are immediate cash
+        + COALESCE((SELECT SUM(montant) FROM encaissements_especes
+                    WHERE facture_id=%s), 0)
+          -- unified payment allocations: count when confirmed (not EN_ATTENTE) or rapproché
+        + COALESCE((SELECT SUM(a.montant_affecte) FROM encaissement_affectations a
+                    JOIN encaissements e ON e.id = a.encaissement_id
+                    WHERE a.facture_id=%s
+                      AND e.statut NOT IN ('REFUSE','ANNULE')
+                      AND (e.statut <> 'EN_ATTENTE' OR e.rapproche = TRUE)), 0) AS paid
+    """, (facture_id, facture_id, facture_id, facture_id), fetch_one=True)
+    cash = float((row or {}).get('paid') or 0)
+    # Non-cash settlements: credit notes allocated, withholding made by the
+    # customer (expected or certificate received), write-offs. montant_paye is
+    # the total settled, so every "reste = TTC - payé" reader stays right.
+    other = q(db, """
+        SELECT
+          COALESCE((SELECT SUM(aa.montant) FROM avoir_affectations aa
+                    JOIN avoirs av ON av.id = aa.avoir_id
+                    WHERE aa.facture_id=%s AND av.statut = 'VALIDE'), 0) AS avoir,
+          COALESCE((SELECT SUM(montant) FROM retenues_clients
+                    WHERE facture_id=%s AND statut <> 'ANNULE'), 0) AS retenue,
+          COALESCE((SELECT SUM(montant) FROM abandons_creances
+                    WHERE facture_id=%s AND statut = 'VALIDE'), 0) AS abandon
+    """, (facture_id, facture_id, facture_id), fetch_one=True) or {}
+    avoir = float(other.get('avoir') or 0)
+    retenue = float(other.get('retenue') or 0)
+    abandon = float(other.get('abandon') or 0)
+    paid = round(cash + avoir + retenue + abandon, 3)
+    fac = q(db, "SELECT montant_ttc, statut FROM factures WHERE id=%s", (facture_id,), fetch_one=True)
+    if not fac:
+        return
+    ttc = float(fac.get('montant_ttc') or 0)
+    statut = fac.get('statut')
+    if statut == 'BROUILLON' and cash <= 0.001:
+        pass  # a draft is not issued yet: an expected withholding doesn't settle it
+    elif statut != 'ANNULEE':
+        if ttc > 0 and paid >= ttc - 0.001:
+            statut = 'PAYEE'
+        elif cash + avoir + abandon > 0.001:
+            statut = 'PARTIELLE'
+        elif statut in ('PAYEE', 'PARTIELLE'):
+            # payment removed, or only the customer's withholding (a promise of a
+            # certificate, no money): the invoice is issued, not partly paid
+            statut = 'ENVOYEE'
+    exe(db, """UPDATE factures SET montant_paye=%s, statut=%s, montant_avoir=%s, montant_retenue=%s,
+                      montant_abandon=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
+        (paid, statut, avoir, retenue, abandon, facture_id))
 
 
 def _audit_tresorerie(db, user, action, numero, summary):

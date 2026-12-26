@@ -206,6 +206,12 @@ def login(data: PINLogin, db=Depends(get_db), request: Request = None):
         elif matched and matched.get("pin_hash") and data.password.strip().isdigit():
             # Account created before passwords existed: its PIN opens it ONCE, to choose a password.
             ok, rehash = verify_pin(data.password.strip(), matched["pin_hash"])
+            from pin_policy import weak_pins
+            if ok and data.password.strip() in weak_pins():
+                # Trivial, or published with the source code: anyone could take the account over. An administrator
+                # gives a temporary password (Utilisateurs shows these accounts). Same answer as a wrong password.
+                logger.warning("Sign-in refused for user %s: weak or published PIN, an administrator must set a password", matched["id"])
+                ok = False
             needs_password_setup = ok
         else:
             verify_password(data.password, None)   # same work as a real check

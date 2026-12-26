@@ -10,5 +10,7 @@ PURCHASE_DOC_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "FINANCE"]      #
 DA_CREATE_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]
 DA_EDIT_ROLES = ["ADMIN", "MANAGER", "CHEF_ATELIER", "WAREHOUSE_MANAGER"]
 DA_APPROVE_ROLES = ["ADMIN", "MANAGER", "SUPERVISOR"]
+# One request at a time: the warehouse manager too (see the roles matrix in docs/), never the workshop chief who asks for it
+DA_DECIDE_ROLES = DA_APPROVE_ROLES + ["WAREHOUSE_MANAGER"]
 SUPPLIER_INVOICE_ROLES = ["ADMIN", "MANAGER", "FINANCE"]                        # book / pay a supplier invoice
 SUPPLIER_INVOICE_FILE_ROLES = ["ADMIN", "MANAGER", "WAREHOUSE_MANAGER", "FINANCE"]

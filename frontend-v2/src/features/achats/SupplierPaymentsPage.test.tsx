@@ -159,3 +159,14 @@ test('with a withholding, the invoice is settled by the money plus the withholdi
   expect(body.lignes).toContainEqual({ methode: 'RETENUE', fa_id: 50, montant: 22.858 })
   expect(body.affectations).toEqual([{ fa_id: 52, montant: 400 }, { fa_id: 50, montant: 2285.8 }])
 })
+test('paying one invoice withholds nothing on the supplier\'s other invoices', async () => {
+  const rsFas = FAS.map((f) => (f.id === 50 || f.id === 52 ? { ...f, retenue_suggeree: { montant: 5, coche: true } } : f))
+  const calls = mockApi({ ...base, 'GET /api/achats/fa': rsFas, 'POST /api/achats/paiements': { id: 9, numero: 'PF-2026-002' } })
+  const u = await openForm()
+  await u.type(within(lineRow()).getByLabelText('Montant'), '395')   // FA-0052: 400 less its withholding
+  await u.click(dlg().getByRole('button', { name: 'Enregistrer le règlement' }))
+  expect(await screen.findByText('Règlement enregistré')).toBeInTheDocument()
+  const body = calls.find((c) => c.method === 'POST')!.body as { lignes: { methode: string; fa_id?: number }[]; affectations: unknown[] }
+  expect(body.lignes.filter((l) => l.methode === 'RETENUE')).toEqual([{ methode: 'RETENUE', fa_id: 52, montant: 5 }])
+  expect(body.affectations).toEqual([{ fa_id: 52, montant: 400 }])
+})
