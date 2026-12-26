@@ -3477,6 +3477,8 @@
   "quotes.openOrderNum": "Open order {{numero}}",
   "quotes.recreateOrder": "Create the order",
   "quotes.convertAsk": "Convert quote {{numero}} ({{total}}) into a confirmed sales order?",
+  "quotes.noCustomer": "This quote has no customer. Choose one here so it can become an order.",
+  "quotes.saveCustomer": "Save customer",
   "quotes.convertProspect": "\"{{nom}}\" is not a registered customer yet: the customer record will be created (or linked to an existing customer with the same name) on conversion.",
   "quotes.convertConfirm": "Yes, create the order",
   "quotes.offCatalogue": "off catalogue",

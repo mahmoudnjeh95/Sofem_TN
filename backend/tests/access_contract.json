@@ -3071,6 +3071,11 @@
   "FINANCE",
   "MANAGER"
  ],
+ "PUT /api/devis/{devis_id}/client": [
+  "ADMIN",
+  "FINANCE",
+  "MANAGER"
+ ],
  "PUT /api/devis/{devis_id}/statut": [
   "ADMIN",
   "FINANCE",

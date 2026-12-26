@@ -13,6 +13,7 @@ import { previewPdf } from '../../lib/pdfViewer'
 import { money, fmtDate, fmtNum } from '../../lib/format'
 import { isVersionConflict } from '../../lib/version'
 import { type ProduitCree, useConvertDevis, useDeleteDevis, useDevis, useDevisStatut, vatRatesLabel, type DevisStatut } from './devisApi'
+import { CHOOSE_CUSTOMER_ID, ChooseCustomer } from './ChooseCustomer'
 import { NewProductsCreated } from './NewProductsCreated'
 import { NewProductsForm } from './NewProductsForm'
 import { draftsError, draftsFor, draftsPayload, type NewProductDraft } from './newProducts'
@@ -66,9 +67,14 @@ function DevisDetail() {
   const freeText = (d.lignes ?? []).filter((l) => l.produit_id == null && !l.nouveau_produit)
   const typedNew = (d.lignes ?? []).filter((l) => l.produit_id == null && l.nouveau_produit)
   const prospect = !d.client_id
+  const noCustomer = !d.client_id && !d.client_nom?.trim() && !d.commande_id
   const change = (s: DevisStatut) => run(() => statut.mutateAsync(s))
   // Only managers add to the catalogue: for anyone else the typed new products stay pending on the order.
-  const openConvert = () => { setDrafts(canCreateProducts ? draftsFor(d.lignes ?? []) : []); setConfirmConvert(true) }
+  const openConvert = () => {
+    // No customer yet: bring the user to the field instead of letting the server refuse.
+    if (noCustomer) { document.getElementById(CHOOSE_CUSTOMER_ID)?.focus(); return }
+    setDrafts(canCreateProducts ? draftsFor(d.lignes ?? []) : []); setConfirmConvert(true)
+  }
   const doConvert = () => run(async () => {
     const problem = draftsError(drafts, (k, o) => String(t(k, o ?? {})))
     if (problem) throw new Error(problem)
@@ -103,7 +109,7 @@ function DevisDetail() {
             {d.statut === 'ACCEPTE' && <button type="button" className={primary} onClick={openConvert}>{t('quotes.convert')}</button>}
             {d.statut === 'CONVERTI' && (d.commande_id
               ? <Link to={`/sales/orders/${d.commande_id}`} className={primary}>{t('quotes.openOrderNum', { numero: d.commande_numero ?? '' })}</Link>
-              : <button type="button" className={primary} onClick={doConvert}>{t('quotes.recreateOrder')}</button>)}
+              : <button type="button" className={primary} onClick={noCustomer ? openConvert : doConvert}>{t('quotes.recreateOrder')}</button>)}
             <Link to={`/sales/quotes/new?from=${id}`} className={`${btn} inline-flex items-center gap-2`}><Copy size={16} aria-hidden />{t('quotes.duplicate')}</Link>
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/pdf`, { title: `${t('doc.quote')} ${d.numero}` }))}><FileDown size={16} aria-hidden />{t('quotes.pdf')}</button>
             <button type="button" className={`${btn} inline-flex items-center gap-2`} onClick={() => run(() => previewPdf(`/api/devis/${id}/proforma/pdf`, { title: `${t('doc.proforma')} ${d.numero}` }))}><FileText size={16} aria-hidden />{t('doc.proforma')}</button>
@@ -114,6 +120,7 @@ function DevisDetail() {
         <EmailDocument path={`/api/devis/${id}/email`} email={customers.data?.find((c) => c.id === d.client_id)?.email}
           sendLabel={d.statut === 'BROUILLON' ? t('mail.sendMark') : undefined} after={d.statut === 'BROUILLON' ? () => change('ENVOYE') : undefined} />
       )}
+      {noCustomer && <ChooseCustomer devisId={id} />}
       <DocFlow kind="devis" id={id} />
       <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-muted">
         <StatusBadge kind="devis" value={d.statut} />

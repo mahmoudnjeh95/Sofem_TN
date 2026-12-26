@@ -3477,6 +3477,8 @@
   "quotes.openOrderNum": "Ouvrir la commande {{numero}}",
   "quotes.recreateOrder": "Créer la commande",
   "quotes.convertAsk": "Convertir le devis {{numero}} ({{total}}) en commande client confirmée ?",
+  "quotes.noCustomer": "Ce devis n'a pas de client. Choisissez-le ici pour pouvoir le convertir en commande.",
+  "quotes.saveCustomer": "Enregistrer le client",
   "quotes.convertProspect": "« {{nom}} » n'est pas encore un client enregistré : la fiche client sera créée (ou reliée à un client existant du même nom) lors de la conversion.",
   "quotes.convertConfirm": "Oui, créer la commande",
   "quotes.offCatalogue": "hors catalogue",

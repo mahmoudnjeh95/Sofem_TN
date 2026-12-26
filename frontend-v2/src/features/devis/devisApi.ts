@@ -65,6 +65,15 @@ export function useDevisStatut(id: number) {
     onError: reloadOnConflict(qc, ['devis', id]),
   })
 }
+/** Name the customer of a quote saved without one (any status): a customer record, or a prospect's name. */
+export function useSetDevisClient(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { client_id: number } | { client_nom: string }) => api(`/api/devis/${id}/client`, { method: 'PUT', body, ifMatch: shownVersion(qc, ['devis', id]) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['devis'] }),
+    onError: reloadOnConflict(qc, ['devis', id]),
+  })
+}
 export function useConvertDevis(id: number) {
   const qc = useQueryClient()
   return useMutation({

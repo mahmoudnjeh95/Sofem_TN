@@ -218,3 +218,29 @@ test('deleting cannot be confirmed twice', async () => {
   await waitFor(() => expect(ok).toBeDisabled())
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
 })
+
+test('an accepted quote without a customer asks for one instead of failing to convert', async () => {
+  const u = userEvent.setup()
+  let quote = mk('ACCEPTE', { client_id: null, client_nom: null, client_name: 'Inconnu' })
+  const calls = mockApi({
+    'GET /api/devis/3': () => new Response(JSON.stringify(quote)), 'GET /api/clients': [{ id: 5, nom: 'Delta Mécanique' }],
+    'PUT /api/devis/3/client': () => { quote = mk('ACCEPTE'); return new Response('{}') },
+  })
+  mount()
+  await u.click(await screen.findByRole('button', { name: 'Convertir en commande' }))
+  expect(screen.queryByRole('button', { name: 'Oui, créer la commande' })).toBeNull()
+  await u.click(await screen.findByRole('option', { name: /Delta Mécanique/ }))
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le client' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Enregistrer le client' })).toBeNull())
+  expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ client_id: 5 })
+  await u.click(screen.getByRole('button', { name: 'Convertir en commande' }))
+  expect(screen.getByRole('button', { name: 'Oui, créer la commande' })).toBeInTheDocument()
+})
+test('a prospect typed by name can be saved on a quote without a customer', async () => {
+  const u = userEvent.setup()
+  const calls = mockApi({ 'GET /api/devis/3': mk('ENVOYE', { client_id: null, client_nom: null }), 'GET /api/clients': [], 'PUT /api/devis/3/client': {} })
+  mount()
+  await u.type(await screen.findByLabelText('Client'), 'Prospect Zed{Enter}')
+  await u.click(screen.getByRole('button', { name: 'Enregistrer le client' }))
+  await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ client_nom: 'Prospect Zed' }))
+})

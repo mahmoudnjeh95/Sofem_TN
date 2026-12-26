@@ -3477,6 +3477,8 @@
   "quotes.openOrderNum": "فتح الطلبية {{numero}}",
   "quotes.recreateOrder": "إنشاء الطلبية",
   "quotes.convertAsk": "تحويل عرض السعر {{numero}} ({{total}}) إلى طلبية حريف مؤكَّدة؟",
+  "quotes.noCustomer": "هذا العرض بلا حريف. اختر الحريف هنا لتتمكّن من تحويله إلى طلبية.",
+  "quotes.saveCustomer": "حفظ الحريف",
   "quotes.convertProspect": "«{{nom}}» ليس بعد حريفًا مسجّلًا: تُنشأ بطاقة الحريف (أو تُربط بحريف موجود بنفس الاسم) عند التحويل.",
   "quotes.convertConfirm": "نعم، أنشئ الطلبية",
   "quotes.offCatalogue": "خارج الكتالوج",

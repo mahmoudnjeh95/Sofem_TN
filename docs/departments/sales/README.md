@@ -87,7 +87,7 @@ Once sent, a quote is **frozen**: the customer has its number. To change it, mov
 
 ### Convert to an order
 
-On an **accepted** quote, click **Convertir en commande**. The lines are copied; the quote becomes *Converti en commande* and links to the order. Use **Ouvrir la commande** to jump to it.
+On an **accepted** quote, click **Convertir en commande**. The lines are copied; the quote becomes *Converti en commande* and links to the order. Use **Ouvrir la commande** to jump to it. If the quote was saved without a customer, choose one on the quote page first (**Enregistrer le client**); this works at any status.
 
 ![Quote detail with its follow-up documents](images/04-quote-detail.png)
 

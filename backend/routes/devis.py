@@ -356,6 +356,41 @@ def update_devis_statut(devis_id: int, data: dict, request: Request,
     return {"ok": True, "statut": statut}
 
 
+@router.put("/{devis_id}/client", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
+@atomic
+def set_devis_client(devis_id: int, data: dict, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Name the customer of a quote saved without one, whatever its status: a sent or accepted quote
+    can no longer be edited, and cannot become an order without a customer. Never replaces a customer.
+    Body: client_id (customer record) or client_nom (prospect, its record is created on conversion)."""
+    d = q(db, "SELECT numero, client_id, client_nom, date_devis FROM devis WHERE id=%s FOR UPDATE", (devis_id,), fetch_one=True)
+    if not d:
+        raise HTTPException(404, "Devis introuvable")
+    check_version(db, "devis", devis_id, request)
+    if d["client_id"] or (d["client_nom"] or "").strip():
+        raise HTTPException(409, "Ce devis a déjà un client")
+    if q(db, "SELECT id FROM commandes_client WHERE devis_id=%s LIMIT 1", (devis_id,), fetch_one=True):
+        raise HTTPException(409, "Ce devis est déjà converti en commande")
+    client_id, client_nom = _resolve_client(db, data)
+    if not client_nom:
+        raise HTTPException(400, "Choisissez un client")
+    # The customer's tax regime may remove VAT / FODEC / stamp: same engine as when the quote is saved.
+    lignes = [dict(l) for l in q(db, "SELECT * FROM devis_lignes WHERE devis_id=%s ORDER BY id", (devis_id,)) or []]
+    t = _doc_totals(db, get_all_settings(db), client_id, lignes, d["date_devis"])
+    exe(db, """UPDATE devis SET client_id=%s, client_nom=%s, montant_ht=%s, montant_fodec=%s, taux_tva=%s,
+                   montant_tva=%s, timbre=%s, montant_ttc=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s""",
+        (client_id, client_nom, t["montant_ht"], t["montant_fodec"], t["taux_tva"], t["montant_tva"],
+         t["timbre"], t["montant_ttc"], devis_id))
+    for l in lignes:
+        exe(db, "UPDATE devis_lignes SET taux_tva=%s, soumis_fodec=%s, montant_fodec=%s, montant_tva=%s WHERE id=%s",
+            (l["taux_tva"], l["soumis_fodec"], l["montant_fodec"], l["montant_tva"], l["id"]))
+    uid, unom, urole = _user_fields(user)
+    log_activity(db, action="DEVIS_CLIENT", entity_type="DEVIS", entity_id=devis_id,
+                 entity_numero=d["numero"], user_id=uid, user_nom=unom, user_role=urole,
+                 ip_address=request.client.host if request.client else None,
+                 changes_summary=f"Client du devis {d['numero']} : {client_nom}")
+    return serialize(q(db, "SELECT * FROM devis WHERE id=%s", (devis_id,), fetch_one=True))
+
+
 @router.delete("/{devis_id}", dependencies=[Depends(require_roles_decorator(SALES_ROLES))])
 def delete_devis(devis_id: int, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     d = q(db, "SELECT numero, statut FROM devis WHERE id=%s", (devis_id,), fetch_one=True)

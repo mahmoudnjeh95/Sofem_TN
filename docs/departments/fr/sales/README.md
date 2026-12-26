@@ -87,7 +87,7 @@ Une fois envoyé, un devis est **figé** : le client connaît son numéro. Pour 
 
 ### Convertir en commande
 
-Sur un devis **accepté**, cliquez **Convertir en commande**. Les lignes sont copiées ; le devis devient *Converti en commande* et pointe vers la commande. Utilisez **Ouvrir la commande** pour y aller.
+Sur un devis **accepté**, cliquez **Convertir en commande**. Les lignes sont copiées ; le devis devient *Converti en commande* et pointe vers la commande. Utilisez **Ouvrir la commande** pour y aller. Si le devis a été enregistré sans client, choisissez-le d'abord sur la page du devis (**Enregistrer le client**) ; c'est possible quel que soit le statut.
 
 ![Détail d'un devis avec ses documents de suite](../../sales/images/04-quote-detail.png)
 
