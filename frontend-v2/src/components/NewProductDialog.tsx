@@ -27,18 +27,19 @@ export function NewProductDialog({ nom, onClose, onCreated, onLater }: {
   const { data: produits = [] } = useProduits()
   const { data: mats = [] } = useMateriaux()
   // Mounted by the page only while open (keyed), so the form starts fresh each time
-  const [f, setF] = useState(() => ({ nom: (nom ?? '').trim(), unite: '', prix: '', famille: '', mat: null as number | null }))
-  const [errs, setErrs] = useState({ nom: '', unite: '', prix: '' })
+  const [f, setF] = useState(() => ({ nom: (nom ?? '').trim(), unite: '', prix: '', famille: '', mat: null as number | null, stock: '' }))
+  const [errs, setErrs] = useState({ nom: '', unite: '', prix: '', stock: '' })
   const [err, setErr] = useState('')
-  const set = (k: 'nom' | 'unite' | 'prix' | 'famille', v: string) => setF((s) => ({ ...s, [k]: v }))
+  const set = (k: 'nom' | 'unite' | 'prix' | 'famille' | 'stock', v: string) => setF((s) => ({ ...s, [k]: v }))
   const units = useMemo(() => optionsFrom(produits.map((p) => p.unite), [...UNITS, ...(f.unite ? [f.unite] : [])]), [produits, f.unite])
   const familles = useMemo(() => optionsFrom(produits.map((p) => p.famille), f.famille ? [f.famille] : []), [produits, f.famille])
   const matOptions = useMemo(() => mats.map((m) => ({ value: m.id, label: m.code ? `${m.code} · ${m.nom}` : m.nom })), [mats])
   const create = useMutation({
     mutationFn: () => api<{ id: number; code: string }>('/api/produits', { method: 'POST', body: {
       nom: f.nom.trim(), unite: f.unite, prix_vente_ht: parseNumber(f.prix) ?? 0, famille: f.famille.trim() || null, materiau_id: f.mat,
+      ...(f.mat === null && f.stock.trim() ? { stock_initial: parseNumber(f.stock) } : {}),
     } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['produits'] }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['materiaux'] }); return qc.invalidateQueries({ queryKey: ['produits'] }) },
   })
 
   async function submit(e: React.FormEvent) {
@@ -48,9 +49,10 @@ export function NewProductDialog({ nom, onClose, onCreated, onLater }: {
       nom: f.nom.trim() ? '' : t('newArt.errName'),
       unite: f.unite ? '' : t('newArt.errUnit'),
       prix: p !== undefined && p >= 0 && f.prix.trim() ? '' : t('newProd.errPrice'),
+      stock: f.mat !== null || !f.stock.trim() || (parseNumber(f.stock) ?? 0) > 0 ? '' : t('stk.errQty'),
     }
     setErrs(v); setErr('')
-    if (v.nom || v.unite || v.prix) return
+    if (v.nom || v.unite || v.prix || v.stock) return
     try {
       const r = await create.mutateAsync()
       onCreated(r.id, f.nom.trim())
@@ -85,6 +87,11 @@ export function NewProductDialog({ nom, onClose, onCreated, onLater }: {
             <Field label={t('newProd.stockItem')} htmlFor="np-mat">
               <SmartSelect id="np-mat" options={matOptions} value={f.mat} clearable onChange={(v) => setF((s) => ({ ...s, mat: v === null ? null : Number(v) }))} />
             </Field>
+            {f.mat === null && <Field label={t('newProd.stock')} htmlFor="np-stock" className="sm:col-span-2">
+              <input id="np-stock" inputMode="decimal" value={f.stock} onChange={(e) => set('stock', e.target.value)} className={`${inputCls} num`} />
+              <p className="mt-1 text-sm text-muted">{t('newProd.stockHint')}</p>
+              {errs.stock && <p className="mt-1 text-sm text-danger">{errs.stock}</p>}
+            </Field>}
             <p className="text-sm text-muted sm:col-span-2">{t('newProd.hint')}</p>
             {err && <p role="alert" className="rounded-md bg-danger-bg px-3 py-2 text-danger sm:col-span-2">{err}</p>}
             <div className="flex flex-wrap items-center justify-end gap-3 sm:col-span-2">

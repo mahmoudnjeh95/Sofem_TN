@@ -189,3 +189,27 @@ test('choosing an order fills what is still to deliver, at the order price', asy
   expect(await screen.findByText(/restant à livrer/)).toBeInTheDocument()
   expect(within(row()).getByLabelText('Qté')).toHaveValue('4')
 })
+test('a product not in the catalogue is created from the sale with its stock and put on the line', async () => {
+  localStorage.setItem('token', 't'); localStorage.setItem('role', 'ADMIN')
+  const u = userEvent.setup()
+  let created = false
+  const calls = mockApi({
+    ...base, 'GET /api/materiaux': [], 'GET /api/bl/stock/disponible': { stocke: true, disponible: 6, lots: [] },
+    'GET /api/produits': () => (created ? [...PRODUITS, { id: 99, code: 'S-99', nom: 'Carter', unite: 'pièce', prix_vente_ht: 80 }] : PRODUITS),
+    'POST /api/produits': () => { created = true; return { id: 99, code: 'S-99' } },
+  })
+  mount()
+  await screen.findByLabelText('Client')
+  await u.click(within(row()).getByLabelText('Article'))
+  await u.keyboard('Carter')
+  await u.click(screen.getByRole('option', { name: /Créer « Carter »/ }))
+  const dlg = within(await screen.findByRole('dialog', { name: 'Nouveau produit' }))
+  await u.type(dlg.getByLabelText('Unité'), 'pièce')
+  await u.click(await screen.findByRole('option', { name: 'pièce' }))
+  await u.type(dlg.getByLabelText('Prix de vente HT'), '80')
+  await u.type(dlg.getByLabelText(/Quantité en stock/), '6')
+  await u.click(dlg.getByRole('button', { name: 'Créer le produit' }))
+  await waitFor(() => expect(within(row()).getByLabelText('Désignation')).toHaveValue('Carter'))
+  expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ nom: 'Carter', unite: 'pièce', prix_vente_ht: 80, famille: null, materiau_id: null, stock_initial: 6 })
+  expect(await screen.findByText('6 disponibles')).toBeInTheDocument()
+})

@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from datetime import datetime
 import json
 import logging
-from typing import List, Literal
+from typing import List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from database import get_db, q, exe, serialize, log_activity, log_price_change, log_change, atomic, in_transaction
 from validation import num
 from auth import require_any_role, require_manager_or_admin, get_current_user
@@ -74,8 +74,62 @@ def count_produits_a_completer(db=Depends(get_db)):
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_manager_or_admin)])
-def create_produit(data: ProduitCreate, db=Depends(get_db)):
-    return insert_produit(db, data)
+@atomic
+def create_produit(data: ProduitCreate, request: Request = None, user=Depends(get_current_user), db=Depends(get_db)):
+    res = insert_produit(db, data)
+    if data.stock_initial is not None:
+        mettre_en_stock(db, res["id"], data.stock_initial, data.cout_unitaire, user, request)
+    return res
+
+
+class StockDirectIn(BaseModel):
+    quantite: float = Field(gt=0, allow_inf_nan=False)
+    cout_unitaire: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+
+
+@router.post("/{pid}/stock-direct", dependencies=[Depends(require_manager_or_admin)])
+@atomic
+def stock_direct(pid: int, data: StockDirectIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+    """Sell a product without a work order: put `quantite` of it in stock, from the product sheet or a sales line."""
+    return mettre_en_stock(db, pid, data.quantite, data.cout_unitaire, user, request)
+
+
+def mettre_en_stock(db, pid: int, quantite: float, cout, user, request=None):
+    """Add `quantite` to the product's stock. A product with no stock article yet gets its own one (same code and
+    name): from then on it is delivered from stock, and "launch production" leaves it out. Call in a transaction."""
+    from routes.ventes_stock import D, Q4, tx, _post_movement
+    qte = D(quantite).quantize(D("0.01"))   # stock is kept to 2 decimals
+    if qte <= 0:
+        raise HTTPException(400, "La quantité doit être supérieure à 0")
+    p = q(db, "SELECT id, code, nom, unite, materiau_id, est_service FROM produits WHERE id=%s FOR UPDATE", (pid,), fetch_one=True)
+    if not p:
+        raise HTTPException(404, "Produit introuvable")
+    if p.get("est_service"):
+        raise HTTPException(400, "Une prestation n'a pas de stock")
+    mid = p.get("materiau_id")
+    with tx(db) as cur:
+        if not mid:
+            code = p["code"]
+            cur.execute("SELECT 1 FROM materiaux WHERE code=%s", (code,))
+            if cur.fetchone():
+                code = f"PF-{pid}"
+            cur.execute("INSERT INTO materiaux (code, nom, unite, stock_actuel, prix_unitaire) VALUES (%s,%s,%s,0,%s) RETURNING id",
+                        (code, p["nom"], p.get("unite") or "pcs", D(cout)))
+            mid = cur.fetchone()["id"]
+            cur.execute("UPDATE produits SET materiau_id=%s WHERE id=%s", (mid, pid))
+        cur.execute("SELECT stock_actuel, COALESCE(prix_wac, prix_unitaire, 0) AS wac FROM materiaux WHERE id=%s FOR UPDATE", (mid,))
+        m = cur.fetchone()
+        avant, wac = max(D(0), D(m["stock_actuel"])), D(m["wac"])
+        unit = D(cout) if cout is not None else wac
+        _post_movement(cur, mid, "ENTREE", qte, None, None, unit, "Mise en stock du produit (vente sans OF)", pid, p["code"], doc_type="PRODUIT")
+        cur.execute("UPDATE materiaux SET prix_wac=%s WHERE id=%s", (((avant * wac + qte * unit) / (avant + qte)).quantize(Q4), mid))
+        cur.execute("SELECT stock_actuel FROM materiaux WHERE id=%s", (mid,))
+        stock = float(cur.fetchone()["stock_actuel"])
+    log_activity(db, action="STOCK_MOVEMENT", entity_type="PRODUIT", entity_id=pid, entity_numero=p["code"],
+                 user_id=user.get("id"), user_nom=f"{user.get('prenom', '')} {user.get('nom', '')}".strip(), user_role=user.get("role"),
+                 ip_address=request.client.host if request and request.client else None,
+                 changes_summary=f"Mise en stock pour vente sans OF : +{qte} — {p['nom']}")
+    return {"id": pid, "materiau_id": mid, "stock_actuel": stock}
 
 
 def insert_produit(db, data: ProduitCreate, *, a_completer: bool = False):

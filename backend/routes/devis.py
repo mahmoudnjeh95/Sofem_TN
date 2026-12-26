@@ -527,7 +527,8 @@ def get_commande(cmd_id: int, db=Depends(get_db)):
     try:
         from routes.ventes_stock import commande_restes
         cc["restes"] = [{"id": r["id"], "designation": r["designation"], "quantite": float(r["quantite"]),
-                         "livre": float(r["livre"]), "prevu": float(r["prevu"]), "reste": float(r["reste"])}
+                         "livre": float(r["livre"]), "prevu": float(r["prevu"]), "reste": float(r["reste"]),
+                         "produit_id": r["produit_id"], "service": bool(r["est_service"]), "avec_of": r["avec_of"]}
                         for r in commande_restes(db, cmd_id)]
     except Exception as e:
         logger.warning(f"restes commande {cmd_id}: {e}")

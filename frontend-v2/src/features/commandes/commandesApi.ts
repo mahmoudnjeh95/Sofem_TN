@@ -21,7 +21,7 @@ export type CommandeDetail = Commande & {
   ordres_fabrication: { id: number; numero: string; statut: string; quantite: number; quantite_livree?: number; bl_numero?: string | null; bl_statut?: string | null; facture_numero?: string | null; facture_statut?: string | null }[]
   bons_livraison: { id: number; numero: string; statut: string; date_livraison?: string | null; montant_ttc?: number; facture_numero?: string | null }[]
   encaissements: { id: number; numero: string; methode?: string; montant: number; date_paiement?: string; statut?: string; montant_affecte?: number }[]
-  restes: { id: number; designation: string; quantite: number; livre: number; prevu: number; reste: number }[]
+  restes: { id: number; produit_id?: number | null; service?: boolean; avec_of?: boolean; designation: string; quantite: number; livre: number; prevu: number; reste: number }[]
 }
 export const COMMANDE_STATUTS = ['CONFIRMEE', 'EN_PRODUCTION', 'PARTIELLEMENT_LIVREE', 'LIVREE', 'FACTUREE', 'PAYEE', 'ANNULEE']
 

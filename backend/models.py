@@ -288,6 +288,9 @@ class ProduitCreate(BaseModel):
     taux_tva: Optional[float] = None
     soumis_fodec: Optional[bool] = None
     est_service: Optional[bool] = None   # a service (installation, transport…): never manufactured, no FODEC
+    # Sold without a work order: quantity already in stock (POST /api/produits only) and its unit cost
+    stock_initial: Optional[float] = Field(None, gt=0)
+    cout_unitaire: Optional[float] = Field(None, ge=0)
 
 class ProduitUpdate(BaseModel):
     nom: Optional[str] = None

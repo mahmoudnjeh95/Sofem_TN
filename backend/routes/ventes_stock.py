@@ -508,8 +508,12 @@ def commande_restes(db_or_cur, commande_id: int):
     """Per commande line: ordered, delivered (validated BL), planned (draft BL), rest."""
     sql = """
         SELECT cl.id, cl.produit_id, cl.designation, cl.quantite, cl.prix_unitaire_ht,
+               (SELECT est_service FROM produits p WHERE p.id = cl.produit_id) AS est_service,
                COALESCE(SUM(CASE WHEN bl.statut IN ('LIVRE','LIVRE_PARTIEL') THEN bll.quantite_livree END), 0) AS livre,
-               COALESCE(SUM(CASE WHEN bl.statut = 'DRAFT' THEN bll.quantite END), 0) AS prevu
+               COALESCE(SUM(CASE WHEN bl.statut = 'DRAFT' THEN bll.quantite END), 0) AS prevu,
+               -- made by a work order of this order: it leaves with that OF's BL, even if the product is now sold from stock
+               EXISTS (SELECT 1 FROM ordres_fabrication o WHERE o.commande_id = cl.commande_id
+                       AND o.produit_id = cl.produit_id AND o.statut <> 'CANCELLED') AS avec_of
         FROM commande_client_lignes cl
         LEFT JOIN bl_lignes bll ON bll.commande_ligne_id = cl.id
         LEFT JOIN bons_livraison bl ON bl.id = bll.bl_id AND bl.type_bl = 'STOCK'
@@ -560,9 +564,10 @@ def create_bl_from_commande(commande_id: int, request: Request, data: dict = Non
             if r["produit_id"]:
                 cur.execute("SELECT materiau_id, est_service FROM produits WHERE id=%s", (r["produit_id"],))
                 pr = cur.fetchone()
-                if pr and not pr.get("materiau_id") and not pr.get("est_service"):
+                if pr and not pr.get("est_service") and (r["avec_of"] or not pr.get("materiau_id")):
                     # a catalogue product with no stock article is made to order: it leaves
-                    # through its work order's BL, never as a stock (or service) line here
+                    # through its work order's BL, never as a stock (or service) line here; so does
+                    # a line already launched in production before the product was put in stock
                     via_of.append(r["designation"])
                     continue
             # lines with no product at all (transport, assembly…) become service lines
@@ -571,8 +576,9 @@ def create_bl_from_commande(commande_id: int, request: Request, data: dict = Non
                                  prix_unitaire_ht=float(r["prix_unitaire_ht"] or 0)))
         if not raw:
             if via_of:
-                raise HTTPException(400, "Ces lignes se livrent avec leur ordre de fabrication (produit sans article "
-                                         f"de stock) : {', '.join(via_of)}. Utilisez « Lancer la production ».")
+                raise HTTPException(400, "Ces lignes se livrent avec leur ordre de fabrication : "
+                                         f"{', '.join(via_of)}. Utilisez « Lancer la production », ou mettez le "
+                                         "produit en stock pour le vendre sans OF.")
             raise HTTPException(400, "Rien à livrer: toutes les lignes sont livrées ou déjà sur un BL brouillon")
         lignes = _resolve_lignes(cur, raw, cmd["client_id"], cfg, allow_service=True)
         client, adresse = _client_addr(cur, cmd["client_id"])

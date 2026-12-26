@@ -10,6 +10,7 @@ import { Drawer } from '../../components/Drawer'
 import { Field, inputCls } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
+import { ProductStock } from '../../components/ProductStock'
 import { SmartSelect } from '../../components/smart-select'
 import { LineGrid } from '../../components/line-grid/LineGrid'
 import { parseNumber } from '../../components/line-grid/gridLogic'
@@ -143,7 +144,7 @@ export function ProduitsPage() {
               <Field label={t('prd.family')} htmlFor="p-fam"><SmartSelect id="p-fam" options={families} value={f.famille || null} clearable onChange={(v) => set('famille', v === null ? '' : String(v))} onCreate={(x) => set('famille', x)} /></Field>
               <Field label={t('prd.unit')} htmlFor="p-unit"><SmartSelect id="p-unit" options={units} value={f.unite || null} onChange={(v) => set('unite', v === null ? '' : String(v))} onCreate={(x) => set('unite', x)} /></Field>
               <Field label={t('prd.price')} htmlFor="p-prix"><input id="p-prix" inputMode="decimal" value={f.prix} onChange={(e) => set('prix', e.target.value)} className={`${inputCls} num`} /></Field>
-              <Field label={t('prd.stockItem')} htmlFor="p-mat"><SmartSelect id="p-mat" options={matOptions} value={f.materiau} clearable disabled={f.service} loading={matsLoading} onChange={(v) => set('materiau', v === null ? null : Number(v))} /></Field>
+              <Field label={t('prd.stockItem')} htmlFor="p-mat"><SmartSelect id="p-mat" options={matOptions} value={f.materiau} clearable disabled={f.service} loading={matsLoading} onChange={(v) => set('materiau', v === null ? null : Number(v))} />{cur && !f.service && f.materiau === (cur.materiau_id ?? null) && <div className="mt-1"><ProductStock produitId={cur.id} nom={cur.nom} onStocked={(m) => { set('materiau', m); setCur((c) => c && { ...c, materiau_id: m }) }} /></div>}</Field>
               <Field label={t('prd.vat')} htmlFor="p-tva"><input id="p-tva" inputMode="decimal" value={f.tva} onChange={(e) => set('tva', e.target.value)} className={`${inputCls} num`} placeholder={t('prd.vatHint')} /></Field>
               <label className="flex items-center gap-2 self-end pb-2"><input type="checkbox" checked={f.fodec} onChange={(e) => set('fodec', e.target.checked)} />{t('prd.fodec')}</label>
               <label className="flex items-center gap-2 self-end pb-2 sm:col-span-2"><input type="checkbox" checked={f.service} onChange={(e) => setF((s) => ({ ...s, service: e.target.checked, ...(e.target.checked ? { materiau: null, fodec: false } : {}) }))} /><span>{t('prd.service')}<span className="block text-xs text-muted">{t('prd.serviceHint')}</span></span></label>

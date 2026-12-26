@@ -2729,6 +2729,10 @@
   "ADMIN",
   "MANAGER"
  ],
+ "POST /api/produits/{pid}/stock-direct": [
+  "ADMIN",
+  "MANAGER"
+ ],
  "POST /api/qualite/controles": [
   "ADMIN",
   "MANAGER",

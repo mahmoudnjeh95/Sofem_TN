@@ -7,6 +7,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FileDown, FileText, Factory, Receipt, Trash2 } from 'lucide-react'
 import { useT } from '../../i18n'
 import { inputCls } from '../../components/Field'
+import { ProductStock } from '../../components/ProductStock'
 import { PageHeader } from '../../components/PageHeader'
 import { DocFlow } from '../../components/DocFlow'
 import { QueryError } from '../../components/QueryState'
@@ -206,7 +207,7 @@ function CommandeDetail() {
             <thead><tr className="text-sm text-muted"><th className={th}>{t('orders.remaining.line')}</th><th className={`${th} text-end`}>{t('orders.remaining.ordered')}</th><th className={`${th} text-end`}>{t('orders.remaining.delivered')}</th><th className={`${th} text-end`}>{t('orders.remaining.planned')}</th><th className={`${th} text-end`}>{t('orders.remaining.left')}</th></tr></thead>
             <tbody>
               {c.restes.map((r) => (
-                <tr key={r.id} className="border-t border-line"><td className="py-2">{r.designation}</td><td className="num py-2 text-end">{fmtNum(r.quantite)}</td><td className="num py-2 text-end">{fmtNum(r.livre)}</td><td className="num py-2 text-end">{fmtNum(r.prevu)}</td><td className="num py-2 text-end font-medium">{fmtNum(r.reste)}</td></tr>
+                <tr key={r.id} className="border-t border-line"><td className="py-2">{r.designation}{!cancelled && r.reste > 0 && r.produit_id != null && !r.service && !r.avec_of && <ProductStock produitId={r.produit_id} nom={r.designation} asked={r.reste} />}</td><td className="num py-2 text-end">{fmtNum(r.quantite)}</td><td className="num py-2 text-end">{fmtNum(r.livre)}</td><td className="num py-2 text-end">{fmtNum(r.prevu)}</td><td className="num py-2 text-end font-medium">{fmtNum(r.reste)}</td></tr>
               ))}
             </tbody>
           </table></div>
