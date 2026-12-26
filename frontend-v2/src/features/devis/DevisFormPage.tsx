@@ -12,6 +12,7 @@ import { api, getSession } from '../../lib/api'
 import { addDays, isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { NewProductDialog } from '../../components/NewProductDialog'
+import { ProductStock } from '../../components/ProductStock'
 import { useClients, useProduits, useRates } from '../../lib/queries'
 import { computeDocTotals, r3 } from '../../lib/totals'
 import { previewPdf } from '../../lib/pdfViewer'
@@ -188,13 +189,14 @@ function SalesDocForm({ mode }: { mode: Mode }) {
   const credit = creditWarning(situation.data, totals.ttc)
 
   const gridCols: GridCol<Line>[] = [
-    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item', onCreate: newProduct },
+    { id: 'produit_id', header: t('quotes.item'), kind: 'select', width: 'w-52', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('quotes.item'), placeholder: t('quotes.itemPlaceholder'), storageKey: 'devis-item', onCreate: newProduct },
     { id: 'designation', header: t('quotes.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('quotes.designation') },
-    { id: 'unite', header: t('quotes.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite,
+    { id: 'unite', header: t('quotes.unit'), kind: 'readonly', width: 'w-16', value: (l) => l.unite,
       render: (l) => (l.nouveau_produit && l.produit_id == null ? <span data-testid="new-product-tag" className="rounded bg-accent-bg px-1.5 py-0.5 text-xs font-medium text-accent">{t('quotes.newTag')}</span> : l.unite) },
-    { id: 'quantite', header: t('quotes.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('quotes.qty') },
-    { id: 'prix_unitaire_ht', header: t('quotes.unitPrice'), kind: 'number', align: 'right', width: 'w-40', value: (l) => l.prix_unitaire_ht, ariaLabel: t('quotes.unitPrice') },
-    { id: 'total', header: t('quotes.lineTotal'), kind: 'readonly', align: 'right', width: 'w-40', value: (l) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), render: (l) => fmt((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0)) },
+    { id: 'quantite', header: t('quotes.qty'), kind: 'number', align: 'right', width: 'w-20', value: (l) => l.quantite, ariaLabel: t('quotes.qty') },
+    { id: 'stock', header: t('stk.column'), kind: 'custom', width: 'w-40', value: () => null, render: (l) => <ProductStock produitId={l.produit_id} nom={l.designation} service={produits.find((p) => p.id === l.produit_id)?.est_service === true} asked={lines.reduce((s, x) => s + (x.values.produit_id === l.produit_id ? x.values.quantite ?? 0 : 0), 0)} /> },
+    { id: 'prix_unitaire_ht', header: t('quotes.unitPrice'), kind: 'number', align: 'right', width: 'w-32', value: (l) => l.prix_unitaire_ht, ariaLabel: t('quotes.unitPrice') },
+    { id: 'total', header: t('quotes.lineTotal'), kind: 'readonly', align: 'right', width: 'w-32', value: (l) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0), render: (l) => fmt((l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0)) },
   ]
 
   // Articles typed as new products become catalogue products once ordered; other lines without an
@@ -352,6 +354,7 @@ function SalesDocForm({ mode }: { mode: Mode }) {
           <LineGrid
             rows={lines.map((l) => l.values)}
             columns={gridCols}
+            minWidth="min-w-[1000px]"
             isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
             addLabel={t('quotes.addLine')}
             removeLabel={t('quotes.removeLine')}

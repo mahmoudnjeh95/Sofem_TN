@@ -11,13 +11,15 @@ import { asTyped, reduceAuto, type AutoState } from '../../lib/autofill'
 import { isoToday } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { useClients, useProduits } from '../../lib/queries'
+import { NewProductDialog } from '../../components/NewProductDialog'
+import { ProductStock } from '../../components/ProductStock'
 import { useCommandes } from '../commandes/commandesApi'
 import { useBL, useCreateBLStock, useUpdateBLLignes, type BLStockPayload } from './blApi'
 import { headRules, lineRules, type Head, type Line } from './blRules'
 import { DateInput } from '../../components/DateInput'
 import { DraftBanner } from '../../components/DraftBanner'
 import { useDraft } from '../../lib/useDraft'
-import { api } from '../../lib/api'
+import { api, getSession } from '../../lib/api'
 
 const newLine = (): AutoState<Line> => ({ values: { produit_id: null, designation: '', quantite: 1, remise_pct: 0 }, touched: new Set(), auto: new Set() })
 const lineHt = (l: Line) => (l.quantite ?? 0) * (l.prix_unitaire_ht ?? 0) * (1 - (l.remise_pct ?? 0) / 100)
@@ -82,12 +84,12 @@ export function BLFormPage() {
     if (id == null) return
     asked.current = id
     try {
-      const rows = await api<{ id: number; produit_id: number | null; designation: string; reste: number; prix_unitaire_ht: number | null }[]>(`/api/bl/commande/${id}/restes`)
+      const rows = await api<{ id: number; produit_id: number | null; designation: string; reste: number; prix_unitaire_ht: number | null; avec_of?: boolean }[]>(`/api/bl/commande/${id}/restes`)
       if (asked.current !== id) return   // another order was chosen meanwhile
-      // A made-to-order product (no stock article) leaves with its work order's delivery note.
+      // A made-to-order product (no stock article, or already launched for this order) leaves with its work order's delivery note.
       const due = (Array.isArray(rows) ? rows : []).filter((r) => {
         const p = produits.find((x) => x.id === r.produit_id)
-        return r.reste > 0 && !(p && !p.materiau_id && !p.est_service)
+        return r.reste > 0 && !r.avec_of && !(p && !p.materiau_id && !p.est_service)
       })
       if (!due.length) return setOrderNote(t('delivery.orderNothing'))
       const filled: AutoState<Line>[] = due.map((r) => ({
@@ -106,14 +108,27 @@ export function BLFormPage() {
   const produitOptions = useMemo<Option[]>(() => produits.map((p) => ({ value: p.id, label: p.nom, hint: p.code ?? undefined, group: p.famille ?? undefined, keywords: [p.code ?? ''] })), [produits])
   const fmt = (n: number) => money(n, 'TND', i18n.language)
 
+  // A product that is not in the catalogue yet is created from here, with its stock, and sold at once.
+  const canCreateProducts = ['ADMIN', 'MANAGER'].includes((getSession()?.role ?? '').toUpperCase())
+  const [askProd, setAskProd] = useState<{ row: number; nom: string } | null>(null)
+  async function productCreated(id: number) {
+    const row = askProd?.row
+    setAskProd(null)
+    const fresh = (await produitsQ.refetch()).data ?? produits
+    setLines((ls) => ls.map((s, j) => (j === row ? reduceAuto(s, 'produit_id', id, true, lineRules, { produits: fresh }) : s)))
+  }
+  /** The same product on two lines draws on the same stock. */
+  const askedOf = (pid: number | null) => lines.reduce((s, l) => s + (l.values.produit_id === pid ? l.values.quantite ?? 0 : 0), 0)
+
   const gridCols: GridCol<Line>[] = [
-    { id: 'produit_id', header: t('delivery.item'), kind: 'select', width: 'w-64', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('delivery.item'), placeholder: t('delivery.itemPlaceholder'), storageKey: 'bl-item' },
+    { id: 'produit_id', header: t('delivery.item'), kind: 'select', width: 'w-52', value: (l) => l.produit_id, options: produitOptions, loading: produitsQ.isLoading, ariaLabel: t('delivery.item'), placeholder: t('delivery.itemPlaceholder'), storageKey: 'bl-item', onCreate: canCreateProducts ? (row, nom) => setAskProd({ row, nom }) : undefined },
     { id: 'designation', header: t('delivery.designation'), kind: 'text', value: (l) => l.designation, ariaLabel: t('delivery.designation') },
-    { id: 'unite', header: t('delivery.unit'), kind: 'readonly', width: 'w-24', value: (l) => l.unite },
-    { id: 'quantite', header: t('delivery.qty'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.quantite, ariaLabel: t('delivery.qty') },
-    { id: 'prix_unitaire_ht', header: t('delivery.unitPrice'), kind: 'number', align: 'right', width: 'w-40', value: (l) => l.prix_unitaire_ht, ariaLabel: t('delivery.unitPrice') },
+    { id: 'unite', header: t('delivery.unit'), kind: 'readonly', width: 'w-16', value: (l) => l.unite },
+    { id: 'quantite', header: t('delivery.qty'), kind: 'number', align: 'right', width: 'w-20', value: (l) => l.quantite, ariaLabel: t('delivery.qty') },
+    { id: 'stock', header: t('stk.column'), kind: 'custom', width: 'w-40', value: () => null, render: (l) => <ProductStock produitId={l.produit_id} nom={l.designation} service={l.service || produits.find((p) => p.id === l.produit_id)?.est_service === true} asked={askedOf(l.produit_id)} /> },
+    { id: 'prix_unitaire_ht', header: t('delivery.unitPrice'), kind: 'number', align: 'right', width: 'w-32', value: (l) => l.prix_unitaire_ht, ariaLabel: t('delivery.unitPrice') },
     { id: 'remise_pct', header: t('delivery.discount'), kind: 'number', align: 'right', width: 'w-24', value: (l) => l.remise_pct, ariaLabel: t('delivery.discount') },
-    { id: 'total', header: t('delivery.lineTotal'), kind: 'readonly', align: 'right', width: 'w-36', value: (l) => lineHt(l), render: (l) => fmt(lineHt(l)) },
+    { id: 'total', header: t('delivery.lineTotal'), kind: 'readonly', align: 'right', width: 'w-32', value: (l) => lineHt(l), render: (l) => fmt(lineHt(l)) },
   ]
 
   const valid = lines.filter((l) => (l.values.produit_id != null || (l.values.service && l.values.designation.trim() !== '')) && (l.values.quantite ?? 0) > 0)
@@ -206,6 +221,7 @@ export function BLFormPage() {
           <LineGrid
             rows={lines.map((l) => l.values)}
             columns={gridCols}
+            minWidth="min-w-[1080px]"
             isAuto={(i, col) => lines[i]?.auto.has(col as keyof Line) ?? false}
             addLabel={t('delivery.addLine')}
             removeLabel={t('delivery.removeLine')}
@@ -213,6 +229,7 @@ export function BLFormPage() {
             onRemove={(i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : ls))}
             onCell={(i, col, v) => setL(i, col as keyof Line, (col === 'produit_id' ? (v == null ? null : Number(v)) : v) as never)}
           />
+          {askProd && <NewProductDialog key={`${askProd.row}:${askProd.nom}`} nom={askProd.nom} onClose={() => setAskProd(null)} onCreated={(id) => void productCreated(id)} />}
           <p className="mt-3 text-sm text-muted">{t('delivery.priceHint')}</p>
         </section>
 

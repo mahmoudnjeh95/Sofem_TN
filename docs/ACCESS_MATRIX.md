@@ -2,14 +2,14 @@
 
 > Généré par `python scripts/access_matrix.py --update` : chaque endpoint est appelé avec chaque rôle sur l'application réelle. Ne pas modifier à la main. Les règles sont dans `backend/access_policy.py` (verrou 1) et sur chaque route (verrou 2) ; une requête doit passer les deux.
 
-613 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
+614 endpoints. Lettres : **A** Administrateur, **M** Responsable, **S** Superviseur, **C** Chef d'atelier, **W** Chef magasin, **Q** Chef qualité, **F** Finance, **O** Opérateur.
 
 ## Par rôle
 
 | Rôle | Endpoints atteints | Lecture | Écriture |
 |---|---:|---:|---:|
-| Administrateur (`ADMIN`) | 613 | 300 | 313 |
-| Responsable (`MANAGER`) | 563 | 286 | 277 |
+| Administrateur (`ADMIN`) | 614 | 300 | 314 |
+| Responsable (`MANAGER`) | 564 | 286 | 278 |
 | Superviseur (`SUPERVISOR`) | 131 | 77 | 54 |
 | Chef d'atelier (`CHEF_ATELIER`) | 152 | 84 | 68 |
 | Chef magasin (`WAREHOUSE_MANAGER`) | 145 | 80 | 65 |
@@ -66,7 +66,7 @@
 - **parametres-financiers** : `GET /api/parametres-financiers`, `GET /api/parametres-financiers/banques`, `GET /api/parametres-financiers/paie`, `GET /api/parametres-financiers/valeurs`, `GET /api/parametres-financiers/{cle}/historique`
 - **planning** : `GET /api/planning`, `POST /api/planning`, `GET /api/planning/gantt`, `DELETE /api/planning/{pid}`, `PUT /api/planning/{pid}`
 - **pricing** : `GET /api/pricing/conditions`, `POST /api/pricing/conditions`, `DELETE /api/pricing/conditions/{cond_id}`, `GET /api/pricing/last-prices`, `POST /api/pricing/quote`
-- **produits** : `GET /api/produits`, `POST /api/produits`, `GET /api/produits/a-completer/count`, `DELETE /api/produits/{pid}`, `GET /api/produits/{pid}`, `PUT /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `POST /api/produits/{pid}/bom`, `PUT /api/produits/{pid}/bom`, `DELETE /api/produits/{pid}/bom/{mid}`, `PUT /api/produits/{pid}/prix`, `GET /api/produits/{pid}/prix-historique`, `POST /api/produits/{pid}/prix/appliquer`, `GET /api/produits/{pid}/prix/documents`
+- **produits** : `GET /api/produits`, `POST /api/produits`, `GET /api/produits/a-completer/count`, `DELETE /api/produits/{pid}`, `GET /api/produits/{pid}`, `PUT /api/produits/{pid}`, `GET /api/produits/{pid}/bom`, `POST /api/produits/{pid}/bom`, `PUT /api/produits/{pid}/bom`, `DELETE /api/produits/{pid}/bom/{mid}`, `PUT /api/produits/{pid}/prix`, `GET /api/produits/{pid}/prix-historique`, `POST /api/produits/{pid}/prix/appliquer`, `GET /api/produits/{pid}/prix/documents`, `POST /api/produits/{pid}/stock-direct`
 - **qualite** : `GET /api/qualite/controles`, `POST /api/qualite/controles`, `PUT /api/qualite/controles/{cid}`, `GET /api/qualite/cq/{cqId}`, `GET /api/qualite/nc`, `POST /api/qualite/nc`, `GET /api/qualite/nc/open-count`, `GET /api/qualite/nc/{nid}`, `PUT /api/qualite/nc/{nid}`, `GET /api/qualite/nc/{nid}/timeline`, `GET /api/qualite/stats`
 - **rapports** : `GET /api/rapports/operateurs`, `GET /api/rapports/production-mensuelle`, `GET /api/rapports/stock-alertes`
 - **remboursements** : `GET /api/remboursements`, `POST /api/remboursements`, `POST /api/remboursements/{rid}/annuler`
@@ -751,6 +751,7 @@
 | `GET /api/produits/{pid}/prix-historique` | ● | ● | · | · | ● | · | ● | · |
 | `POST /api/produits/{pid}/prix/appliquer` | ● | ● | · | · | · | · | · | · |
 | `GET /api/produits/{pid}/prix/documents` | ● | ● | · | · | · | · | · | · |
+| `POST /api/produits/{pid}/stock-direct` | ● | ● | · | · | · | · | · | · |
 | `GET /api/qualite/controles` | ● | ● | ● | ● | · | ● | · | · |
 | `POST /api/qualite/controles` | ● | ● | ● | · | · | ● | · | · |
 | `PUT /api/qualite/controles/{cid}` | ● | ● | ● | · | · | ● | · | · |
