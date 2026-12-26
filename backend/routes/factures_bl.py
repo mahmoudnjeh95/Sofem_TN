@@ -315,6 +315,12 @@ def create_facture_from_bls(data: FactureFromBLs, request: Request,
             if sorted(a["id"] for a in chosen) != ids:
                 raise HTTPException(409, "Un acompte vient d'être déduit sur une autre facture : recommencez")
         lignes, tot, recap = _build_lines(cur, bls, cfg, regime, chosen)
+        # Same rule as a work order: a product with no price is not invoiced for the stamp only
+        # (a free item keeps its price, with a 100 % discount).
+        sans_prix = [l["designation"] for l in lignes if l.get("produit_id") and D(l["prix_unitaire_ht"]) <= 0]
+        if sans_prix:
+            raise HTTPException(409, f"Pas de prix de vente : {', '.join(sans_prix)}. Fixez le prix sur le bon de "
+                                     "livraison avant de facturer (article offert : gardez le prix et mettez 100 % de remise)")
         cur.execute("SELECT nom, delai_paiement_jours FROM clients WHERE id=%s", (client_id,))
         client = cur.fetchone() or {}
         if not data.date_echeance and client.get("delai_paiement_jours") is not None:
