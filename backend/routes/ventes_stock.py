@@ -342,10 +342,12 @@ class BLAnnuler(BaseModel):
     reason: str
 
 
-def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: dict, allow_service: bool = False):
+def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: dict, allow_service: bool = False,
+                    order_services: bool = False):
     """Validate lines and fill product defaults: article, unit, price, VAT, FODEC.
     allow_service: a line with no stock article (transport, assembly, a service sold on the
-    order) is kept as a *service line*: priced and invoiced with the BL, no stock movement."""
+    order) is kept as a *service line*: priced and invoiced with the BL, no stock movement.
+    order_services: only the service lines of an order (they carry their commande_ligne_id)."""
     from routes.pricing import compute_price
     tva_def, fodec_rate, _ = company_rates(cfg)
     # The customer's own VAT rate (Clients › fiscal) comes before the product's and the company's.
@@ -362,7 +364,7 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
             continue
         prod = None
         if l.produit_id:
-            cur.execute("""SELECT id, nom, unite, prix_vente_ht, materiau_id, taux_tva, soumis_fodec
+            cur.execute("""SELECT id, nom, unite, prix_vente_ht, materiau_id, taux_tva, soumis_fodec, est_service
                            FROM produits WHERE id=%s""", (l.produit_id,))
             prod = cur.fetchone()
             if not prod:
@@ -374,7 +376,7 @@ def _resolve_lignes(cur, raw: List[BLLigneIn], client_id: Optional[int], cfg: di
             mat = cur.fetchone()
             if not mat:
                 raise HTTPException(404, f"Ligne {i}: article de stock {materiau_id} introuvable")
-        elif not allow_service:
+        elif not (allow_service or (order_services and l.commande_ligne_id and (not prod or prod.get("est_service")))):
             raise HTTPException(400, f"Ligne {i}: « {(prod or {}).get('nom') or l.designation} » "
                                      "n'est lié à aucun article de stock (Produits › article de stock)")
         elif not (l.designation or (prod or {}).get("nom")):
@@ -488,7 +490,8 @@ def create_bl_stock(data: BLStockCreate, request: Request, user=Depends(get_curr
     with tx(db) as cur:
         client, adresse = _client_addr(cur, data.client_id)
         if data.commande_id:
-            cur.execute("SELECT id, client_id, statut FROM commandes_client WHERE id=%s", (data.commande_id,))
+            # Locked: two people delivering the same order see each other's delivery notes
+            cur.execute("SELECT id, client_id, statut FROM commandes_client WHERE id=%s FOR UPDATE", (data.commande_id,))
             cmd = cur.fetchone()
             if not cmd:
                 raise HTTPException(404, "Commande introuvable")
@@ -496,7 +499,12 @@ def create_bl_stock(data: BLStockCreate, request: Request, user=Depends(get_curr
                 raise HTTPException(400, "Commande annulée")
             if cmd.get("client_id") and int(cmd["client_id"]) != int(data.client_id):
                 raise HTTPException(400, "Le client du BL n'est pas celui de la commande")
-        lignes = _resolve_lignes(cur, data.lignes, data.client_id, cfg)
+        else:
+            for l in data.lignes:
+                l.commande_ligne_id = None   # a direct sale delivers no order
+        lignes = _resolve_lignes(cur, data.lignes, data.client_id, cfg, order_services=True)
+        if data.commande_id:
+            _check_order_rest(cur, {"id": None, "commande_id": data.commande_id}, lignes)
         bl_id, numero = _new_bl(cur, db, data.client_id, data.commande_id, data.date_livraison,
                                 data.destinataire or client["nom"], data.adresse or adresse,
                                 data.notes, lignes, cfg)
@@ -593,6 +601,9 @@ def create_bl_from_commande(commande_id: int, request: Request, data: dict = Non
 
 
 def _get_bl_for_update(cur, bl_id):
+    # The order first, as everywhere: deliveries of one order go one after the other
+    cur.execute("SELECT id FROM commandes_client WHERE id = (SELECT commande_id FROM bons_livraison WHERE id=%s) FOR UPDATE", (bl_id,))
+    cur.fetchone()
     cur.execute("SELECT * FROM bons_livraison WHERE id=%s FOR UPDATE", (bl_id,))
     bl = cur.fetchone()
     if not bl:
@@ -613,15 +624,20 @@ def _check_order_rest(cur, bl, lignes):
     cur.execute("SELECT id, materiau_id FROM produits WHERE id = ANY(%s)",
                 ([r["produit_id"] for r in rows if r.get("produit_id")],))
     prod_mat = {r["id"]: r["materiau_id"] for r in cur.fetchall()}
+
+    def left(r):
+        return D(r["quantite"]) - D(r["livre"]) - (D(r["prevu"]) - here.get(r["id"], Decimal(0)))
     for l in lignes:
         if l.get("commande_ligne_id"):
             continue
-        for r in rows:
-            pid = r.get("produit_id")
-            if pid and (l.get("produit_id") == pid or
-                        (l.get("materiau_id") and l.get("materiau_id") == prod_mat.get(pid))):
-                l["commande_ligne_id"] = r["id"]
-                break
+        same = [r for r in rows if r.get("produit_id") and (
+            l.get("produit_id") == r["produit_id"] or
+            (l.get("materiau_id") and l.get("materiau_id") == prod_mat.get(r["produit_id"])))]
+        if same:
+            # the same article on two order lines: the one that still has room for it
+            room = [r for r in same if left(r) - sum((D(x["quantite"]) for x in lignes if x.get("commande_ligne_id") == r["id"]),
+                                                     Decimal(0)) >= D(l["quantite"]) - EPS]
+            l["commande_ligne_id"] = (room or same)[0]["id"]
     asked = {}
     for l in lignes:
         cl = l.get("commande_ligne_id")
@@ -630,11 +646,35 @@ def _check_order_rest(cur, bl, lignes):
     for cl, qte in asked.items():
         r = restes.get(cl)
         if not r:
-            continue
-        left = D(r["quantite"]) - D(r["livre"]) - (D(r["prevu"]) - here.get(cl, Decimal(0)))
-        if qte > left + EPS:
+            if cl in here:
+                continue
+            raise HTTPException(400, "Une ligne de ce BL vient d'une autre commande : choisissez à nouveau la commande")
+        if cl not in here:
+            if r["avec_of"]:
+                raise HTTPException(409, f"« {r['designation']} » est en production pour cette commande : "
+                                         "il se livre avec le BL de son ordre de fabrication")
+            cur.execute("""SELECT f.numero FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
+                           WHERE fl.commande_ligne_id = %s AND f.statut <> 'ANNULEE' LIMIT 1""", (cl,))
+            f = cur.fetchone()
+            if f:
+                raise HTTPException(409, f"« {r['designation']} » est déjà facturé avec la commande ({f['numero']})")
+        if qte > left(r) + EPS:
             raise HTTPException(400, f"« {r['designation']} » : {qte.normalize():f} sur ce BL, "
-                                     f"il reste {max(left, Decimal(0)).normalize():f} à livrer sur la commande")
+                                     f"il reste {max(left(r), Decimal(0)).normalize():f} à livrer sur la commande")
+
+
+def _check_not_over_delivered(cur, bl, livres):
+    """At delivery: what has left for the order plus this BL never exceeds the order (drafts made before this rule)."""
+    par_ligne = {}
+    for cl, qte in livres:
+        if cl:
+            par_ligne[cl] = par_ligne.get(cl, Decimal(0)) + qte
+    for r in commande_restes(cur, bl["commande_id"]) if par_ligne else []:
+        qte = par_ligne.get(r["id"], Decimal(0))
+        reste = max(Decimal(0), D(r["quantite"]) - D(r["livre"]))
+        if qte > reste + EPS:
+            raise HTTPException(409, f"« {r['designation']} » : {qte.normalize():f} sur ce BL, il reste {reste.normalize():f} à livrer "
+                                     "sur la commande (déjà livré par un autre BL). Corrigez ou annulez ce BL")
 
 
 @router.put("/{bl_id}/lignes/{ligne_id}/prix", dependencies=[Depends(require_roles_decorator(["ADMIN", "MANAGER", "FINANCE"]))])
@@ -767,6 +807,11 @@ def valider_bl(bl_id: int, data: BLValider, request: Request,
         unknown = set(asked) - {l["id"] for l in lignes}
         if unknown:
             raise HTTPException(400, f"Lignes inconnues pour ce BL: {sorted(unknown)}")
+        if bl.get("commande_id"):
+            # (more than the BL itself says is refused line by line below)
+            _check_not_over_delivered(cur, bl, [
+                (l.get("commande_ligne_id"), min(D(asked[l["id"]].quantite_livree), D(l["quantite"])) if l["id"] in asked
+                 else D(l["quantite"])) for l in lignes])
 
         # Lock every article touched, in id order (no deadlock between two deliveries)
         mat_ids = sorted({int(l["materiau_id"]) for l in lignes if l.get("materiau_id")})

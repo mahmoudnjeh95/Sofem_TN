@@ -11,7 +11,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { QueryError } from '../../components/QueryState'
 import { SmartSelect } from '../../components/smart-select'
 import { parseNumber } from '../../components/line-grid/gridLogic'
-import { api, ApiError } from '../../lib/api'
+import { api, ApiError, getSession } from '../../lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRowSelection } from '../devis/rowSelect'
 import { optionsFrom } from '../../lib/options'
@@ -63,6 +63,10 @@ export function PurchaseRequestsPage() {
   const qc = useQueryClient()
   const sel = useRowSelection<DA>((d) => d.id, (d) => t('bulk.select', { numero: d.da_numero ?? d.numero }), t('bulk.selectCol'))
   const picked = (data ?? []).filter((d) => sel.ids.includes(d.id))
+  // Same rules as the server (routes/achats/roles.py): the workshop chief asks, others decide; several at once: not the warehouse
+  const role = (getSession()?.role ?? '').toUpperCase()
+  const canDecide = role !== 'CHEF_ATELIER'
+  const canBulkApprove = !['CHEF_ATELIER', 'WAREHOUSE_MANAGER'].includes(role)
   const waiting = picked.filter((d) => OPEN.includes(d.statut))
   const askable = picked.filter((d) => !CLOSED.includes(d.statut) && !d.bc?.bc_numero)
   const asRfqLine = (d: DA) => ({ da_id: d.id, materiau_id: d.materiau_id ?? null, description: d.description ?? d.materiau_nom ?? '', quantite: Number(d.quantite), unite: d.unite ?? 'pcs', objet: d.objet ?? d.da_numero ?? d.numero ?? '' })
@@ -167,9 +171,9 @@ export function PurchaseRequestsPage() {
       <PageHeader title={t('nav.i.purchaseRequests')} actions={<button type="button" onClick={openNew} className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-hover"><Plus size={16} aria-hidden />{t('pr.new')}</button>} />
       <Flash text={pageMsg} />
       <Flash text={bulkNote?.text} error={bulkNote?.ok === false} />
-      {(waiting.length > 0 || askable.length > 0) && (
+      {((canBulkApprove && waiting.length > 0) || askable.length > 0) && (
         <div className="mb-4 flex flex-wrap gap-3">
-          {waiting.length > 0 && <button type="button" disabled={busy} onClick={() => void approveAll()} className={primary}>{t('pr.bulk.approve', { n: waiting.length })}</button>}
+          {canBulkApprove && waiting.length > 0 && <button type="button" disabled={busy} onClick={() => void approveAll()} className={primary}>{t('pr.bulk.approve', { n: waiting.length })}</button>}
           {askable.length > 0 && <button type="button" className={btn} onClick={() => nav('/purchasing/rfq/new', { state: { fromDAs: askable.map(asRfqLine) } })}>{t('pr.bulk.askPrices', { n: askable.length })}</button>}
         </div>
       )}
@@ -207,8 +211,8 @@ export function PurchaseRequestsPage() {
             {pending && (
               <div className="flex flex-wrap gap-2">
                 <button type="submit" form="pr-edit" disabled={update.isPending} className={btn}>{t('pr.update')}</button>
-                {!needSupplier && <button type="button" disabled={update.isPending} onClick={() => approve(false)} className={primary}>{t('pr.approve')}</button>}
-                <button type="button" disabled={update.isPending} onClick={() => { setErr(''); setRefusal('') }} className={btn}>{t('pr.reject')}</button>
+                {canDecide && !needSupplier && <button type="button" disabled={update.isPending} onClick={() => approve(false)} className={primary}>{t('pr.approve')}</button>}
+                {canDecide && <button type="button" disabled={update.isPending} onClick={() => { setErr(''); setRefusal('') }} className={btn}>{t('pr.reject')}</button>}
               </div>
             )}
             {current.motif_refus && <p className="rounded-md bg-warning-bg px-3 py-2 text-warning">{t('pr.rejectedBecause', { motif: current.motif_refus })}</p>}

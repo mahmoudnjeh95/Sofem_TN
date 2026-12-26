@@ -164,6 +164,9 @@ def create_inventory_purchase_order(
     if not fournisseur:
         raise HTTPException(400, f"Fournisseur '{data.fournisseur}' non trouvé")
 
+    if data.da_id:
+        from routes.achats.da import check_da_commandable
+        check_da_commandable(db, user, data.da_id, data.lignes)
     tmp = temp_numero("BC", db)
     bc_row = q(db, """
         INSERT INTO bons_commande (numero, fournisseur_id, fournisseur, da_id, notes, source_module, type)

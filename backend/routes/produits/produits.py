@@ -217,9 +217,26 @@ def update_produit(pid: int, data: ProduitUpdate, request: Request = None,
 def delete_produit(pid: int, force: bool = False, data: DeactivateRequest = None,
                    request: Request = None, user=Depends(get_current_user),
                    db=Depends(get_db)):
-    prod = q(db, "SELECT * FROM produits WHERE id=%s", (pid,), fetch_one=True)
+    prod = q(db, "SELECT * FROM produits WHERE id=%s FOR UPDATE", (pid,), fetch_one=True)
     if not prod:
         raise HTTPException(404, "Produit introuvable")
+
+    # Without its product a sales line reads as a service: invoiced without delivery, or twice. Never, even forced.
+    used = q(db, """
+        SELECT d.numero FROM (
+            SELECT c.numero, 1 AS o, c.id FROM commande_client_lignes l JOIN commandes_client c ON c.id = l.commande_id
+             WHERE l.produit_id = %(p)s AND COALESCE(c.statut,'') <> 'ANNULEE'
+            UNION SELECT b.numero, 2, b.id FROM bl_lignes l JOIN bons_livraison b ON b.id = l.bl_id
+             WHERE l.produit_id = %(p)s AND COALESCE(b.statut,'') <> 'ANNULE'
+            UNION SELECT f.numero, 3, f.id FROM facture_lignes l JOIN factures f ON f.id = l.facture_id
+             WHERE l.produit_id = %(p)s AND f.statut <> 'ANNULEE'
+            UNION SELECT v.numero, 4, v.id FROM devis_lignes l JOIN devis v ON v.id = l.devis_id
+             WHERE l.produit_id = %(p)s AND v.statut IN ('BROUILLON','ENVOYE','ACCEPTE')
+        ) d ORDER BY d.o, d.id""", {"p": pid}) or []
+    if used:
+        noms = ", ".join(u["numero"] for u in used[:5]) + (f" et {len(used) - 5} autre(s)" if len(used) > 5 else "")
+        raise HTTPException(409, {"code": "PRODUIT_UTILISE",
+                                  "error": f"Ce produit est sur des documents de vente ({noms}) : il ne peut pas être supprimé"})
 
     of_count = q(db,
         "SELECT COUNT(*) AS n FROM ordres_fabrication WHERE produit_id=%s", (pid,),

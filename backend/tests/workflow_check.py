@@ -653,6 +653,8 @@ def run():
             if a_ and f3(db_one("select coalesce(sum(montant),0) from avoir_affectations where avoir_id=%s", (a_,))) == 0:
                 post(f"/api/avoirs/{a_}/affecter", {"facture_id": fg})
         av_ttc = f3(db_one("select coalesce(sum(montant_ttc),0) from avoirs where id in (%s,%s)", (av or 0, av2 or 0)))
+        ret_avant, ret_m = ret_m, f3(db_one("select coalesce(sum(montant),0) from retenues_clients where facture_id=%s and statut<>'ANNULE'", (fg,)))
+        check("E38g the withholding expected from the customer follows the credit notes", 0 < ret_m < ret_avant, f"{ret_avant} -> {ret_m}")
         check("E39 credit notes (3 sheets) reduce the rest", av_ttc > 0 and abs(paye(fg) - (ret_m + av_ttc)) < 0.01,
               f"paid {paye(fg)} vs {ret_m}+{av_ttc}")
         check("E40 credit note number AV…", str(db_one("select numero from avoirs where id=%s", (av,))).startswith("AV"),

@@ -176,3 +176,13 @@ test('a new price is carried to the open documents left ticked: those at the cat
   await u.click(dlg().getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(calls.find((c) => c.path.endsWith('/appliquer'))?.body).toEqual([{ type: 'COMMANDE', ligne_id: 7 }]))
 })
+test('a product on sales documents cannot be deleted: no forced delete is offered', async () => {
+  const u = userEvent.setup()
+  mockApi({ ...base, 'DELETE /api/produits/1': () => fail(409, { code: 'PRODUIT_UTILISE', error: 'Ce produit est sur des documents de vente (CMD-1)' } as never) })
+  renderWithProviders(<ProduitsPage />)
+  await u.click(await screen.findByText('Axe transmission'))
+  await u.click(await dlg().findByRole('button', { name: 'Supprimer' }))
+  await u.click(await dlg().findByRole('button', { name: 'Confirmer la suppression' }))
+  expect(await dlg().findByText(/documents de vente \(CMD-1\)/)).toBeInTheDocument()
+  expect(dlg().queryByRole('button', { name: 'Supprimer quand même' })).toBeNull()
+})

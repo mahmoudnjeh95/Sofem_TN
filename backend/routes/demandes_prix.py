@@ -243,6 +243,7 @@ def commander(did: int, data: Commander, request: Request, user=Depends(get_curr
         plan.setdefault(int(fid), []).append((l, o))
     if not plan:
         raise HTTPException(400, "Aucune offre à commander")
+    from routes.achats.da import _check_seuil
     created = []
     with tx(db) as cur:
         # Checked under a lock: a double click must not order twice
@@ -252,6 +253,9 @@ def commander(did: int, data: Commander, request: Request, user=Depends(get_curr
         commandees = sorted({l["da_id"] for items in plan.values() for l, _ in items if l.get("da_id")})
         for da_id in commandees:
             _check_da_ouverte(cur, da_id)
+            # Ordering approves the request: same amount limit, at the price quoted
+            _check_seuil(db, user, da_id, montant_commande=sum(float(D(o["prix_unitaire"]) * D(l["quantite"]))
+                                                               for items in plan.values() for l, o in items if l.get("da_id") == da_id))
         for fid, items in plan.items():
             cur.execute("SELECT nom FROM fournisseurs WHERE id=%s", (fid,))
             nom = cur.fetchone()["nom"]

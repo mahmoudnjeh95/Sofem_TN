@@ -1,4 +1,4 @@
-import { applyAutofill, reduceAuto, type AutoRule } from './autofill'
+import { applyAutofill, asTyped, reduceAuto, type AutoRule } from './autofill'
 
 type F = { client?: string; terms?: string; tva?: number; due?: string; note?: string }
 const ctx = { days: { '30j': 30 } as Record<string, number> }
@@ -64,4 +64,17 @@ describe('reduceAuto', () => {
     s = reduceAuto(s, 'client', 'ACME', true, rules, ctx)
     expect(s.values.terms).toBe('30j')
   })
+})
+
+test('a saved value goes with its source, a value typed here stays', () => {
+  type L = { p: number | null; prix?: number; nom?: string }
+  const rules: AutoRule<L>[] = [{ source: 'p', clears: ['prix', 'nom'], fills: (id) => ({ prix: Number(id) * 100, nom: `n${id}` }) }]
+  const saved = asTyped<L>({ p: 1, prix: 80, nom: 'ancien' })
+  expect(reduceAuto(saved, 'p', 2, true, rules, null).values).toEqual({ p: 2, prix: 200, nom: 'n2' })
+  expect(reduceAuto(saved, 'p', 1, true, rules, null).values.prix).toBe(80)
+  // emptied first, then chosen again
+  expect(reduceAuto(reduceAuto(saved, 'p', null, true, rules, null), 'p', 2, true, rules, null).values.prix).toBe(200)
+  const typed = reduceAuto(saved, 'prix', 75, true, rules, null)
+  expect(reduceAuto(typed, 'p', 2, true, rules, null).values).toEqual({ p: 2, prix: 75, nom: 'n2' })
+  expect(reduceAuto(saved, 'p', 2, true, [{ ...rules[0], keepsSaved: true }], null).values.prix).toBe(80)
 })

@@ -231,7 +231,7 @@ function Remove({ prod, onDone }: { prod: Prod; onDone: () => void }) {
   const del = useMutation({ mutationFn: (force: boolean) => api(`/api/produits/${prod.id}${force ? '?force=true' : ''}`, { method: 'DELETE', body: reason.trim() ? { reason: reason.trim() } : undefined }) })
   async function run(force: boolean) {
     setErr('')
-    try { await del.mutateAsync(force); onDone() } catch (x) { setErr((x as Error).message); setLinked(x instanceof ApiError && x.status === 409) }
+    try { await del.mutateAsync(force); onDone() } catch (x) { setErr((x as Error).message); setLinked(x instanceof ApiError && x.status === 409 && x.code !== 'PRODUIT_UTILISE') }
   }
   return (
     <section className="border-t border-line pt-5">

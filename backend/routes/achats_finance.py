@@ -28,7 +28,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
-from database import get_db, log_activity, q, serialize, temp_numero
+from database import atomic, get_db, log_activity, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, EPS, Q4, company_rates, r3, tx, _post_movement, _rows, _user_nom
 from routes.creances_ext import next_numero
@@ -453,6 +453,7 @@ def _open_fas(cur, fournisseur_id):
 
 
 @router.post("/api/achats/paiements", status_code=201, dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
+@atomic
 def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     cfg = get_all_settings(db)
     day = data.date_paiement or date.today()
@@ -530,9 +531,20 @@ def create_paiement(data: PaiementIn, request: Request, user=Depends(get_current
                 if take > EPS:
                     alloc[fa["id"]] = alloc.get(fa["id"], Decimal(0)) + take
                     reste_money -= take
+        # A withholding is made when its invoice is paid: money paid on other invoices only does not withhold on this one
+        rs_par_fa = {}
+        for r in lignes:
+            if r["methode"] == "RETENUE":
+                rs_par_fa[r["fa_id"]] = rs_par_fa.get(r["fa_id"], Decimal(0)) + r["montant"]
+        payees = {i for i, m in alloc.items() if m - rs_par_fa.get(i, Decimal(0)) > EPS}
+        for fa_id, rs in rs_par_fa.items():
+            if payees and fa_id not in payees and rs < _fa_reste(cur, fa_id) - EPS:
+                cur.execute("SELECT numero FROM factures_achat WHERE id=%s", (fa_id,))
+                raise HTTPException(400, f"Retenue à la source sur {cur.fetchone()['numero']} : ce règlement ne paie rien sur cette "
+                                         "facture. Retirez la retenue, ou affectez-lui un montant")
         if sum(alloc.values(), Decimal(0)) > total + EPS:
             raise HTTPException(400, "Le total affecté dépasse le règlement")
-        for fa_id, m in alloc.items():
+        for fa_id, m in sorted(alloc.items()):   # same order for everybody: two payments never wait for each other
             cur.execute("SELECT fournisseur_id, numero, statut FROM factures_achat WHERE id=%s FOR UPDATE", (fa_id,))
             fa = cur.fetchone()
             if not fa or fa["fournisseur_id"] != f["id"] or fa["statut"] in ("ANNULEE", "ANNULE"):
@@ -604,6 +616,7 @@ def get_paiement(pid: int, db=Depends(get_db)):
 
 
 @router.post("/api/achats/paiements/{pid}/affecter", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
+@atomic
 def affecter_paiement(pid: int, data: PFAffect, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """Use an advance (payment not allocated) on an invoice."""
     with tx(db) as cur:
@@ -635,6 +648,7 @@ class Annulation(BaseModel):
 
 
 @router.post("/api/achats/paiements/{pid}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
+@atomic
 def annuler_paiement(pid: int, data: Annulation, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     if len((data.motif or "").strip()) < 3:
         raise HTTPException(400, "Motif obligatoire")
@@ -659,6 +673,7 @@ class EffetUpdate(BaseModel):
 
 
 @router.put("/api/achats/paiements/lignes/{lid}/effet", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
+@atomic
 def update_effet(lid: int, data: EffetUpdate, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """An issued cheque/traite: debited by the bank, or rejected (the supplier is owed again)."""
     statut = (data.statut or "").upper()
@@ -830,6 +845,7 @@ class AvoirFournIn(BaseModel):
 
 
 @router.post("/api/achats/avoirs", status_code=201, dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
+@atomic
 def create_avoir_fournisseur(data: AvoirFournIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     from routes.ventes_stock import lots_on_hand
     if len((data.motif or "").strip()) < 3:
@@ -955,6 +971,7 @@ def get_avoir_fournisseur(aid: int, db=Depends(get_db)):
 
 
 @router.post("/api/achats/avoirs/{aid}/affecter", dependencies=[Depends(require_roles_decorator(ACH_ROLES))])
+@atomic
 def affecter_avoir_fournisseur(aid: int, data: PFAffect, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     with tx(db) as cur:
         cur.execute("SELECT * FROM avoirs_fournisseurs WHERE id=%s FOR UPDATE", (aid,))
@@ -977,6 +994,7 @@ def affecter_avoir_fournisseur(aid: int, data: PFAffect, request: Request, user=
 
 
 @router.post("/api/achats/avoirs/{aid}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
+@atomic
 def annuler_avoir_fournisseur(aid: int, data: Annulation, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """Cancel: goods sent back come back into stock, allocations removed."""
     with tx(db) as cur:

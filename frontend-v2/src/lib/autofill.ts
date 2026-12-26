@@ -6,6 +6,8 @@ export type AutoRule<T> = {
   fills: (srcValue: unknown, ctx: any) => Partial<T>
   /** Fields reset when the source is emptied (only if they were auto-filled and not touched). */
   clears?: (keyof T)[]
+  /** A saved value of those fields stays when the source changes (a quote's agreed validity when its date is corrected). */
+  keepsSaved?: boolean
 }
 
 const isEmpty = (v: unknown) => v === undefined || v === null || v === ''
@@ -72,7 +74,9 @@ export function useLastUsed(key: string): [string | null, (v: string) => void] {
   return [v, set]
 }
 
-export type AutoState<T> = { values: T; touched: Set<keyof T>; auto: Set<keyof T> }
+/** `loaded`: touched fields that came from a saved document (or draft), not typed here. They are kept until their source
+ *  changes: an article's saved name and price go with that article; what the user types now stays. */
+export type AutoState<T> = { values: T; touched: Set<keyof T>; auto: Set<keyof T>; loaded?: Set<keyof T> }
 
 /** Pure reducer: set one field (manual edit or programmatic) and run auto-fill rules. */
 export function reduceAuto<T extends object>(
@@ -86,14 +90,22 @@ export function reduceAuto<T extends object>(
   const values = { ...s.values, [key]: value } as T
   const touched = new Set(s.touched)
   const auto = new Set(s.auto)
+  const loaded = new Set(s.loaded)
   if (manual) {
     auto.delete(key)
     if (isEmpty(value)) touched.delete(key)
     else touched.add(key)
+    loaded.delete(key)
+    if (s.values[key] !== value) {
+      for (const rule of rules) if (rule.source === key && !rule.keepsSaved) for (const k of rule.clears ?? []) if (loaded.delete(k)) touched.delete(k)
+    }
   }
   const r = applyAutofill(values, touched, key, rules, ctx, auto)
-  return { values: r.next, touched, auto: r.auto }
+  return { values: r.next, touched, auto: r.auto, loaded }
 }
 
-/** Wraps plain values as if the user typed every one of them (e.g. lines restored from a saved draft). */
-export const asTyped = <T extends object>(values: T): AutoState<T> => ({ values, touched: new Set(Object.keys(values) as (keyof T)[]), auto: new Set() })
+/** Wraps saved values (a document being edited, a restored draft): no rule overwrites them until their source changes. */
+export const asTyped = <T extends object>(values: T): AutoState<T> => {
+  const keys = Object.keys(values) as (keyof T)[]
+  return { values, touched: new Set(keys), auto: new Set(), loaded: new Set(keys) }
+}

@@ -63,13 +63,18 @@ export function BLFormPage() {
     // Existing lines keep their server-computed price: mark it as "typed" so it is sent back unchanged.
     setLines(d.lignes.map((l) => ({
       values: { produit_id: l.produit_id ?? null, designation: l.designation, unite: l.unite ?? undefined, quantite: Number(l.quantite), prix_unitaire_ht: l.prix_unitaire_ht == null ? undefined : Number(l.prix_unitaire_ht), remise_pct: Number(l.remise_pct ?? 0), service: l.materiau_id === null, commande_ligne_id: l.commande_ligne_id ?? null },
-      touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(),
+      touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(), loaded: new Set<keyof Line>(['prix_unitaire_ht']),
     })))
   }, [detail.data, editId])
 
   const setH = <K extends keyof Head>(k: K, v: Head[K]) => setHead((s) => reduceAuto(s, k, v, true, headRules, { clients }))
   const setL = <K extends keyof Line>(i: number, k: K, v: Line[K]) =>
-    setLines((ls) => ls.map((s, j) => (j === i ? reduceAuto(s, k, v, true, lineRules, { produits }) : s)))
+    setLines((ls) => ls.map((s, j) => {
+      if (j !== i) return s
+      const next = reduceAuto(s, k, v, true, lineRules, { produits })
+      // Another article is no longer the order's line (nor its service): the server matches it to the order again
+      return k === 'produit_id' && v !== s.values.produit_id ? { ...next, values: { ...next.values, commande_ligne_id: undefined, service: false } } : next
+    }))
 
   const [orderNote, setOrderNote] = useState('')
   const asked = useRef<number | null>(null)
@@ -94,7 +99,7 @@ export function BLFormPage() {
       if (!due.length) return setOrderNote(t('delivery.orderNothing'))
       const filled: AutoState<Line>[] = due.map((r) => ({
         values: { produit_id: r.produit_id, designation: r.designation, unite: produits.find((x) => x.id === r.produit_id)?.unite ?? undefined, quantite: Number(r.reste), prix_unitaire_ht: Number(r.prix_unitaire_ht ?? 0), remise_pct: 0, service: r.produit_id == null, commande_ligne_id: r.id },
-        touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(),
+        touched: new Set<keyof Line>(['prix_unitaire_ht']), auto: new Set<keyof Line>(), loaded: new Set<keyof Line>(['prix_unitaire_ht']),
       }))
       setLines((ls) => [...filled, ...ls.filter((l) => !l.values.commande_ligne_id && (l.values.produit_id != null || l.values.designation.trim() !== ''))])
       setOrderNote(t('delivery.orderFilled', { n: filled.length }))

@@ -479,6 +479,8 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
         why = issued_blocker(current) or cancel_blockers(db, facture_id) or cancel_period_blocker(db, facture_id, current)
         if why:
             raise HTTPException(409, why)
+    if statut == "EN_REGLEMENT" and current != "EN_REGLEMENT":
+        raise HTTPException(409, "Le statut « En règlement » vient de l'échéancier : créez un échéancier pour cette facture")
     # "Payée" / "Partielle" are DERIVED from recorded payments — they must not be set
     # by hand (that produced "PAYÉE with reste > 0"). Require matching encaissements;
     # the payment flow then sets the status automatically via _recompute_facture_paid.
@@ -489,6 +491,8 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
     if statut == "PARTIELLE" and not (0.001 < paid < ttc - 0.001):
         raise HTTPException(400, "Le statut « Partielle » est déduit des encaissements. "
                                  "Utilisez « Encaisser » pour saisir un paiement partiel.")
+    if current in (None, "BROUILLON") and statut not in ("BROUILLON", "ENVOYEE", "ANNULEE"):
+        raise HTTPException(409, "Émettez d'abord la facture : un brouillon n'a pas de numéro définitif")
     # Value-level authorization: issuing above the role's ceiling is parked as an
     # approval request (409) until a manager approves; then the retry proceeds.
     # NOT @atomic: the approval gate above parks a PENDING request and raises 409, and
@@ -498,6 +502,14 @@ def update_facture_statut(facture_id: int, data: dict, request: Request,
                                     ttc, "STATUT:ENVOYEE")
     numero = fac["numero"]
     with transaction(db):
+        # Read again under a lock: issued twice at once, an invoice keeps its first number
+        now = q(db, "SELECT numero, statut FROM factures WHERE id=%s FOR UPDATE", (facture_id,), fetch_one=True)
+        if not now:
+            raise HTTPException(404, "Facture introuvable")
+        if now["statut"] != current:
+            if statut == "ENVOYEE" and now["statut"] not in ("BROUILLON", "ANNULEE"):
+                return {"ok": True, "statut": now["statut"], "numero": now["numero"]}
+            raise HTTPException(409, "Cette facture vient d'être modifiée par quelqu'un d'autre : rechargez la page")
         if statut == "ENVOYEE" and current in (None, "BROUILLON"):
             numero = _issue(db, facture_id, fac, data.get("date_facture"))
         exe(db, "UPDATE factures SET statut=%s, updated_at=CURRENT_TIMESTAMP WHERE id=%s",

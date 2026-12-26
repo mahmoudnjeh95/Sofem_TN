@@ -41,7 +41,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as rl_canvas
 
 from auth import get_current_user, get_pdf_user, require_pdf_roles, require_roles_decorator
-from database import get_db, log_activity, q, serialize, temp_numero
+from database import atomic, get_db, log_activity, q, serialize, temp_numero
 from routes.settings import get_all_settings
 from routes.ventes_stock import D, EPS, Q4, company_rates, line_amounts, r3, tx, _post_movement, _rows, _user_nom
 from safe import swallow
@@ -97,9 +97,49 @@ def _run(cur_or_db, sql, params=(), one=False):
 
 
 def _facture_reste(cur, facture_id):
-    cur.execute("SELECT montant_ttc - montant_paye AS reste FROM factures WHERE id=%s", (facture_id,))
+    """Left to settle: a cheque, bill or instalment received but not cashed yet already covers its part."""
+    from routes.encaissements import PENDING_SQL
+    cur.execute(f"SELECT f.montant_ttc - f.montant_paye - {PENDING_SQL} AS reste FROM factures f WHERE f.id=%s", (facture_id,))
     r = cur.fetchone()
     return D(r["reste"]) if r else Decimal(0)
+
+
+def _reduire_retenue(cur, avoir_id, facture_id, tot):
+    """A credit note lowers what the customer will withhold on the invoice. Only an expected withholding moves: one with
+    its certificate is done. What was taken off is kept on the credit note, to give it back if it is cancelled."""
+    cur.execute("SELECT * FROM retenues_clients WHERE facture_id=%s AND statut='ATTENDU' FOR UPDATE", (facture_id,))
+    r = cur.fetchone()
+    if not r:
+        return
+    ir, tva = D(r["montant"]) - D(r["montant_tva_retenue"]), D(r["montant_tva_retenue"])
+    base = min(D(r["base"]), D(tot["montant_ttc"]))
+    if D(r["base"]) - base <= EPS:   # everything is credited: nothing left to withhold on
+        d_ir, d_tva = ir, tva
+    else:
+        d_ir = min(ir, r3(base * D(r["taux"]) / 100))
+        d_tva = min(tva, r3(D(tot["montant_tva"]) * D(r["taux_tva_retenue"]) / 100))
+    reste = ir + tva - d_ir - d_tva
+    cur.execute("""UPDATE retenues_clients SET base = base - %s, montant=%s, montant_ir=%s, montant_tva_retenue=%s, statut=%s WHERE id=%s""",
+                (base, reste, ir - d_ir, tva - d_tva, "ATTENDU" if reste > EPS else "ANNULE", r["id"]))
+    cur.execute("UPDATE avoirs SET retenue_id=%s, retenue_base=%s, retenue_ir=%s, retenue_tva=%s WHERE id=%s",
+                (r["id"], base, d_ir, d_tva, avoir_id))
+
+
+def _rendre_retenue(cur, a):
+    """Cancelled credit note: the expected withholding is what it was (unless its certificate came, or it was cancelled by hand)."""
+    if not a.get("retenue_id"):
+        return
+    cur.execute("SELECT * FROM retenues_clients WHERE id=%s FOR UPDATE", (a["retenue_id"],))
+    r = cur.fetchone()
+    if not r or not (r["statut"] == "ATTENDU" or (r["statut"] == "ANNULE" and D(r["montant"]) <= EPS)):
+        return
+    cur.execute("SELECT 1 FROM retenues_clients WHERE facture_id=%s AND id<>%s AND statut<>'ANNULE'", (r["facture_id"], r["id"]))
+    if cur.fetchone():
+        return   # another withholding was typed since
+    ir, tva = D(a["retenue_ir"]), D(a["retenue_tva"])
+    cur.execute("""UPDATE retenues_clients SET base = base + %s, montant = montant + %s, montant_ir = COALESCE(montant_ir, 0) + %s,
+                       montant_tva_retenue = montant_tva_retenue + %s, statut='ATTENDU' WHERE id=%s""",
+                (a["retenue_base"], ir + tva, ir, tva, r["id"]))
 
 
 def avoir_disponible(cur_or_db, avoir_id) -> Decimal:
@@ -320,6 +360,7 @@ def _lots_to_return(cur, bl_ligne_id, qte: Decimal):
 
 
 @router_avoirs.post("", status_code=201, dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     motif = (data.motif or "").strip()
     if len(motif) < 3:
@@ -470,6 +511,8 @@ def create_avoir(data: AvoirCreate, request: Request, user=Depends(get_current_u
                                        date_expiration, quantite, unit_cost) VALUES (%s,%s,%s,%s,%s,%s)""",
                                 (al_id, p["materiau_id"], p["lot_numero"], p["date_expiration"], p["quantite"],
                                  p["unit_cost"].quantize(Q4)))
+        _reduire_retenue(cur, avoir_id, f["id"], tot)
+        recompute(db, [f["id"]])   # the balance without the withholding that is no longer expected
         # Settle its own invoice first; the rest is customer credit
         alloc = min(tot["montant_ttc"], max(Decimal(0), _facture_reste(cur, f["id"])))
         if alloc > EPS:
@@ -532,6 +575,7 @@ def get_avoir(avoir_id: int, db=Depends(get_db)):
 
 
 @router_avoirs.post("/{avoir_id}/affecter", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def affecter_avoir(avoir_id: int, data: AvoirAffecter, request: Request,
                    user=Depends(get_current_user), db=Depends(get_db)):
     """Use what is left of a credit note on another open invoice of the same customer."""
@@ -578,6 +622,7 @@ def _check_avoir_acompte(cur, a):
 
 
 @router_avoirs.post("/{avoir_id}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
+@atomic
 def annuler_avoir(avoir_id: int, data: Annulation, request: Request,
                   user=Depends(get_current_user), db=Depends(get_db)):
     """Cancel a credit note: allocations removed, goods put back in stock taken out again."""
@@ -621,6 +666,7 @@ def annuler_avoir(avoir_id: int, data: Annulation, request: Request,
         cur.execute("DELETE FROM avoir_affectations WHERE avoir_id=%s", (avoir_id,))
         cur.execute("""UPDATE avoirs SET statut='ANNULE', annule_le=CURRENT_TIMESTAMP, annule_par=%s, annule_motif=%s
                        WHERE id=%s""", (user.get("id"), data.motif.strip(), avoir_id))
+        _rendre_retenue(cur, a)
     recompute(db, touched + [a["facture_id"]])
     _audit(db, user, request, "AVOIR_ANNULE", "AVOIR", avoir_id, a["numero"], f"Avoir {a['numero']} annulé: {data.motif}")
     return {"ok": True, "message": f"Avoir {a['numero']} annulé"}
@@ -782,6 +828,7 @@ def list_retenues(statut: Optional[str] = None, client_id: Optional[int] = None,
 
 
 @router_retenues.post("", status_code=201, dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def create_retenue(data: RetenueIn, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     cfg = get_all_settings(db)
     with tx(db) as cur:
@@ -814,6 +861,7 @@ def create_retenue(data: RetenueIn, request: Request, user=Depends(get_current_u
 
 
 @router_retenues.put("/{rid}", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def update_retenue(rid: int, data: RetenueUpdate, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     """Record the certificate (→ RECU) or correct the amount withheld."""
     with tx(db) as cur:
@@ -842,6 +890,7 @@ def update_retenue(rid: int, data: RetenueUpdate, request: Request, user=Depends
 
 
 @router_retenues.post("/{rid}/annuler", dependencies=[Depends(require_roles_decorator(FINANCE_ROLES))])
+@atomic
 def annuler_retenue(rid: int, data: Annulation, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     r = q(db, "SELECT * FROM retenues_clients WHERE id=%s", (rid,), fetch_one=True)
     if not r or r["statut"] == "ANNULE":
@@ -869,6 +918,7 @@ class AbandonIn(BaseModel):
 
 @router_misc.post("/api/factures/{facture_id}/abandon", status_code=201,
                   dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
+@atomic
 def abandon_creance(facture_id: int, data: AbandonIn, request: Request,
                     user=Depends(get_current_user), db=Depends(get_db)):
     """Write off (part of) what is left on an invoice, with its reason (small gap,
@@ -909,6 +959,7 @@ def list_abandons(client_id: Optional[int] = None, db=Depends(get_db)):
 
 
 @router_misc.post("/api/abandons/{aid}/annuler", dependencies=[Depends(require_roles_decorator(CHIEF_ROLES))])
+@atomic
 def annuler_abandon(aid: int, data: Annulation, request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     a = q(db, "SELECT * FROM abandons_creances WHERE id=%s", (aid,), fetch_one=True)
     if not a or a["statut"] != "VALIDE":
@@ -967,6 +1018,14 @@ def create_remboursement(data: RemboursementIn, request: Request, user=Depends(g
             cur.execute("SELECT id, client_id, numero FROM avoirs WHERE id=%s FOR UPDATE", (data.avoir_id,))
             src = cur.fetchone()
             dispo = avoir_disponible(cur, data.avoir_id)
+            # The credit exists because a cheque covers the invoice: if it bounces, the invoice is owed again
+            from routes.encaissements import PENDING_SQL, PENDING_NUMEROS_SQL
+            cur.execute(f"""SELECT f.numero, {PENDING_SQL} AS s, {PENDING_NUMEROS_SQL} AS numeros
+                            FROM factures f JOIN avoirs av ON av.facture_id = f.id WHERE av.id=%s""", (data.avoir_id,))
+            att = cur.fetchone()
+            if att and D(att["s"]) > EPS:
+                raise HTTPException(409, f"La facture {att['numero']} a un paiement en attente d'encaissement ({att['numeros']}) : "
+                                         "remboursez cet avoir une fois ce paiement encaissé")
         else:
             cur.execute("SELECT id, client_id, numero FROM encaissements WHERE id=%s FOR UPDATE", (data.encaissement_id,))
             src = cur.fetchone()
